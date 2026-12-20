@@ -28,10 +28,8 @@ pub(super) fn render_player_controls_overlay(
         Pos2::new(click_rect.right(), (ctrl_bounds.bottom() - BAR_H - LINE_HIT_H / 2.0).max(click_rect.top())),
     );
     let surface = ui.interact(play_rect, Id::new("video_surface_click"), Sense::click());
-    // A double-click does nothing (fullscreen only via its button or F).
-    if !surface.double_clicked() && surface.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-        toggle_play(state);
-    }
+    toggle_on_press(ui, state, &surface);
+    surface.on_hover_cursor(CursorIcon::PointingHand);
 
     // Every clip opens at normal speed; its decoder may start later.
     if let Some(dec) = &state.player.decoder {
@@ -63,6 +61,26 @@ pub(super) fn render_player_controls_overlay(
     });
     ui.set_clip_rect(clip);
     render_speed_menu(ui.ctx(), state);
+}
+
+/// Plays or pauses with every press on `on`, right as the button goes down. A
+/// click would be lost when the pointer moves meanwhile, and the second of two
+/// quick ones is a double-click.
+fn toggle_on_press(ui: &Ui, state: &mut RewarpUiState, on: &Response) {
+    if !on.hovered() && !on.is_pointer_button_down_on() && !on.clicked() {
+        return;
+    }
+    let presses = ui.input(|i| presses_in(&i.events, on.rect));
+    for _ in 0..presses {
+        toggle_play(state);
+    }
+}
+
+/// How often the main button went down in `rect`. On a busy PC several can
+/// come in one frame.
+fn presses_in(events: &[egui::Event], rect: Rect) -> usize {
+    let press = |e: &&egui::Event| matches!(e, egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if rect.contains(*pos));
+    events.iter().filter(press).count()
 }
 
 /// Plays or pauses. The volume goes first: it may have been muted while
@@ -133,9 +151,8 @@ fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect
 fn buttons(ui: &mut Ui, state: &mut RewarpUiState, dur: f32, speed: f32) {
     ui.spacing_mut().item_spacing.x = 6.0;
     let play = if state.player.playing { icons::PAUSE } else { icons::PLAY };
-    if icon_button(ui, play, ICON_BTN, ICON, Color32::WHITE).clicked() {
-        toggle_play(state);
-    }
+    let button = icon_button(ui, play, ICON_BTN, ICON, Color32::WHITE);
+    toggle_on_press(ui, state, &button);
     let sound = if state.player.muted { icons::MUTED } else { icons::AUDIO };
     if icon_button(ui, sound, ICON_BTN, ICON, Color32::WHITE).clicked() {
         state.player.muted = !state.player.muted;
@@ -251,5 +268,47 @@ fn render_speed_menu(ctx: &egui::Context, state: &mut RewarpUiState) {
     if picked.is_some() || close {
         crate::ui::clean::widgets::forget_menu(ctx, menu_id);
         ctx.data_mut(|d| d.remove::<Pos2>(open_id));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs the video surface in a window without a screen and counts toggles.
+    fn toggles(frames: Vec<Vec<egui::Event>>) -> usize {
+        let ctx = egui::Context::default();
+        let video = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 450.0));
+        let mut n = 0;
+        for (i, events) in std::iter::once(vec![]).chain(frames).enumerate() {
+            let raw = egui::RawInput { events, time: Some(i as f64 * 0.016), screen_rect: Some(video), ..Default::default() };
+            let _ = ctx.run(raw, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let on = ui.interact(video, Id::new("video"), Sense::click());
+                    if on.hovered() || on.is_pointer_button_down_on() || on.clicked() {
+                        n += ui.input(|i| presses_in(&i.events, on.rect));
+                    }
+                });
+            });
+        }
+        n
+    }
+
+    fn button(x: f32, pressed: bool) -> Vec<egui::Event> {
+        let pos = Pos2::new(x, 200.0);
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE },
+        ]
+    }
+
+    #[test]
+    fn every_press_counts() {
+        let quick = (0..10).flat_map(|_| [button(200.0, true), button(200.0, false)]).collect();
+        assert_eq!(toggles(quick), 10, "ten quick clicks");
+        let moving = (0..10).flat_map(|n| [button(100.0 + n as f32 * 40.0, true), button(160.0 + n as f32 * 40.0, false)]).collect();
+        assert_eq!(toggles(moving), 10, "with the mouse on the move");
+        assert_eq!(toggles(vec![[button(200.0, true), button(200.0, false), button(200.0, true)].concat()]), 2, "all in one frame");
+        assert_eq!(toggles(vec![button(900.0, true), button(900.0, false)]), 0, "beside the video");
     }
 }

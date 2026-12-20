@@ -522,3 +522,47 @@ mod paused_resize {
         }
     }
 }
+
+#[cfg(test)]
+mod quick_toggles {
+    use super::*;
+    /// Play and pause in quick turns: it must follow each time and never jump:
+    /// `REWARP_TEST_CLIP=<mp4> cargo test --release --lib quick_toggles -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn quick_toggles() {
+        let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
+        let d = VideoDecoder::open_with_ctx(Path::new(&path), 30.0, None, false).expect("open");
+        d.set_audio_gain(0.0);
+        d.set_target_dims(984, 554);
+        thread::sleep(Duration::from_millis(900));
+        for ms in [40, 80, 150, 300] {
+            let (mut seq, mut last, mut slowest, mut back, mut crept) = (0, d.current_pos_secs(), 0.0_f32, 0.0_f32, 0.0_f32);
+            let from = last;
+            for _ in 0..10 {
+                let t = Instant::now();
+                while d.take_latest_frame(&mut seq).is_some() {}
+                d.set_playing(true);
+                let mut first = None;
+                while t.elapsed() < Duration::from_millis(ms) {
+                    if first.is_none() && d.take_latest_frame(&mut seq).is_some() {
+                        first = Some(t.elapsed().as_secs_f32() * 1000.0);
+                    }
+                    let at = d.current_pos_secs();
+                    back = back.max(last - at);
+                    last = at;
+                    thread::sleep(Duration::from_millis(1));
+                }
+                slowest = slowest.max(first.unwrap_or(f32::INFINITY));
+                d.set_playing(false);
+                thread::sleep(Duration::from_millis(30));
+                let still = d.current_pos_secs();
+                back = back.max(last - still);
+                thread::sleep(Duration::from_millis(ms));
+                crept = crept.max((d.current_pos_secs() - still).abs());
+                last = d.current_pos_secs();
+            }
+            println!("{ms} ms: first new picture after {slowest:.0} ms at most, jumped back {back:.3} s, moved {crept:.3} s while paused, played {:.2} of {:.2} s", last - from, ms as f32 * 0.01);
+        }
+    }
+}

@@ -101,28 +101,26 @@ then almost everything has been redesigned and rewritten.
 
 <img src="docs/images/v1-new-editor.png" alt="New: a video editor with text, music, speed, colors and several tracks" width="100%" />
 
-<img src="docs/images/v1-new.png" alt="New: projects, upright videos with blurred sides, a Trash for clips and folders, settings for each game, noise reduction, push to talk and automatic backups" width="100%" />
+<img src="docs/images/v1-new.png" alt="New: projects, TikTok and Shorts videos with text, a Trash for clips and folders, settings for each game, noise reduction, push to talk and automatic backups" width="100%" />
 
 ### Side by side
 
 | | V1 by BioBuch | Ours |
 | --- | :---: | :---: |
 | Longest clip | 5 min | 30 min |
-| Cutting and trimming | ✅ | ✅ |
-| Text, music and pictures | ❌ | ✅ |
-| Speed, colors and fades | ❌ | ✅ |
-| Several clips in one video | ❌ | ✅ |
-| Projects | ❌ | ✅ |
-| Square and blurred upright videos | ❌ | ✅ |
-| Pictures on the timeline | ❌ | ✅ |
-| Trash inside the app | ❌ | ✅ |
-| Automatic game icons | ❌ | ✅ |
-| Settings for each game | ❌ | ✅ |
-| Noise reduction | ❌ | ✅ |
+| Trim and cut | ✅ | ✅ |
+| Add text and music to a clip | ❌ | ✅ |
+| Slow motion and speed up | ❌ | ✅ |
+| Put several clips into one video | ❌ | ✅ |
+| Save an edit and finish it later | ❌ | ✅ |
+| Trash for deleted clips | ❌ | ✅ |
+| Game icons without any setup | ❌ | ✅ |
+| Different settings for each game | ❌ | ✅ |
+| Removes background noise from your mic | ❌ | ✅ |
 | Push to talk | ❌ | ✅ |
-| Screenshots | ❌ | ✅ |
-| Backups | ❌ | ✅ |
-| Recording survives a crash | ❌ | ✅ |
+| Screenshot key | ❌ | ✅ |
+| Automatic backups | ❌ | ✅ |
+| Keeps your recording after a crash | ❌ | ✅ |
 
 </details>
 

@@ -1,7 +1,7 @@
 # Code signing policy
 
-Releases are not signed yet. We are asking the [SignPath Foundation](https://signpath.org)
-to sign them for free, as it does for other open source projects.
+Releases are not signed yet, so Windows may show a warning. We want to sign them
+once the project is bigger.
 
 - **What gets released:** only files that [GitHub Actions](../.github/workflows/release.yml)
   builds from the source code in this repository. No release is built on a

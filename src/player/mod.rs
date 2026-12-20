@@ -23,7 +23,7 @@ mod dev_checks;
 mod tests;
 
 pub(crate) use audio_mix::soft_limit;
-pub use audio_decode::{AudioTrackInfo, decode_audio_tracks_for_export};
+pub use audio_decode::{AudioTrackInfo, decode_audio_tracks_for_export, decode_pcm_to};
 pub use decoder::VideoDecoder;
 pub use blitter::{ZeroCopyFrame, dx_interop_lock};
 pub use filmstrip::Filmstrip;

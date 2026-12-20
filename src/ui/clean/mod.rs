@@ -43,6 +43,14 @@ pub enum LibraryView {
     Trash,
 }
 
+/// The open "add sound marker" form on the Triggers page.
+#[derive(Default)]
+pub struct MarkerForm {
+    pub clip_id: Option<i64>,
+    pub name: String,
+    pub start_secs: String,
+}
+
 /// Everything the Clean interface remembers between frames.
 #[derive(Default)]
 pub struct CleanState {
@@ -97,6 +105,10 @@ pub struct CleanState {
     pub drive: Option<std::sync::Arc<std::sync::OnceLock<Option<(u64, u64)>>>>,
     /// "Reset settings" waiting for a yes.
     pub confirm_reset: bool,
+    /// "Let Counter-Strike 2 talk to Rewarp?" waiting for a yes.
+    pub confirm_install_cfg: bool,
+    /// The open "add sound marker" form on the Triggers page.
+    pub marker_form: Option<MarkerForm>,
     pub projects: projects::Projects,
     /// Backups page of the settings.
     pub backups: settings::Backups,

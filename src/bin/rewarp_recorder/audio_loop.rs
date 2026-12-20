@@ -57,9 +57,35 @@ pub(super) fn run_audio_capture_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Atomi
         }
         let read = sounds.read(&live.cfg, qpc_now_100ns());
         if !read.is_empty() {
+            tap_triggers(core, &read);
             let _ = packets.try_send(SinkMsg::Packets(read));
         }
         sounds.wait(16);
+    }
+}
+
+/// Feeds captured game sound to the sound markers; a marker that hears its
+/// sound saves a clip. Skipped when the core is busy, so sound is never late.
+fn tap_triggers(core: &Arc<Mutex<DaemonCore>>, packets: &[EncodedPacket]) {
+    if !packets.iter().any(|p| p.track == PacketTrack::GameAudio) {
+        return;
+    }
+    let hits = {
+        let mut g = match core.try_lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        };
+        let mut hits = Vec::new();
+        for p in packets.iter().filter(|p| p.track == PacketTrack::GameAudio) {
+            if let Ok(pcm) = p.data.read() {
+                let now = p.pts_100ns as f64 / 1e7;
+                hits.extend(g.triggers.feed_audio(&pcm, now));
+            }
+        }
+        hits
+    };
+    if !hits.is_empty() {
+        dispatch_hits(core, hits);
     }
 }
 

@@ -13,6 +13,7 @@ mod kit;
 mod game_profiles;
 mod recording;
 mod sharing;
+mod triggers;
 pub(super) mod setup_pages;
 
 pub(crate) use backups::Backups;
@@ -44,7 +45,7 @@ const GROUPS: [(&str, &[SettingsCategory]); 3] = [
             SettingsCategory::Hotkeys,
         ],
     ),
-    ("Games", &[SettingsCategory::Games, SettingsCategory::Detection]),
+    ("Games", &[SettingsCategory::Games, SettingsCategory::Detection, SettingsCategory::Triggers]),
     ("App", &[SettingsCategory::Storage, SettingsCategory::General, SettingsCategory::Fireshare, SettingsCategory::About]),
 ];
 
@@ -109,6 +110,13 @@ fn meta(cat: SettingsCategory) -> PageMeta {
             "What counts as a game.",
             &[],
             "game detection custom ignored excluded exe executable app",
+        ),
+        C::Triggers => (
+            glyph::TARGET,
+            "Triggers",
+            "Games that save a clip on a kill, a death or a sound.",
+            &[],
+            "trigger triggers kills deaths cs2 counter-strike game state gsi sound marker audio automatic save clip cooldown post buffer",
         ),
         C::Storage => (
             icons::STORAGE,
@@ -359,6 +367,7 @@ fn page_body(ui: &mut Ui, state: &mut RewarpUiState, cat: SettingsCategory, tab:
         (C::Hotkeys, _) => recording::hotkeys(ui, state),
         (C::Games, _) => game_profiles::profiles(ui, state, now),
         (C::Detection, _) => app::detection(ui, state, now),
+        (C::Triggers, _) => triggers::page(ui, state, now),
         (C::Storage, 0) => {
             app::space(ui, state, now);
             app::folder(ui, state, now);

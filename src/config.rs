@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::triggers::TriggerRule;
+
 mod budget;
 mod file;
 mod options;
@@ -165,6 +167,12 @@ pub struct AppConfig {
     pub sounds_off: Vec<UiSound>,
     /// Clips start playing when opened in the app.
     pub autoplay_clips: bool,
+    /// In-game triggers: which games save a clip on a kill or a death.
+    pub trigger_rules: Vec<TriggerRule>,
+    /// Seconds kept after a trigger fires.
+    pub trigger_post_buffer_secs: u32,
+    /// Seconds between two trigger clips of the same game.
+    pub trigger_cooldown_secs: u32,
 }
 
 impl Default for AppConfig {
@@ -253,6 +261,9 @@ impl Default for AppConfig {
             only_game_audio: false,
             sounds_off: Vec::new(),
             autoplay_clips: true,
+            trigger_rules: Vec::new(),
+            trigger_post_buffer_secs: 5,
+            trigger_cooldown_secs: 20,
         }
     }
 }
@@ -297,6 +308,19 @@ pub fn normalize_loaded_config(mut cfg: AppConfig) -> AppConfig {
     cfg.music_audio_volume = cfg.music_audio_volume.min(100);
     cfg.cqp_qp = cfg.cqp_qp.clamp(12, 32);
     cfg.compress_mb = cfg.compress_mb.clamp(5, 1000);
+    cfg.trigger_post_buffer_secs = cfg.trigger_post_buffer_secs.clamp(0, 15);
+    cfg.trigger_cooldown_secs = cfg.trigger_cooldown_secs.clamp(5, 600);
+    let mut rules: Vec<TriggerRule> = Vec::new();
+    for rule in cfg.trigger_rules.iter().map(|r| TriggerRule {
+        game: r.game.trim().to_owned(),
+        kill: r.kill,
+        death: r.death,
+    }) {
+        if !rule.game.is_empty() && !rules.iter().any(|old| old.game.eq_ignore_ascii_case(&rule.game)) {
+            rules.push(rule);
+        }
+    }
+    cfg.trigger_rules = rules;
     let mut apps: Vec<String> = Vec::new();
     for app in cfg.excluded_apps.iter().map(|a| a.trim()).filter(|a| !a.is_empty()) {
         if !apps.iter().any(|known| known.eq_ignore_ascii_case(app)) {

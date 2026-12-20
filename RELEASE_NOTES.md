@@ -6,6 +6,7 @@
 - An About page in the settings
 - Saved clips can go to your own Fireshare library
 - The About page links to the GitHub that publishes this build
+- In-game triggers save a clip on a kill, a death or a sound
 
 **To install or update:** download `Rewarp-Setup-x64.exe` below and run it. Your clips and settings stay.
 

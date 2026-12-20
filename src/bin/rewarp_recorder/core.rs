@@ -2,6 +2,8 @@
 
 use super::*;
 
+use rewarp::triggers::engine::Engine;
+
 pub(super) struct PacketSink {
     pub(super) ring_buffer: CompressedRingBuffer,
     /// What the video coming in is encoded as.
@@ -24,6 +26,8 @@ impl PacketSink {
 
 pub(super) struct DaemonCore {
     pub(super) config: AppConfig,
+    /// In-game triggers: what is worth a clip while a game runs.
+    pub(super) triggers: Engine,
     pub(super) hardware: HardwareInfo,
     pub(super) library: ClipLibrary,
     pub(super) packet_sink: Arc<Mutex<PacketSink>>,
@@ -138,8 +142,11 @@ impl DaemonCore {
         let now = unix_now_secs();
         let library_was_lost = library_notice.is_some();
         let notices = AppConfig::take_last_load_warning().into_iter().chain(library_notice);
+        let mut triggers = Engine::new(&config.trigger_rules, config.trigger_cooldown_secs);
+        triggers.set_active_game(initial_game.as_ref().map(|g| g.display_name.as_str()));
         Self {
             config,
+            triggers,
             hardware,
             library,
             packet_sink,
@@ -308,6 +315,7 @@ impl DaemonCore {
             active_audio_apps: self.active_audio_apps.clone(),
             last_screenshot_path: self.last_screenshot_path.clone(),
             taken_hotkeys: taken_hotkeys(),
+            marker_infos: self.triggers.marker_infos(),
         }
     }
 }

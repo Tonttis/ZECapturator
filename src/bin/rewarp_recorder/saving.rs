@@ -26,6 +26,12 @@ impl Drop for SaveInFlightGuard {
 }
 
 pub(super) fn trigger_save_clip(core: &Arc<Mutex<DaemonCore>>) -> Result<String, String> {
+    trigger_save_clip_post(core, None)
+}
+
+/// Saves the replay buffer as a clip. `post_override` replaces the configured
+/// post-buffer; in-game triggers use it to keep the moment in the clip.
+pub(super) fn trigger_save_clip_post(core: &Arc<Mutex<DaemonCore>>, post_override: Option<u32>) -> Result<String, String> {
     if SAVE_IN_FLIGHT
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -41,7 +47,7 @@ pub(super) fn trigger_save_clip(core: &Arc<Mutex<DaemonCore>>) -> Result<String,
         if !guard.has_capture_source() && !guard.has_recent_footage() {
             return Err("No capture source active — launch a game or select Desktop.".to_owned());
         }
-        let post_secs = guard.live_config().clip_post_buffer_secs.min(15);
+        let post_secs = post_override.unwrap_or(guard.live_config().clip_post_buffer_secs).min(15);
         if post_secs > 0 {
             guard.clip_flash_counter += 1;
             guard.push_event(format!("Capturing {post_secs}s post-clip..."));

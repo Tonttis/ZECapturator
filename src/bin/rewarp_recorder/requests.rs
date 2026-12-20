@@ -138,6 +138,13 @@ fn answer(req: IpcRequest, core: &Core, stop: &Arc<AtomicBool>) -> Answer {
         }
         IpcRequest::RestoreBackup { path, real_folders } => clips::restore(core, Path::new(&path), real_folders),
 
+        IpcRequest::TriggerAddMarker { clip_path, start_secs, name, game } => {
+            add_marker(core, &clip_path, start_secs, &name, &game)
+        }
+        IpcRequest::TriggerRemoveMarker { game, name } => remove_marker(core, &game, &name),
+        IpcRequest::TriggerInstallCfg => install_cfg(core),
+        IpcRequest::TriggerRemoveCfg => remove_cfg(),
+
         IpcRequest::ShutdownDaemon => {
             rewarp::log::info("daemon", "exit: shutdown requested over IPC");
             if core.lock().is_ok_and(|g| g.recording_active.load(Ordering::Acquire)) {
@@ -147,6 +154,60 @@ fn answer(req: IpcRequest, core: &Core, stop: &Arc<AtomicBool>) -> Answer {
             post_to_tray(WM_CLOSE);
             Ok(IpcResponse::ok("The recorder is closing"))
         }
+    }
+}
+
+/// Saves a sound marker from a clip's audio. The decode runs off the core lock.
+fn add_marker(core: &Core, clip_path: &str, start_secs: f32, name: &str, game: &str) -> Answer {
+    let name = name.trim();
+    if name.is_empty() {
+        return Ok(IpcResponse::err("Name the marker first"));
+    }
+    let path = Path::new(clip_path);
+    if !path.is_file() {
+        return Ok(IpcResponse::err("That clip is no longer there"));
+    }
+    let window = rewarp::triggers::markers::MARKER_WINDOW_SECS;
+    let pcm = rewarp::player::decode_pcm_to(path, start_secs + window).ok_or("Could not read the clip's sound")?;
+    let frames = rewarp::triggers::markers::template(&pcm, start_secs, window)
+        .ok_or("That spot is too quiet or too short to be a marker")?;
+    let marker = rewarp::triggers::markers::Marker {
+        game: game.trim().to_owned(),
+        name: name.to_owned(),
+        created_unix: unix_now_secs(),
+        frames,
+    };
+    rewarp::triggers::markers::save_marker(&rewarp::triggers::markers::markers_dir(), &marker)?;
+    let mut g = lock(core)?;
+    g.triggers.refresh_markers();
+    let message = format!("Marker \"{name}\" added");
+    g.push_event(message.clone());
+    done(&mut g, message)
+}
+
+fn remove_marker(core: &Core, game: &str, name: &str) -> Answer {
+    let removed = rewarp::triggers::markers::remove_marker(&rewarp::triggers::markers::markers_dir(), game, name);
+    let mut g = lock(core)?;
+    g.triggers.refresh_markers();
+    done(&mut g, if removed { "Marker removed".to_owned() } else { "Marker was already gone".to_owned() })
+}
+
+fn install_cfg(core: &Core) -> Answer {
+    match rewarp::triggers::gsi::write_cfg(rewarp::triggers::GSI_PORT) {
+        Ok(path) => {
+            rewarp::log::info("triggers", &format!("CS2 cfg written to {}", path.display()));
+            let mut g = lock(core)?;
+            done(&mut g, "Counter-Strike 2 will now send game state to Rewarp".to_owned())
+        }
+        Err(e) => Ok(IpcResponse::err(e)),
+    }
+}
+
+fn remove_cfg() -> Answer {
+    if rewarp::triggers::gsi::remove_cfg() {
+        Ok(IpcResponse::ok("Counter-Strike 2 will stop sending game state to Rewarp"))
+    } else {
+        Ok(IpcResponse::err("No Rewarp cfg file was found in Counter-Strike 2"))
     }
 }
 

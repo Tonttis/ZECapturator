@@ -22,6 +22,8 @@ pub(super) enum Part {
     First(f32),
     /// All of it; about this long.
     All(f32),
+    /// Up to this many seconds.
+    To(f32),
 }
 
 /// The sound of one stream. Media Foundation must run on this thread. With
@@ -32,6 +34,7 @@ fn decode_stream(path: &Path, stream: u32, part: Part, gently: bool, cancel: &At
     let (about, end) = match part {
         Part::First(secs) => (secs + 2.0, (f64::from(secs) * 1e7) as i64),
         Part::All(secs) => (secs.max(1.0) + 1.0, i64::MAX),
+        Part::To(secs) => (secs.max(0.0) + 1.0, (f64::from(secs.max(0.0)) * 1e7) as i64),
     };
     let mut pcm = Vec::new();
     let _ = pcm.try_reserve_exact(((about * BYTES_PER_SEC) as usize).min(MOST));
@@ -109,6 +112,16 @@ pub(super) struct TrackSpec {
     place: usize,
     stream: u32,
     label: String,
+}
+
+/// The sound of a clip up to `until_secs`: the game track when there is one,
+/// otherwise the first. 48 kHz stereo 16 bit. Used to make sound markers.
+pub fn decode_pcm_to(path: &Path, until_secs: f32) -> Option<Vec<u8>> {
+    let cancel = AtomicBool::new(false);
+    let specs = probe_audio_track_specs(path, &cancel);
+    let spec = specs.iter().find(|s| s.label.to_ascii_lowercase().contains("game")).or(specs.first())?;
+    let pcm = decode_stream(path, spec.stream, Part::To(until_secs), false, &cancel)?;
+    (!pcm.is_empty()).then_some(pcm)
 }
 
 /// Every track of a clip by name, decoded.

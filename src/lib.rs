@@ -31,6 +31,7 @@ pub mod standby;
 #[cfg(test)]
 mod test_dir;
 pub mod transcoder;
+pub mod triggers;
 pub mod ui_kit;
 pub mod updater;
 pub mod video_out;

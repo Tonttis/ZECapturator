@@ -109,6 +109,10 @@ pub(super) fn clips_popout(ctx: &egui::Context, state: &mut RewindUiState, ancho
                 }
             }
         });
+        let combo = state.snapshot.config.hotkey_save_clip.clone();
+        if state.hotkey_taken(&combo) {
+            taken_note(ui);
+        }
         let cur = state.snapshot.config.clip_length;
         if cur.is_custom() {
             // Same columns as the row above: label under the hotkey box, the
@@ -167,6 +171,9 @@ pub(super) fn record_popout(ctx: &egui::Context, state: &mut RewindUiState, anch
         let rebinding = state.rebind_target == RebindTarget::ToggleRecording;
         if widgets::hotkey_box(ui, Id::new("clean_record_hotkey"), &combo, rebinding, Vec2::new(ui.available_width(), 44.0)).clicked() {
             state.rebind_target = if rebinding { RebindTarget::None } else { RebindTarget::ToggleRecording };
+        }
+        if state.hotkey_taken(&combo) {
+            taken_note(ui);
         }
         ui.add_space(space::XS);
         let mic_on = state.snapshot.config.mic_enabled;
@@ -296,4 +303,10 @@ pub(super) fn record_button(ui: &mut Ui, state: &mut RewindUiState, active: bool
     if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
         state.dispatch_ipc(IpcRequest::ToggleRecording, now_secs);
     }
+}
+
+/// Under a hotkey that another program holds.
+fn taken_note(ui: &mut Ui) {
+    let note = tr_ui("Another app uses this key too.");
+    ui.label(RichText::new(note).font(text::caption()).color(color::TEXT_MUTED));
 }

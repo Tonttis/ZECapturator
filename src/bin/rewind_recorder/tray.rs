@@ -74,11 +74,15 @@ pub(super) unsafe extern "system" fn tray_wnd_proc(
     } else if msg == WM_INPUT {
         handle_raw_input(lparam);
         return DefWindowProcW(hwnd, msg, wparam, lparam);
-    } else if msg == WM_REBIND_HOTKEYS {
+    } else if msg == WM_REBIND_HOTKEYS || msg == WM_RETRY_HOTKEYS {
         if let Some(core) = TRAY_CORE.get() {
             let cfg = core.lock().ok().map(|g| g.config.clone());
             if let Some(cfg) = cfg {
-                register_all_hotkeys(hwnd, &cfg);
+                if msg == WM_RETRY_HOTKEYS {
+                    retry_taken_hotkeys(hwnd, &cfg);
+                } else {
+                    register_all_hotkeys(hwnd, &cfg);
+                }
             }
         }
         return LRESULT(0);

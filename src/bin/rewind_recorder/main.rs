@@ -158,6 +158,7 @@ fn main() {
     let capture = supervised("capture_encode", &core, &stop, run_capture_loop);
     let others = [
         supervised("upkeep", &core, &stop, |core, stop| run_upkeep(core, stop)),
+        supervised("hotkeys", &core, &stop, |_, stop| watch_hotkeys(stop)),
         supervised("discord_rpc", &core, &stop, |core, stop| run_discord_rpc_loop(core, stop)),
         supervised("ipc_pipe", &core, &stop, |core, stop| {
             run_pipe_server(PIPE_NAME, stop, |request| handle_ipc_request(request, core, stop));

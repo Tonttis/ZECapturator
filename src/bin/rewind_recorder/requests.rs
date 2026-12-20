@@ -150,7 +150,7 @@ fn answer(req: IpcRequest, core: &Core, stop: &Arc<AtomicBool>) -> Answer {
 }
 
 /// Sends a message to the thread with the tray icon and the hotkeys.
-fn post_to_tray(message: u32) {
+pub(super) fn post_to_tray(message: u32) {
     let tray = TRAY_HWND.load(Ordering::Acquire);
     if tray != 0 {
         // SAFETY: a plain call; a window that is gone is an error we ignore.

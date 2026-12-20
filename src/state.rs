@@ -506,6 +506,11 @@ impl RewindUiState {
         rewind::capture::is_eco_active(&self.snapshot.config, &self.snapshot.hardware)
     }
 
+    /// Whether another program holds this hotkey.
+    pub fn hotkey_taken(&self, combo: &str) -> bool {
+        self.snapshot.taken_hotkeys.iter().any(|t| t == combo)
+    }
+
     /// A clip of the library or the Trash.
     pub fn any_clip(&self, id: i64) -> Option<&ClipRecord> {
         self.snapshot.clips.iter().chain(&self.snapshot.trashed_clips).find(|c| c.id == id)
@@ -549,6 +554,7 @@ fn empty_snapshot() -> DaemonSnapshot {
         clips_rev: 0,
         clips_omitted: false,
         last_screenshot_path: None,
+        taken_hotkeys: Vec::new(),
         running_games: Vec::new(),
         preferred_game: None,
         last_backup_unix: 0,

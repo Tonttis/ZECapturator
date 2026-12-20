@@ -489,7 +489,8 @@ pub(super) fn hotkey_row(ui: &mut Ui, state: &mut RewindUiState, target: RebindT
     };
     let combo = combo.clone();
     let rebinding = state.rebind_target == target;
-    row(ui, label, tr_ui(desc), |ui| {
+    let desc = if state.hotkey_taken(&combo) { tr_ui("Another app uses this key too.") } else { tr_ui(desc) };
+    row(ui, label, desc, |ui| {
         if kit::hotkey_field(ui, &combo, rebinding).clicked() {
             state.rebind_target = if rebinding { RebindTarget::None } else { target };
         }

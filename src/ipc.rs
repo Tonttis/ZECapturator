@@ -73,6 +73,9 @@ pub struct DaemonSnapshot {
     /// Clips in the Trash (deleted, kept for 30 days), newest deletion first.
     #[serde(default)]
     pub trashed_clips: Vec<ClipRecord>,
+    /// Hotkeys that another program already holds.
+    #[serde(default)]
+    pub taken_hotkeys: Vec<String>,
     /// Full path of the most recent screenshot saved this session.
     #[serde(default)]
     pub last_screenshot_path: Option<String>,

@@ -417,6 +417,7 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Recorder settings", "Aufnahmeeinstellungen", "Ρυθμίσεις εγγραφής"),
     ("More quality settings", "Weitere Qualitätseinstellungen", "Περισσότερες ρυθμίσεις ποιότητας"),
     ("Press Esc to cancel", "Esc zum Abbrechen", "Πάτα Esc για ακύρωση"),
+    ("Another app uses this key too.", "Ein anderes Programm nutzt diese Taste auch.", "Και άλλη εφαρμογή χρησιμοποιεί αυτό το πλήκτρο."),
     ("Change hotkey", "Tastenkürzel ändern", "Αλλαγή συντόμευσης"),
     ("AV1 (Hardware)", "AV1 (Hardware)", "AV1 (Υλικό)"),
     ("Auto (GPU Vendor)", "Auto (GPU-Hersteller)", "Αυτόματο (κατασκευαστής GPU)"),

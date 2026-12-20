@@ -307,6 +307,7 @@ impl DaemonCore {
             recording_target_name: self.recording_target_name.clone(),
             active_audio_apps: self.active_audio_apps.clone(),
             last_screenshot_path: self.last_screenshot_path.clone(),
+            taken_hotkeys: taken_hotkeys(),
         }
     }
 }

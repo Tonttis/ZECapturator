@@ -15,6 +15,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_SELECTED};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, SetForegroundWindow, SetMenuInfo, TrackPopupMenu, MENUINFO,
     MF_DISABLED, MF_OWNERDRAW, MIM_BACKGROUND, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD,
@@ -128,6 +129,7 @@ pub(super) unsafe fn show(owner: HWND, status: &Status) -> Option<Action> {
     // Where the click was: the pointer may be elsewhere by now.
     let place = GetMessagePos();
     let at = POINT { x: i32::from(place as i16), y: i32::from((place >> 16) as i16) };
+    let at = icon_place(owner).map_or(at, |icon| at_icon(at, icon));
     let (mut dpi, mut dpi_y) = (96, 96);
     let _ = GetDpiForMonitor(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
     let look = Look::new(status.rows(), dpi as f32 / 96.0);
@@ -156,6 +158,20 @@ pub(super) unsafe fn show(owner: HWND, status: &Status) -> Option<Action> {
     let _ = DestroyMenu(menu);
     let _ = DeleteObject(back);
     ACTIONS.get((chosen.0 as usize).checked_sub(1)?).copied()
+}
+
+/// Where the tray icon is on the screen.
+unsafe fn icon_place(owner: HWND) -> Option<RECT> {
+    let which = NOTIFYICONIDENTIFIER { cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: owner, uID: TRAY_ICON_ID, ..Default::default() };
+    Shell_NotifyIconGetRect(&which).ok().filter(|r| r.right > r.left && r.bottom > r.top)
+}
+
+/// The menu belongs to the icon. On a busy PC a click can arrive late, when
+/// the pointer is somewhere else already.
+fn at_icon(click: POINT, icon: RECT) -> POINT {
+    let (w, h) = (icon.right - icon.left, icon.bottom - icon.top);
+    let near = (icon.left - w..=icon.right + w).contains(&click.x) && (icon.top - h..=icon.bottom + h).contains(&click.y);
+    if near { click } else { POINT { x: icon.left + w / 2, y: icon.top } }
 }
 
 /// WM_MEASUREITEM: how large a row is.
@@ -452,6 +468,14 @@ impl Drop for Picture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_menu_stays_with_the_icon() {
+        let icon = RECT { left: 1600, top: 1040, right: 1624, bottom: 1080 };
+        let place = |x, y| { let p = at_icon(POINT { x, y }, icon); (p.x, p.y) };
+        assert_eq!(place(1610, 1060), (1610, 1060), "on the icon: where the click was");
+        assert_eq!(place(960, 540), (1612, 1040), "the pointer had moved on");
+    }
 
     #[test]
     fn choices_match_their_numbers() {

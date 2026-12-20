@@ -4,6 +4,7 @@
 use super::*;
 
 pub(super) const WM_TRAY_ICON: u32 = WM_APP + 1;
+pub(super) const TRAY_ICON_ID: u32 = 1;
 pub(super) static TASKBAR_CREATED_MSG: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub(super) unsafe fn build_tray_nid(
@@ -13,7 +14,7 @@ pub(super) unsafe fn build_tray_nid(
     let mut nid = NOTIFYICONDATAW {
         cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: hwnd,
-        uID: 1,
+        uID: TRAY_ICON_ID,
         uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
         uCallbackMessage: WM_TRAY_ICON,
         hIcon: hicon,

@@ -55,13 +55,13 @@ All of them can be changed in the settings.
 
 | | Rewind | Medal | NVIDIA App | OBS |
 | --- | :---: | :---: | :---: | :---: |
-| Saves the last moments | ✅ | ✅ | ✅ | ✅ |
-| Works without an account | ✅ | ❌ | ✅ | ✅ |
-| No ads | ✅ | ❌ | ✅ | ✅ |
-| Any graphics card | ✅ | ✅ | ❌ | ✅ |
-| Clip library | ✅ | ✅ | ✅ | ❌ |
-| Editor with several tracks | ✅ | ✅ | ❌ | ❌ |
-| Open source | ✅ | ❌ | ❌ | ✅ |
+| Saves the last moments | Yes | Yes | Yes | Yes |
+| Works without an account | Yes | No | Yes | Yes |
+| No ads | Yes | No | Yes | Yes |
+| Any graphics card | Yes | Yes | No | Yes |
+| Clip library | Yes | Yes | Yes | No |
+| Editor with several tracks | Yes | Yes | No | No |
+| Open source | Yes | No | No | Yes |
 
 <sub>The free versions, as of December 2026.</sub>
 
@@ -77,10 +77,10 @@ then almost everything has been redesigned and rewritten.
 | **Editor** | Basic cuts | Full video editor |
 | **Clip length** | 5 minutes | 30 minutes |
 | **Deleted clips** | 8 seconds to undo | Trash |
-| **Backups** | ❌ | Automatic |
-| **Noise reduction** | ❌ | ✅ |
-| **Push to talk** | ❌ | ✅ |
-| **Settings for each game** | ❌ | ✅ |
+| **Backups** | No | Automatic |
+| **Noise reduction** | No | Yes |
+| **Push to talk** | No | Yes |
+| **Settings for each game** | No | Yes |
 
 <sub>Compared with version 1.6.1.</sub>
 

@@ -125,8 +125,9 @@ thread_local! {
 /// Opens the menu at the pointer and waits for a choice.
 pub(super) unsafe fn show(owner: HWND, status: &Status) -> Option<Action> {
     use_dark_menus();
-    let mut at = POINT::default();
-    let _ = GetCursorPos(&mut at);
+    // Where the click was: the pointer may be elsewhere by now.
+    let place = GetMessagePos();
+    let at = POINT { x: i32::from(place as i16), y: i32::from((place >> 16) as i16) };
     let (mut dpi, mut dpi_y) = (96, 96);
     let _ = GetDpiForMonitor(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
     let look = Look::new(status.rows(), dpi as f32 / 96.0);

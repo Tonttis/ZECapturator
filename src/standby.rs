@@ -15,6 +15,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Starts the window hidden, waiting for [`wake`].
 pub const ARG: &str = "--ready";
+/// Starts the program only to end at once.
+pub const SCAN_ARG: &str = "--scan";
 /// How long a window waits before it goes away.
 pub const PATIENCE: Duration = Duration::from_secs(20);
 

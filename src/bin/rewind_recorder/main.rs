@@ -35,7 +35,7 @@ use windows::Win32::UI::Shell::{
     NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, PostMessageW, PostQuitMessage,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessagePos, GetMessageW, LoadIconW, PostMessageW, PostQuitMessage,
     RegisterClassW, RegisterWindowMessageW, TranslateMessage,
     IDI_APPLICATION, MSG, RI_KEY_BREAK, SW_SHOWNORMAL, WM_APP,
     WM_CLOSE, WM_DESTROY, WM_DRAWITEM, WM_MEASUREITEM, WM_HOTKEY, WM_INPUT, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WNDCLASSW,
@@ -165,6 +165,7 @@ fn main() {
         }),
     ];
 
+    thread::spawn(window::have_it_scanned);
     thread::spawn({
         let (core, stop) = (core.clone(), stop.clone());
         move || measure_encoder_once(&core, &stop)

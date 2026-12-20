@@ -1,5 +1,4 @@
-- Clip keys now also work when another app, like the NVIDIA overlay, uses the same key
-- The settings show when another app uses one of your keys
+- The tray icon answers right away, also while Windows checks a new version for viruses
 
 **To install or update:** download `Rewind-Setup-x64.exe` below and run it. Your clips and settings stay.
 

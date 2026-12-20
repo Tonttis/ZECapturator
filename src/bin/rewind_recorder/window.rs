@@ -1,7 +1,11 @@
-//! Opening the window (`rewind.exe`), as fast as possible.
+//! Opening the window (`rewind.exe`), as fast as possible. Starting a program
+//! can take seconds while the virus scanner looks at a new version, so it never
+//! happens on the thread with the tray icon and the hotkeys.
 
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use rewind::standby;
@@ -14,15 +18,42 @@ fn command() -> Option<Command> {
     exe.exists().then(|| Command::new(exe))
 }
 
-/// Shows the window: the one that is ready, or else a new one.
+/// Shows the window: the one that is ready, or else a new one. Clicks while it
+/// is on its way are for the same window.
 pub(super) fn open() {
-    if standby::wake() {
-        return;
-    }
-    if let Some(mut c) = command() {
-        if let Err(e) = c.spawn() {
-            rewind::log::error("daemon", &format!("the window could not be started: {e}"));
+    static OPENING: AtomicBool = AtomicBool::new(false);
+    in_background(&OPENING, || {
+        // Waits for a window that is just being started.
+        let started = READY.lock().is_ok_and(|mut r| r.as_mut().is_some_and(|(child, _)| matches!(child.try_wait(), Ok(None))));
+        let give_up = Instant::now() + Duration::from_secs(5);
+        while !standby::wake() {
+            if started && Instant::now() < give_up && !rewind::win_ffi::is_rewind_ui_open() {
+                thread::sleep(Duration::from_millis(10));
+                continue;
+            }
+            if let Some(Err(e)) = command().map(|mut c| c.spawn()) {
+                rewind::log::error("daemon", &format!("the window could not be started: {e}"));
+            }
+            return;
         }
+    });
+}
+
+/// Runs `job` on its own thread, unless it is still running.
+fn in_background(busy: &'static AtomicBool, job: impl FnOnce() + Send + 'static) {
+    if !busy.swap(true, Ordering::AcqRel) {
+        thread::spawn(move || {
+            job();
+            busy.store(false, Ordering::Release);
+        });
+    }
+}
+
+/// Has the virus scanner look at the window's program now, rather than when
+/// somebody wants to open it.
+pub(super) fn have_it_scanned() {
+    if let Some(Ok(mut child)) = command().map(|mut c| c.arg(standby::SCAN_ARG).spawn()) {
+        let _ = child.wait();
     }
 }
 
@@ -37,6 +68,15 @@ pub(super) fn quit() {
 
 /// The pointer is on the tray icon: a window is probably wanted in a moment.
 pub(super) fn get_ready() {
+    static STARTING: AtomicBool = AtomicBool::new(false);
+    // The pointer moves a lot: look no more than needed.
+    let waits = READY.try_lock().map_or(true, |r| r.as_ref().is_some_and(|(_, since)| since.elapsed() < Duration::from_secs(1)));
+    if !waits {
+        in_background(&STARTING, start_ahead);
+    }
+}
+
+fn start_ahead() {
     let Ok(mut ready) = READY.lock() else { return };
     if let Some((child, since)) = ready.as_mut() {
         if since.elapsed() < Duration::from_secs(1) || matches!(child.try_wait(), Ok(None)) {

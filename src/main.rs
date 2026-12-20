@@ -214,6 +214,9 @@ fn alone() -> bool {
 }
 
 fn main() -> eframe::Result<()> {
+    if std::env::args().any(|a| a == rewind::standby::SCAN_ARG) {
+        return Ok(());
+    }
     dev::boot_mark("main");
     if dev::window_pos().is_some() {
         rewind::audio_out::SILENT.store(true, std::sync::atomic::Ordering::Relaxed);

@@ -64,13 +64,13 @@ All of them can be changed in the settings.
 | No ads | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
 | No paid plan | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No account needed | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| No watermark on shared clips | ✅ | ❌ | ✅ | ⚠️ | ✅ | ✅ |
+| No watermark on shared clips | ✅ | ❌ | ✅ | With account | ✅ | ✅ |
 | Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Any graphics card | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Clip library | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Editor with several tracks | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-<sub>The free versions, as of December 2026. ⚠️ you have to sign in to remove it.</sub>
+<sub>The free versions, as of December 2026.</sub>
 
 ## Rebuilt from the ground up
 

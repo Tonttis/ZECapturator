@@ -2,18 +2,18 @@
 //! Same card style as the pop-outs: dark fill, faint edge, 8 px corners.
 
 use egui::{Align2, Color32, CursorIcon, Id, Order, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
-use rewind::ipc::IpcRequest;
-use rewind::ui_kit::icons;
-use rewind::ui_kit::theme::{color, radius, space, text};
+use rewarp::ipc::IpcRequest;
+use rewarp::ui_kit::icons;
+use rewarp::ui_kit::theme::{color, radius, space, text};
 
 use super::widgets::{self, menu_heading, menu_item, ItemKind};
 use super::folders;
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::tr_ui;
 
 const BAR_H: f32 = 56.0;
 
-pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64, blocked: bool) {
+pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64, blocked: bool) {
     let active = state.should_show_bulk_action_bar(blocked);
     let t = ctx.animate_bool_with_time(Id::new("clean_sel_bar"), active, 0.16);
     if t <= 0.001 {
@@ -115,7 +115,7 @@ pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewindUiState, now_
                 state.clear_clip_selection();
             }
             row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if rewind::ui_kit::close_button(ui, 32.0).on_hover_text(tr_ui("Clear selection (Esc)")).clicked() {
+                if rewarp::ui_kit::close_button(ui, 32.0).on_hover_text(tr_ui("Clear selection (Esc)")).clicked() {
                     state.clear_clip_selection();
                 }
             });
@@ -182,7 +182,7 @@ fn bar_button(ui: &mut Ui, icon: &str, label: &str, danger: bool) -> egui::Respo
 }
 
 /// Copies the selected clip files into a folder the user picks.
-fn export_selected(state: &mut RewindUiState) {
+fn export_selected(state: &mut RewarpUiState) {
     let files: Vec<String> = state
         .selected_clips
         .iter()
@@ -191,7 +191,7 @@ fn export_selected(state: &mut RewindUiState) {
     if files.is_empty() || state.bulk_export_rx.is_some() {
         return;
     }
-    let Some(dest) = rewind::win_ffi::pick_export_folder_dialog() else {
+    let Some(dest) = rewarp::win_ffi::pick_export_folder_dialog() else {
         return;
     };
     let (tx, rx) = std::sync::mpsc::channel();

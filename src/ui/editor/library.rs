@@ -7,12 +7,12 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 
 use egui::{Align2, Color32, ColorImage, CursorIcon, Id, Pos2, Rect, Rounding, ScrollArea, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2};
-use rewind::library::ClipRecord;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, modal, Button};
+use rewarp::library::ClipRecord;
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, modal, Button};
 
 use super::clip_name;
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::clean::widgets;
 use crate::ui::tr_ui;
 
@@ -48,7 +48,7 @@ impl Shots {
                 .flatten()
                 .flatten()
                 .map(|f| (f.metadata().and_then(|m| m.modified()).ok(), f.path()))
-                .filter(|f| rewind::editor::media::is_picture(&f.1))
+                .filter(|f| rewarp::editor::media::is_picture(&f.1))
                 .collect();
             files.sort_by(|a, b| b.cmp(a));
             for (_, path) in files.into_iter().take(400) {
@@ -98,7 +98,7 @@ impl Picker {
         Self { clips_only: true, ..Self::default() }
     }
 
-    fn matching(&mut self, state: &RewindUiState) -> Arc<Vec<usize>> {
+    fn matching(&mut self, state: &RewarpUiState) -> Arc<Vec<usize>> {
         let want = (state.clips_rev, self.find.trim().to_lowercase(), self.kind, self.game.clone());
         if let Some((of, list)) = &self.order {
             if *of == want {
@@ -120,7 +120,7 @@ impl Picker {
     }
 
     /// Draws the window. `here`: files that are in the edit already.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, state: &mut RewindUiState, title: &str, action: &str, here: &dyn Fn(&str) -> bool) -> Picked {
+    pub(crate) fn show(&mut self, ctx: &egui::Context, state: &mut RewarpUiState, title: &str, action: &str, here: &dyn Fn(&str) -> bool) -> Picked {
         let screen = ctx.screen_rect();
         let (w, h) = ((screen.width() - 80.0).min(900.0), (screen.height() - 300.0).clamp(160.0, 500.0));
         if self.kind == Kind::Screenshots {
@@ -141,7 +141,7 @@ impl Picker {
                 n => format!("{} ({n})", tr_ui(action)),
             };
             let buttons = vec![Button::secondary(tr_ui("Cancel")), Button::accent(&label).enabled(!self.picked.is_empty())];
-            rewind::ui_kit::button::right_aligned_row(ui, buttons)
+            rewarp::ui_kit::button::right_aligned_row(ui, buttons)
         });
         if pressed == Some(1) && !self.picked.is_empty() {
             return Picked::Take(std::mem::take(&mut self.picked));
@@ -150,7 +150,7 @@ impl Picker {
     }
 
     /// What kind of thing, and of which game.
-    fn filters(&mut self, ui: &mut Ui, state: &RewindUiState) {
+    fn filters(&mut self, ui: &mut Ui, state: &RewarpUiState) {
         let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::hover());
         let mut x = row.left();
         let mut chip = |ui: &mut Ui, label: &str, on: bool, id: Id| -> bool {
@@ -193,7 +193,7 @@ impl Picker {
         }
     }
 
-    fn grid(&mut self, ui: &mut Ui, state: &mut RewindUiState, here: &dyn Fn(&str) -> bool, h: f32) {
+    fn grid(&mut self, ui: &mut Ui, state: &mut RewarpUiState, here: &dyn Fn(&str) -> bool, h: f32) {
         let cols = ((ui.available_width() / 190.0) as usize).max(2);
         let w = ((ui.available_width() - 12.0 - space::MD * (cols - 1) as f32) / cols as f32).floor();
         let pic_h = (w * 9.0 / 16.0).round();
@@ -251,7 +251,7 @@ impl Picker {
             p.text(at.center(), Align2::CENTER_CENTER, tr_ui("Imported"), text::label(), color::TEXT);
         } else if on {
             p.rect_stroke(at.shrink(1.0), round, Stroke::new(2.0_f32, color::ACCENT_DEFAULT));
-            rewind::ui_kit::paint_tick(&p, at.right_top() + Vec2::new(-16.0, 16.0), true);
+            rewarp::ui_kit::paint_tick(&p, at.right_top() + Vec2::new(-16.0, 16.0), true);
         }
         let name = widgets::fit(ui, name, text::body(), at.width());
         let fg = if resp.hovered() || on { color::TEXT } else { color::TEXT_MUTED };

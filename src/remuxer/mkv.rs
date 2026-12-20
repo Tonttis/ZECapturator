@@ -78,8 +78,8 @@ pub(super) fn mux_packets_to_mkv(
 
     let mut info = Vec::new();
     ebml_uint(&mut info, 0x2AD7B1, TICK_NS);
-    ebml_str(&mut info, 0x4D80, b"Rewind Lossless Remuxer");
-    ebml_str(&mut info, 0x5741, b"Rewind");
+    ebml_str(&mut info, 0x4D80, b"Rewarp Lossless Remuxer");
+    ebml_str(&mut info, 0x5741, b"Rewarp");
     ebml_f64(&mut info, 0x4489, duration_ticks);
 
     let mut tracks = Vec::new();

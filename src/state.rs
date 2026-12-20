@@ -8,16 +8,16 @@ use std::thread;
 use egui::{ColorImage, TextureHandle, TextureOptions};
 use image::imageops::FilterType;
 
-use rewind::app_icon::render_icon_rgba;
-use rewind::capture::HardwareInfo;
-use rewind::config::AppConfig;
-use rewind::local_game_icons::{is_fetchable_game, resolve_local_icon};
-use rewind::ipc::{ensure_daemon_running, send_request, DaemonSnapshot, IpcRequest, IpcResponse};
-use rewind::library::{ClipRecord, ExternalClipSource};
-use rewind::player::VideoDecoder;
-use rewind::transcoder::CompressOptions;
-use rewind::updater::{check_latest_release, download_and_launch_installer, ReleaseInfo};
-use rewind::win_ffi::{set_window_icon, unix_now_secs};
+use rewarp::app_icon::render_icon_rgba;
+use rewarp::capture::HardwareInfo;
+use rewarp::config::AppConfig;
+use rewarp::local_game_icons::{is_fetchable_game, resolve_local_icon};
+use rewarp::ipc::{ensure_daemon_running, send_request, DaemonSnapshot, IpcRequest, IpcResponse};
+use rewarp::library::{ClipRecord, ExternalClipSource};
+use rewarp::player::VideoDecoder;
+use rewarp::transcoder::CompressOptions;
+use rewarp::updater::{check_latest_release, download_and_launch_installer, ReleaseInfo};
+use rewarp::win_ffi::{set_window_icon, unix_now_secs};
 
 mod nav;
 mod pictures;
@@ -119,7 +119,7 @@ pub enum UpdateStatus {
     CheckFailed(String),
 }
 
-pub struct RewindUiState {
+pub struct RewarpUiState {
     pub snapshot: DaemonSnapshot,
     pub daemon_connected: bool,
     pub snapshot_loaded: bool,
@@ -135,7 +135,7 @@ pub struct RewindUiState {
     pub rebind_target: RebindTarget,
     pub custom_game_input: String,
     pub ignored_game_input: String,
-    pub running_window_apps: Vec<rewind::game_detector::RunningWindowApp>,
+    pub running_window_apps: Vec<rewarp::game_detector::RunningWindowApp>,
 
     pub thumb_cache: HashMap<String, Option<TextureHandle>>,
     thumb_lru: std::collections::VecDeque<String>,
@@ -164,7 +164,7 @@ pub struct RewindUiState {
     pub allow_close_now: bool,
     pub last_seen_auto_close_counter: u64,
     pub should_auto_close_now: bool,
-    /// "Quit Rewind" was chosen in the tray menu.
+    /// "Quit Rewarp" was chosen in the tray menu.
     pub quit: Arc<AtomicBool>,
     pub player: Player,
     pub clip_opened_at: f64,
@@ -245,12 +245,12 @@ pub struct RewindUiState {
     /// Last time we tried to start a missing daemon (see `poll`).
     daemon_kick_at: f64,
     /// Audio tracks of the open clip: (clip id, decoder generation, tracks).
-    audio_tracks_cache: Option<(i64, u64, Arc<Vec<rewind::player::AudioTrackInfo>>)>,
+    audio_tracks_cache: Option<(i64, u64, Arc<Vec<rewarp::player::AudioTrackInfo>>)>,
 }
 
-impl RewindUiState {
+impl RewarpUiState {
     pub fn connect_and_init() -> Self {
-        let known = rewind::ipc::current_snapshot();
+        let known = rewarp::ipc::current_snapshot();
         if known.is_none() {
             thread::spawn(ensure_daemon_running);
         }
@@ -401,7 +401,7 @@ impl RewindUiState {
     /// the app) and hands the chosen folder to the daemon.
     pub fn pick_clips_folder(&mut self, now_secs: f64) {
         let current = self.snapshot.config.clips_folder.clone();
-        if let Some(path) = rewind::win_ffi::pick_folder_dialog(&current) {
+        if let Some(path) = rewarp::win_ffi::pick_folder_dialog(&current) {
             self.dispatch_ipc(IpcRequest::SetClipsFolder { path }, now_secs);
         }
     }
@@ -446,7 +446,7 @@ impl RewindUiState {
         let (tx, rx) = mpsc::channel();
         self.update_rx = Some(rx);
         thread::spawn(move || {
-            rewind::updater::remove_old_downloads();
+            rewarp::updater::remove_old_downloads();
             let _ = tx.send(check_latest_release());
         });
     }
@@ -503,7 +503,7 @@ impl RewindUiState {
     }
 
     pub fn is_eco_active(&self) -> bool {
-        rewind::capture::is_eco_active(&self.snapshot.config, &self.snapshot.hardware)
+        rewarp::capture::is_eco_active(&self.snapshot.config, &self.snapshot.hardware)
     }
 
     /// Whether another program holds this hotkey.

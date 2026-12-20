@@ -18,7 +18,7 @@ pub fn definitions() -> FontDefinitions {
     fonts
 }
 
-/// Adds Rewind's fonts to `fonts`. Missing system fonts are skipped, in which
+/// Adds Rewarp's fonts to `fonts`. Missing system fonts are skipped, in which
 /// case egui's bundled font is used, so this never fails.
 pub fn install(fonts: &mut FontDefinitions) {
     let regular = load_system_font(fonts, REGULAR, "segoeui.ttf");

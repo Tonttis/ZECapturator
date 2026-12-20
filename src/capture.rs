@@ -556,7 +556,7 @@ mod tests {
             println!("{codec:?}: {:?}", parts.iter().map(|p| (p.secs(), p.packets.len())).collect::<Vec<_>>());
             assert_eq!(parts.len(), 1);
             let f = parts[0].format;
-            let out = std::env::temp_dir().join(format!("rewind_reopen_{}.mp4", std::process::id()));
+            let out = std::env::temp_dir().join(format!("rewarp_reopen_{}.mp4", std::process::id()));
             crate::remuxer::mux_packets_to_mp4(&out, &parts[0].packets, f.width, f.height, f.fps, f.codec, false).unwrap();
             let shown = crate::player::count_frames_for_test(&out);
             let _ = std::fs::remove_file(&out);

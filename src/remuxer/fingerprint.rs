@@ -1,7 +1,7 @@
 //! For rewriting this folder without changing what it writes: prints a number
 //! for the contents of many files it makes. Run it before and after and
 //! compare the output:
-//! `REWIND_TEST_CLIPS=<a.mp4;b.mp4> cargo test --lib fingerprint -- --ignored --nocapture`
+//! `REWARP_TEST_CLIPS=<a.mp4;b.mp4> cargo test --lib fingerprint -- --ignored --nocapture`
 
 use std::path::{Path, PathBuf};
 
@@ -89,7 +89,7 @@ fn fingerprint() {
             }
         }
     }
-    for (i, clip) in std::env::var("REWIND_TEST_CLIPS").unwrap_or_default().split(';').filter(|c| !c.is_empty()).enumerate() {
+    for (i, clip) in std::env::var("REWARP_TEST_CLIPS").unwrap_or_default().split(';').filter(|c| !c.is_empty()).enumerate() {
         clips.push((format!("clip {i}"), PathBuf::from(clip)));
     }
 

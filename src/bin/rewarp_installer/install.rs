@@ -1,4 +1,4 @@
-//! What installing, updating and removing Rewind does on disk and in the
+//! What installing, updating and removing Rewarp does on disk and in the
 //! registry. Never touches clips. No UI.
 
 use std::fs;
@@ -17,23 +17,24 @@ use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::Shell::{IShellLinkW, ShellExecuteW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, SW_HIDE, WM_CLOSE};
 
-use rewind::ipc::{send_request, IpcRequest, OLD_RECORDER_EXE, RECORDER_EXE};
-use rewind::win_ffi::{
-    is_hwnd_process_exe, reg_delete_key, reg_delete_value, reg_set_number, reg_set_string, reg_string, system_exe,
-    to_wide_null, STARTUP_TASK_NAME,
+use rewarp::ipc::{send_request, send_request_to_old, IpcRequest, RECORDER_EXE};
+use rewarp::old_name;
+use rewarp::win_ffi::{
+    is_hwnd_process_exe, reg_delete_key, reg_delete_value, reg_set_number, reg_set_string, reg_string, start_task_for,
+    system_exe, to_wide_null, STARTUP_TASK_NAME,
 };
 
-const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewind.exe"));
-const RECORDER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewind-recorder.exe"));
+const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewarp.exe"));
+const RECORDER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewarp-recorder.exe"));
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// What Windows shows under "Installed apps".
-const APP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rewind";
-const UNINSTALLER: &str = "Rewind-Uninstall.exe";
+const APP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rewarp";
+const UNINSTALLER: &str = "Rewarp-Uninstall.exe";
 const PORTABLE: &str = "portable.flag";
 const NO_WINDOW: u32 = 0x0800_0000;
 
-/// Where Rewind goes, and whether it keeps everything in that folder.
+/// Where Rewarp goes, and whether it keeps everything in that folder.
 #[derive(Clone)]
 pub struct Target {
     pub dir: String,
@@ -45,9 +46,13 @@ impl Target {
         Self { dir: dir.to_string_lossy().into_owned(), portable: dir.join(PORTABLE).exists() }
     }
 
-    /// Rewind is there already.
+    /// Rewarp is there already, maybe still as Rewind.
     pub fn exists(&self) -> bool {
-        Path::new(&self.dir).join("rewind.exe").exists()
+        Path::new(&self.dir).join("rewarp.exe").exists() || self.has_old_name()
+    }
+
+    fn has_old_name(&self) -> bool {
+        old_name::is_ours(Path::new(&self.dir))
     }
 }
 
@@ -56,18 +61,18 @@ fn env_dir(name: &str) -> Option<PathBuf> {
 }
 
 fn usual_dir() -> PathBuf {
-    env_dir("LOCALAPPDATA").map_or_else(|| PathBuf::from(r"C:\Rewind"), |d| d.join("Programs").join("Rewind"))
+    env_dir("LOCALAPPDATA").map_or_else(|| PathBuf::from(r"C:\Rewarp"), |d| d.join("Programs").join("Rewarp"))
 }
 
 fn installed() -> Option<Target> {
-    // An update says which Rewind it is for.
+    // An update says which Rewarp it is for.
     let asked_for = std::env::args_os().skip_while(|a| a != "--dir").nth(1).map(PathBuf::from);
     let beside_us = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
     let registered = reg_string(HKEY_CURRENT_USER, APP_KEY, "InstallLocation").map(PathBuf::from);
-    [asked_for, beside_us, registered, Some(usual_dir())].into_iter().flatten().map(|d| Target::at(&d)).find(Target::exists)
+    [asked_for, beside_us, registered, Some(usual_dir()), old_name::registered_dir()].into_iter().flatten().map(|d| Target::at(&d)).find(Target::exists)
 }
 
-/// The Rewind that is installed, or the usual place for it.
+/// The Rewarp that is installed, or the usual place for it.
 pub fn find_target() -> Target {
     installed().unwrap_or_else(|| Target::at(&usual_dir()))
 }
@@ -87,25 +92,29 @@ pub fn install(to: &Target, progress: &AtomicU32, open: bool) -> Result<(), Stri
     }
     fs::create_dir_all(&dir).map_err(|e| format!("The folder could not be created: {e}"))?;
     step(25);
-    close_rewind();
+    let old = to.has_old_name().then(|| dir.clone());
+    if old.is_some() {
+        close_old();
+    }
+    close_rewarp();
+    step(35);
+    let dir = match &old {
+        Some(old) => take_along(old, to.portable)?,
+        None => dir,
+    };
     step(45);
-    let (app_exe, recorder_exe) = (dir.join("rewind.exe"), dir.join(RECORDER_EXE));
+    let (app_exe, recorder_exe) = (dir.join("rewarp.exe"), dir.join(RECORDER_EXE));
     replace(&app_exe, APP)?;
     step(60);
     replace(&recorder_exe, RECORDER)?;
-    let old = dir.join(OLD_RECORDER_EXE);
-    if remove_patiently(&old).is_err() {
-        kill_rewind();
-        let _ = remove_patiently(&old);
-    }
     // The task manager sometimes shows the file name; a new one does not change
     // the letters of the file it replaces.
-    let _ = fs::rename(&app_exe, dir.join("Rewind.exe"));
-    let _ = fs::rename(&recorder_exe, dir.join("Rewind-Recorder.exe"));
+    let _ = fs::rename(&app_exe, dir.join("Rewarp.exe"));
+    let _ = fs::rename(&recorder_exe, dir.join("Rewarp-Recorder.exe"));
     step(75);
 
-    let icon = dir.join("rewind.ico");
-    let _ = fs::write(&icon, rewind::app_icon::ico_bytes());
+    let icon = dir.join("rewarp.ico");
+    let _ = fs::write(&icon, rewarp::app_icon::ico_bytes());
     let flag = dir.join(PORTABLE);
     if to.portable {
         fs::write(&flag, b"portable\n").map_err(|e| format!("{PORTABLE} could not be written: {e}"))?;
@@ -113,20 +122,105 @@ pub fn install(to: &Target, progress: &AtomicU32, open: bool) -> Result<(), Stri
     } else {
         let _ = fs::remove_file(&flag);
         // An update does not bring back a shortcut someone removed.
-        for link in shortcuts().into_iter().filter(|l| !update || l.exists()) {
+        for (link, before) in shortcuts().into_iter().zip(old_shortcuts()) {
+            let replaces = old.is_some() && before.exists();
+            if update && !link.exists() && !replaces {
+                continue;
+            }
             if let Err(e) = create_shortcut(&link, &app_exe, &dir, &icon) {
-                rewind::log::warn("installer", &format!("no shortcut at {}: {e}", link.display()));
+                rewarp::log::warn("installer", &format!("no shortcut at {}: {e}", link.display()));
+            } else if replaces {
+                remove_shortcut(&before);
             }
         }
         register(&dir, &icon);
     }
+    step(85);
+    let by_old_task = old.as_ref().is_some_and(|old| {
+        forget_old(old);
+        // One that is pinned to the taskbar stays there.
+        let pinned = env_dir("APPDATA").map(|d| d.join(PINNED).join("Rewind.lnk")).filter(|l| l.exists());
+        if let Some(link) = pinned {
+            let _ = create_shortcut(&link, &app_exe, &dir, &icon);
+        }
+        start_by_old_task(old)
+    });
     step(95);
-    let _ = Command::new(&recorder_exe).current_dir(&dir).spawn();
+    if !by_old_task {
+        let _ = Command::new(&recorder_exe).current_dir(&dir).spawn();
+    }
     if open {
         let _ = Command::new(&app_exe).current_dir(&dir).spawn();
     }
     step(100);
     Ok(())
+}
+
+const PINNED: &str = r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar";
+
+/// Moves what belongs to our Rewind to the new name: the settings, and the
+/// folder it is in if that is called Rewind. Gives where the program goes now.
+fn take_along(old: &Path, portable: bool) -> Result<PathBuf, String> {
+    if portable {
+        return Ok(old.to_owned());
+    }
+    let app_data = env_dir("APPDATA").unwrap_or_default();
+    let (from, to) = (app_data.join(old_name::NAME), app_data.join("Rewarp"));
+    let used = |d: &Path| d.join("config.toml").exists() || d.join("config.json").exists();
+    let mut clips = None;
+    if used(&from) && !used(&to) {
+        // This program may be running from in there.
+        old_name::move_all(&from, &to, &["updates"]).map_err(|e| format!("The settings could not be moved: {e}"))?;
+    }
+    if used(&to) {
+        clips = Some(PathBuf::from(rewarp::config::AppConfig::load_from_dir(&to).clips_folder));
+    }
+    let new = old_name::renamed(old);
+    // Clips in there, against all advice, would not be found again.
+    if new == old || new.exists() || clips.is_some_and(|c| c.starts_with(old)) {
+        return Ok(if new.join("rewarp.exe").exists() { new } else { old.to_owned() });
+    }
+    Ok(match old_name::move_all(old, &new, &[]) {
+        Ok(()) => new,
+        Err(_) => old.to_owned(),
+    })
+}
+
+/// The program files and the entry of our Rewind.
+fn forget_old(old: &Path) {
+    let new = old_name::renamed(old);
+    for dir in [old, &new] {
+        for name in [old_name::APP_EXE, old_name::RECORDER_EXE, old_name::FIRST_RECORDER_EXE, old_name::UNINSTALLER, "rewind.ico"] {
+            let _ = remove_patiently(&dir.join(name));
+        }
+    }
+    let _ = fs::remove_dir(old);
+    // Without administrator rights it starts from here. The new one sets its own.
+    let run = reg_string(HKEY_CURRENT_USER, RUN_KEY, old_name::STARTUP_TASK).unwrap_or_default();
+    if run.to_lowercase().contains(&old.to_string_lossy().to_lowercase()) {
+        reg_delete_value(HKEY_CURRENT_USER, RUN_KEY, old_name::STARTUP_TASK);
+    }
+    if old_name::registered_dir().is_some() {
+        reg_delete_key(HKEY_CURRENT_USER, old_name::APP_KEY);
+    }
+}
+
+/// The old task may start the recorder as administrator without asking, but
+/// only by its old name. See [`old_name::hand_over`].
+fn start_by_old_task(old: &Path) -> bool {
+    let by_old_name = old.join(old_name::RECORDER_EXE);
+    let there = fs::create_dir_all(old).is_ok() && write_patiently(&by_old_name, RECORDER).is_ok();
+    if there && start_task_for(old_name::STARTUP_TASK, &by_old_name) {
+        for _ in 0..100 {
+            if rewarp::ipc::is_recorder_running() {
+                return true;
+            }
+            sleep(Duration::from_millis(100));
+        }
+    }
+    let _ = remove_patiently(&by_old_name);
+    let _ = fs::remove_dir(old);
+    false
 }
 
 /// Removes the program. Clips always stay; `keep`: so do the settings,
@@ -135,15 +229,11 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
     let step = |p| progress.store(p, Ordering::Release);
     let target = installed();
     step(10);
-    close_rewind();
-    kill_rewind();
+    close_rewarp();
+    kill_rewarp();
     step(45);
     for link in shortcuts() {
-        let _ = fs::remove_file(&link);
-        // Its own folder in the start menu; anything else is not empty.
-        if let Some(folder) = link.parent().filter(|f| f.ends_with("Rewind")) {
-            let _ = fs::remove_dir(folder);
-        }
+        remove_shortcut(&link);
     }
     reg_delete_value(HKEY_CURRENT_USER, RUN_KEY, STARTUP_TASK_NAME);
     // May be refused without administrator rights. A task that is left behind
@@ -159,11 +249,11 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
         forget_everything(&data_dir(&target));
     }
     step(80);
-    for name in ["rewind.exe", RECORDER_EXE, OLD_RECORDER_EXE] {
+    for name in ["rewarp.exe", RECORDER_EXE] {
         remove_patiently(&dir.join(name)).map_err(|e| format!("{name} could not be removed: {e}"))?;
     }
     reg_delete_key(HKEY_CURRENT_USER, APP_KEY);
-    let _ = fs::remove_file(dir.join("rewind.ico"));
+    let _ = fs::remove_file(dir.join("rewarp.ico"));
     if !(keep && target.portable) {
         let _ = fs::remove_file(dir.join(PORTABLE));
     }
@@ -171,7 +261,7 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
     // that, but lets it move to where leftovers get cleaned up.
     let uninstaller = dir.join(UNINSTALLER);
     if fs::remove_file(&uninstaller).is_err() {
-        let away = std::env::temp_dir().join(format!("Rewind-Uninstall-{}.exe", std::process::id()));
+        let away = std::env::temp_dir().join(format!("Rewarp-Uninstall-{}.exe", std::process::id()));
         let _ = fs::rename(&uninstaller, away);
     }
     // Only goes if nothing else is in it.
@@ -181,30 +271,30 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
     Ok(())
 }
 
-/// Where that Rewind keeps its settings.
+/// Where that Rewarp keeps its settings.
 fn data_dir(of: &Target) -> PathBuf {
     if of.portable {
         return Path::new(&of.dir).join("data");
     }
-    env_dir("APPDATA").unwrap_or_default().join("Rewind")
+    env_dir("APPDATA").unwrap_or_default().join("Rewarp")
 }
 
-/// The folder with the clips of the installed Rewind, if it has been used.
+/// The folder with the clips of the installed Rewarp, if it has been used.
 pub fn clips_folder() -> Option<PathBuf> {
     let data = data_dir(&installed()?);
     let used = data.join("config.toml").exists() || data.join("config.json").exists();
-    used.then(|| PathBuf::from(rewind::config::AppConfig::load_from_dir(&data).clips_folder))
+    used.then(|| PathBuf::from(rewarp::config::AppConfig::load_from_dir(&data).clips_folder))
 }
 
 /// Settings, projects and the list of clips, and the backups beside the clips.
 fn forget_everything(data: &Path) {
-    // Only a folder that is certainly Rewind's.
+    // Only a folder that is certainly Rewarp's.
     if !data.join("config.toml").exists() && !data.join("config.json").exists() {
         return;
     }
-    let clips = PathBuf::from(rewind::config::AppConfig::load_from_dir(data).clips_folder);
+    let clips = PathBuf::from(rewarp::config::AppConfig::load_from_dir(data).clips_folder);
     if clips.is_absolute() {
-        let _ = fs::remove_dir_all(rewind::backup::backup_dir(&clips));
+        let _ = fs::remove_dir_all(rewarp::backup::backup_dir(&clips));
     }
     // Clips kept in there, against all advice, stay.
     if !clips.starts_with(data) {
@@ -220,7 +310,7 @@ fn replace(exe: &Path, with: &[u8]) -> Result<(), String> {
     if write_patiently(exe, with).is_ok() {
         return Ok(());
     }
-    kill_rewind();
+    kill_rewarp();
     let name = exe.file_name().unwrap_or_default().to_string_lossy().into_owned();
     write_patiently(exe, with).map_err(|e| format!("{name} could not be replaced: {e}"))
 }
@@ -248,9 +338,26 @@ fn remove_patiently(path: &Path) -> io::Result<()> {
 }
 
 fn shortcuts() -> Vec<PathBuf> {
-    let desktop = env_dir("USERPROFILE").map(|d| d.join("Desktop").join("Rewind.lnk"));
-    let start = env_dir("APPDATA").map(|d| d.join(r"Microsoft\Windows\Start Menu\Programs\Rewind\Rewind.lnk"));
+    shortcuts_named("Rewarp")
+}
+
+fn old_shortcuts() -> Vec<PathBuf> {
+    shortcuts_named(old_name::NAME)
+}
+
+fn shortcuts_named(app: &str) -> Vec<PathBuf> {
+    let file = format!("{app}.lnk");
+    let desktop = env_dir("USERPROFILE").map(|d| d.join("Desktop").join(&file));
+    let start = env_dir("APPDATA").map(|d| d.join(r"Microsoft\Windows\Start Menu\Programs").join(app).join(&file));
     desktop.into_iter().chain(start).collect()
+}
+
+fn remove_shortcut(link: &Path) {
+    let _ = fs::remove_file(link);
+    // Its own folder in the start menu; anything else is not empty.
+    if let Some(folder) = link.parent().filter(|f| f.ends_with("Rewarp") || f.ends_with(old_name::NAME)) {
+        let _ = fs::remove_dir(folder);
+    }
 }
 
 fn create_shortcut(link: &Path, exe: &Path, dir: &Path, icon: &Path) -> windows::core::Result<()> {
@@ -258,7 +365,7 @@ fn create_shortcut(link: &Path, exe: &Path, dir: &Path, icon: &Path) -> windows:
         let _ = fs::create_dir_all(folder);
     }
     let wide = |p: &Path| to_wide_null(&p.to_string_lossy());
-    let _com = rewind::mf::Com::start();
+    let _com = rewarp::mf::Com::start();
     // SAFETY: every text lives until the end of the block.
     unsafe {
         let shortcut: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -270,7 +377,7 @@ fn create_shortcut(link: &Path, exe: &Path, dir: &Path, icon: &Path) -> windows:
     }
 }
 
-/// Puts Rewind into Windows' list of installed apps.
+/// Puts Rewarp into Windows' list of installed apps.
 fn register(dir: &Path, icon: &Path) {
     let uninstaller = dir.join(UNINSTALLER);
     if let Ok(me) = std::env::current_exe() {
@@ -280,7 +387,7 @@ fn register(dir: &Path, icon: &Path) {
     }
     let remove = format!("\"{}\" --uninstall", uninstaller.display());
     for (name, text) in [
-        ("DisplayName", "Rewind"),
+        ("DisplayName", "Rewarp"),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
         ("Publisher", "reqonn"),
         ("InstallLocation", &dir.to_string_lossy()),
@@ -296,16 +403,29 @@ fn register(dir: &Path, icon: &Path) {
 }
 
 // ---------------------------------------------------------------------------
-// The Rewind that is running
+// The Rewarp that is running
 
 /// Asks the recorder and the window to close, so nothing being saved is lost.
-fn close_rewind() {
-    match send_request(&IpcRequest::ShutdownDaemon) {
+fn close_rewarp() {
+    close("Rewarp", "rewarp.exe", send_request);
+}
+
+/// The same for our Rewind, and makes sure of it: its files get other names,
+/// so nothing else would notice that it still runs.
+fn close_old() {
+    close(old_name::NAME, old_name::APP_EXE, send_request_to_old);
+    kill(&[old_name::APP_EXE, old_name::RECORDER_EXE, old_name::FIRST_RECORDER_EXE]);
+}
+
+type Ask = fn(&IpcRequest) -> Result<rewarp::ipc::IpcResponse, String>;
+
+fn close(title: &str, app_exe: &str, ask: Ask) {
+    match ask(&IpcRequest::ShutdownDaemon) {
         Ok(answer) if !answer.ok => sleep(Duration::from_millis(500)),
         Ok(_) => {
             // It finishes what it is saving first: 12 s at most.
             for _ in 0..120 {
-                if send_request(&IpcRequest::GetSnapshot).is_err() {
+                if ask(&IpcRequest::GetSnapshot).is_err() {
                     break;
                 }
                 sleep(Duration::from_millis(100));
@@ -314,11 +434,11 @@ fn close_rewind() {
         // Not running.
         Err(_) => {}
     }
-    let title = to_wide_null("Rewind");
+    let title = to_wide_null(title);
     // SAFETY: plain calls; the window is only asked to close.
     unsafe {
         if let Ok(window) = FindWindowW(None, PCWSTR(title.as_ptr())) {
-            if is_hwnd_process_exe(window, "rewind.exe") {
+            if is_hwnd_process_exe(window, app_exe) {
                 let _ = PostMessageW(window, WM_CLOSE, WPARAM(0), LPARAM(0));
             }
         }
@@ -326,19 +446,24 @@ fn close_rewind() {
     sleep(Duration::from_millis(450));
 }
 
-fn kill_rewind() {
-    const ARGS: [&str; 7] = ["/F", "/IM", "rewind.exe", "/IM", RECORDER_EXE, "/IM", OLD_RECORDER_EXE];
-    use rewind::game_detector::is_program_running as running;
-    let recorder_runs = || running(RECORDER_EXE) || running(OLD_RECORDER_EXE);
-    if !running("rewind.exe") && !recorder_runs() {
+fn kill_rewarp() {
+    kill(&["rewarp.exe", RECORDER_EXE]);
+}
+
+/// Ends these programs: the window, and the names of the recorder.
+fn kill(programs: &[&str]) {
+    use rewarp::game_detector::is_program_running as running;
+    let recorder_runs = || programs.iter().skip(1).any(|p| running(p));
+    if !programs.iter().any(|p| running(p)) {
         return;
     }
-    run_hidden("taskkill.exe", &ARGS);
+    let args: Vec<&str> = ["/F"].into_iter().chain(programs.iter().flat_map(|p| ["/IM", p])).collect();
+    run_hidden("taskkill.exe", &args);
     sleep(Duration::from_millis(250));
     // The recorder may run as administrator; then Windows has to ask.
     if recorder_runs() {
         let (verb, exe) = (to_wide_null("runas"), to_wide_null(&system_exe("taskkill.exe").to_string_lossy()));
-        let args = to_wide_null(&ARGS.join(" "));
+        let args = to_wide_null(&args.join(" "));
         // SAFETY: the texts live until the call returns.
         unsafe {
             let (verb, exe, args) = (PCWSTR(verb.as_ptr()), PCWSTR(exe.as_ptr()), PCWSTR(args.as_ptr()));
@@ -362,28 +487,28 @@ mod tests {
 
     #[test]
     fn a_shortcut_points_to_the_program() {
-        let dir = std::env::temp_dir().join(format!("rewind_setup_test_{}", std::process::id()));
-        let (exe, link) = (dir.join("Größe").join("rewind.exe"), dir.join("menu").join("Rewind.lnk"));
+        let dir = std::env::temp_dir().join(format!("rewarp_setup_test_{}", std::process::id()));
+        let (exe, link) = (dir.join("Größe").join("rewarp.exe"), dir.join("menu").join("Rewarp.lnk"));
         create_shortcut(&link, &exe, &dir, &exe).unwrap();
         let bytes = fs::read(&link).unwrap();
-        let name: Vec<u8> = "rewind.exe".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let name: Vec<u8> = "rewarp.exe".encode_utf16().flat_map(u16::to_le_bytes).collect();
         assert!(bytes.windows(name.len()).any(|w| w == name));
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn forgetting_everything_leaves_the_clips() {
-        let root = std::env::temp_dir().join(format!("rewind_forget_test_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("rewarp_forget_test_{}", std::process::id()));
         let (data, clips) = (root.join("data"), root.join("clips"));
-        let backups = rewind::backup::backup_dir(&clips);
+        let backups = rewarp::backup::backup_dir(&clips);
         fs::create_dir_all(&data).unwrap();
         fs::create_dir_all(&backups).unwrap();
         fs::write(clips.join("a.mp4"), "clip").unwrap();
         fs::write(backups.join("b.json"), "{}").unwrap();
-        // Not a folder of Rewind yet: nothing happens.
+        // Not a folder of Rewarp yet: nothing happens.
         forget_everything(&data);
         assert!(data.exists());
-        let cfg = rewind::config::AppConfig { clips_folder: clips.to_string_lossy().into_owned(), ..Default::default() };
+        let cfg = rewarp::config::AppConfig { clips_folder: clips.to_string_lossy().into_owned(), ..Default::default() };
         cfg.save_to_dir(&data).unwrap();
         forget_everything(&data);
         assert!(!data.exists() && !backups.exists() && clips.join("a.mp4").exists());

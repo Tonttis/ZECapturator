@@ -3,13 +3,13 @@
 //! a click or dragged onto the timeline.
 
 use egui::{Align2, Color32, CursorIcon, Id, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
-use rewind::editor::Media;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button};
+use rewarp::editor::Media;
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button};
 
 use super::library::{picture, Chosen, Picked};
 use super::{clip_name, media_of, parts, Editor};
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::clean::widgets;
 use crate::ui::tr_ui;
 
@@ -20,14 +20,14 @@ pub(super) struct DraggedVideo(pub(super) usize);
 
 const WHOLE: Rect = Rect { min: Pos2::ZERO, max: Pos2::new(1.0, 1.0) };
 
-pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState) {
+pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewarpUiState) {
     parts::heading(ui, "Clips");
     if ui.add(Button::secondary(tr_ui("Import from library")).icon(icons::CLIPS).full_width()).clicked() {
         e.open_picker();
     }
     ui.add_space(space::SM);
     if ui.add(Button::secondary(tr_ui("Import from PC")).icon(icons::FOLDER_OPEN).full_width()).clicked() {
-        if let Some(path) = rewind::win_ffi::pick_video_file_dialog() {
+        if let Some(path) = rewarp::win_ffi::pick_video_file_dialog() {
             e.add_video_file(ui.ctx(), path);
         }
     }
@@ -51,7 +51,7 @@ pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState) {
     }
 }
 
-fn tile(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState, i: usize, m: &Media, at: Rect) {
+fn tile(ui: &mut Ui, e: &mut Editor, state: &mut RewarpUiState, i: usize, m: &Media, at: Rect) {
     let used = e.h.now().uses(i);
     let resp = ui.interact(at.with_max_y(at.bottom() + 20.0), Id::new(("editor_media", &m.path)), Sense::click_and_drag());
     let known = state.snapshot.clips.iter().find(|c| c.file_path == m.path).map(|c| c.thumb_path.clone());
@@ -104,7 +104,7 @@ fn tile(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState, i: usize, m: &Me
 }
 
 /// Brings what was ticked in the library into the edit.
-pub(super) fn picker(ctx: &egui::Context, e: &mut Editor, state: &mut RewindUiState, now: f64) {
+pub(super) fn picker(ctx: &egui::Context, e: &mut Editor, state: &mut RewarpUiState, now: f64) {
     let Some(mut pick) = e.picker.take() else { return };
     let here: Vec<String> = e.h.now().media.iter().map(|m| m.path.clone()).collect();
     match pick.show(ctx, state, "Import from library", "Import", &|path| here.iter().any(|h| h == path)) {

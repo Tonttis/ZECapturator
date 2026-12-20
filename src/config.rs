@@ -123,9 +123,9 @@ pub struct AppConfig {
     pub trashed_folders: Vec<TrashedFolder>,
     /// Days a clip or folder stays in the Trash before it is deleted for good.
     pub trash_retention_days: u32,
-    /// Keep files in sync with Rewind: renaming a clip renames its file and
+    /// Keep files in sync with Rewarp: renaming a clip renames its file and
     /// folders are real folders in the clips folder. Off by default (names
-    /// and folders then live only in Rewind).
+    /// and folders then live only in Rewarp).
     pub real_files: bool,
     /// Back up names, folders and favorites after changes.
     pub auto_backup: bool,
@@ -346,11 +346,11 @@ impl AppConfig {
     }
 }
 
-/// "Videos\Rewind" of the user.
+/// "Videos\Rewarp" of the user.
 pub fn default_clips_folder() -> PathBuf {
     match std::env::var_os("USERPROFILE") {
-        Some(profile) => PathBuf::from(profile).join("Videos").join("Rewind"),
-        None => PathBuf::from("RewindClips"),
+        Some(profile) => PathBuf::from(profile).join("Videos").join("Rewarp"),
+        None => PathBuf::from("RewarpClips"),
     }
 }
 

@@ -10,7 +10,7 @@ use std::thread::{self, JoinHandle};
 use crate::config::{ContainerFormat, VideoCodec};
 use crate::ring_buffer::{build_parts, useful_parts, EncodedPacket, FootagePart, PacketData, PacketTrack, StreamFormat};
 
-/// What is needed to turn a spool back into a video if Rewind or the PC
+/// What is needed to turn a spool back into a video if Rewarp or the PC
 /// crashes mid-recording. Written next to the spool when recording starts.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SpoolMeta {
@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn unfinished_recording_survives_for_recovery() {
-        let dir = std::env::temp_dir().join(format!("rewind_spool_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rewarp_spool_test_{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let spool = dir.join(".recording_1_0.spool");
         let meta = SpoolMeta {
@@ -496,7 +496,7 @@ mod tests {
     /// each in its own size, and a full disk costs nothing but the rest.
     #[test]
     fn a_format_change_splits_the_recording() {
-        let dir = std::env::temp_dir().join(format!("rewind_spool_split_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rewarp_spool_split_{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let spool = dir.join(".recording_2_0.spool");
         let meta = SpoolMeta {
@@ -537,7 +537,7 @@ mod tests {
     /// format record.
     #[test]
     fn a_big_recording_is_read_to_its_end() {
-        let dir = std::env::temp_dir().join(format!("rewind_spool_big_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rewarp_spool_big_{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let spool = dir.join(".recording_3_0.spool");
         let meta = SpoolMeta {

@@ -2,7 +2,7 @@
 //! size of the result, and the film strip with two handles.
 
 use super::*;
-use rewind::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::theme::{color, radius, space, text};
 
 pub(super) const INFO_H: f32 = 28.0;
 pub(super) const STRIP_H: f32 = 56.0;
@@ -22,7 +22,7 @@ enum Grab {
     Playhead,
 }
 
-pub(super) fn render_quick_trim(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout, panel_rect: Rect) {
+pub(super) fn render_quick_trim(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout, panel_rect: Rect) {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel_rect));
     let info = Rect::from_min_size(panel_rect.min, Vec2::new(panel_rect.width(), INFO_H));
     info_row(&mut child, state, f, l, info);
@@ -31,7 +31,7 @@ pub(super) fn render_quick_trim(ui: &mut Ui, state: &mut RewindUiState, f: &View
 }
 
 /// Audio tracks on the left, "0:04 to 0:19 · 15.2s · 21.9 MB" on the right.
-fn info_row(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout, rect: Rect) {
+fn info_row(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout, rect: Rect) {
     let ViewerFrame { clip, dur, .. } = *f;
     let span = (state.trim_end_secs - state.trim_start_secs).max(0.1);
     let size = format_file_size((clip.size_bytes as f32 * (span / dur).clamp(0.0, 1.0)).round() as u64);
@@ -70,15 +70,15 @@ fn info_row(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLa
 }
 
 /// The film strip: drag an end to trim, drag elsewhere to scrub.
-fn trim_strip(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout, rect: Rect) {
+fn trim_strip(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout, rect: Rect) {
     let ViewerFrame { clip, dur, .. } = *f;
     let resp = ui.interact(rect, Id::new(("trim_strip", clip.id)), Sense::click_and_drag());
     let inner = rect.shrink2(Vec2::new(HANDLE_W, 0.0));
     let x_at = |t: f32| inner.left() + (t / dur).clamp(0.0, 1.0) * inner.width();
     // A handle sits just outside the part it keeps.
-    let start_c = |s: &RewindUiState| x_at(s.trim_start_secs) - HANDLE_W / 2.0;
-    let end_c = |s: &RewindUiState| x_at(s.trim_end_secs) + HANDLE_W / 2.0;
-    let grab_at = |s: &RewindUiState, x: f32| {
+    let start_c = |s: &RewarpUiState| x_at(s.trim_start_secs) - HANDLE_W / 2.0;
+    let end_c = |s: &RewarpUiState| x_at(s.trim_end_secs) + HANDLE_W / 2.0;
+    let grab_at = |s: &RewarpUiState, x: f32| {
         let (ds, de) = ((x - start_c(s)).abs(), (x - end_c(s)).abs());
         if ds <= GRAB_PX && ds <= de {
             Grab::Start
@@ -172,7 +172,7 @@ fn trim_strip(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &Modal
 }
 
 /// Moves a trim end or the playhead to `t` and shows that frame.
-fn drag_to(state: &mut RewindUiState, f: &ViewerFrame, grab: Grab, t: f32) {
+fn drag_to(state: &mut RewarpUiState, f: &ViewerFrame, grab: Grab, t: f32) {
     let dur = f.dur;
     let to = match grab {
         Grab::Start => {

@@ -17,6 +17,7 @@ pub mod local_game_icons;
 pub mod mf;
 pub mod mic_fx;
 pub mod mic_meter;
+pub mod old_name;
 pub mod log;
 pub mod pace;
 pub mod player;

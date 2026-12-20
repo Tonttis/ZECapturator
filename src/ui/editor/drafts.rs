@@ -4,11 +4,11 @@
 
 use std::path::PathBuf;
 
-use rewind::editor::{Media, Project};
-use rewind::library::ClipRecord;
+use rewarp::editor::{Media, Project};
+use rewarp::library::ClipRecord;
 
 fn dir() -> PathBuf {
-    rewind::config::AppConfig::app_data_dir().join("edits")
+    rewarp::config::AppConfig::app_data_dir().join("edits")
 }
 
 fn file(id: &str) -> PathBuf {
@@ -168,7 +168,7 @@ pub(super) fn save(id: &str, clip: &ClipRecord, name: &str, p: &Project, media: 
             std::fs::rename(&tmp, &to).ok()
         });
         if done.is_none() {
-            rewind::log::warn("editor", "the unfinished edit could not be kept");
+            rewarp::log::warn("editor", "the unfinished edit could not be kept");
         }
     }))
 }

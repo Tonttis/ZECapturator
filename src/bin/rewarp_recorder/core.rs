@@ -59,13 +59,13 @@ pub(super) struct DaemonCore {
     pub(super) recording_forced_desktop: bool,
     pub(super) pending_finalizers: Vec<thread::JoinHandle<()>>,
     pub(super) disk_usage_bytes: u64,
-    pub(super) cached_clips: Vec<rewind::library::ClipRecord>,
+    pub(super) cached_clips: Vec<rewarp::library::ClipRecord>,
     /// Bumps whenever cached_clips or cached_trash are rebuilt.
     pub(super) clips_version: u64,
-    pub(super) cached_trash: Vec<rewind::library::ClipRecord>,
+    pub(super) cached_trash: Vec<rewarp::library::ClipRecord>,
     pub(super) clips_dirty: bool,
     pub(super) library_synced_at: Option<Instant>,
-    /// Clips whose Rewind info could not be written into the file yet
+    /// Clips whose Rewarp info could not be written into the file yet
     /// (file busy, e.g. playing); `upkeep` tries again.
     pub(super) pending_tags: Vec<i64>,
     /// When the last automatic backup was written (unix seconds).
@@ -81,8 +81,8 @@ impl DaemonCore {
         let app_dir = AppConfig::app_data_dir();
         let had_cfg = app_dir.join("config.toml").exists();
         let mut config = AppConfig::load_from_dir(&app_dir);
-        rewind::mic_fx::set_mic_on(config.mic_enabled);
-        rewind::audio::set_sounds(&config);
+        rewarp::mic_fx::set_mic_on(config.mic_enabled);
+        rewarp::audio::set_sounds(&config);
         if !had_cfg || AppConfig::last_load_failed() {
             config.start_with_windows = is_start_with_windows_enabled();
         }
@@ -93,9 +93,9 @@ impl DaemonCore {
         // Spools left by a recording that never finished: ones with their
         // details file are recovered into clips right after start-up
         // (`recover_interrupted_recordings`); older ones can't be, so go.
-        for p in rewind::recorder::leftover_spools(Path::new(&config.clips_folder)) {
-            if rewind::recorder::read_spool_meta(&p).is_none() {
-                rewind::recorder::remove_spool(&p);
+        for p in rewarp::recorder::leftover_spools(Path::new(&config.clips_folder)) {
+            if rewarp::recorder::read_spool_meta(&p).is_none() {
+                rewarp::recorder::remove_spool(&p);
             }
         }
 
@@ -103,10 +103,10 @@ impl DaemonCore {
         let ring_buffer = CompressedRingBuffer::new(config.total_replay_window_secs(), ring_cap_bytes);
         let audio_outputs = enumerate_output_devices();
         let audio_inputs = enumerate_input_devices();
-        if let Some(n) = rewind::audio::full_name(&audio_outputs, &config.game_audio_device) {
+        if let Some(n) = rewarp::audio::full_name(&audio_outputs, &config.game_audio_device) {
             config.game_audio_device = n;
         }
-        if let Some(n) = rewind::audio::full_name(&audio_inputs, &config.mic_device) {
+        if let Some(n) = rewarp::audio::full_name(&audio_inputs, &config.mic_device) {
             config.mic_device = n;
         }
         let active_audio_apps = enumerate_active_audio_apps();
@@ -237,7 +237,7 @@ impl DaemonCore {
 
     pub(super) fn set_microphone(&mut self, on: bool) {
         self.config.mic_enabled = on;
-        rewind::mic_fx::set_mic_on(on);
+        rewarp::mic_fx::set_mic_on(on);
         let _ = self.config.save_to_dir(&AppConfig::app_data_dir());
         play(if on { Chime::MicOn } else { Chime::MicOff });
     }
@@ -323,14 +323,14 @@ fn open_library(app_dir: &Path) -> (ClipLibrary, Option<String>) {
     let kept = app_dir.join("clips.db.corrupt");
     let _ = std::fs::remove_file(&kept);
     let _ = std::fs::rename(&file, &kept);
-    rewind::log::error("daemon", &format!("clips.db corrupt ({error}); backed up to {}", kept.display()));
+    rewarp::log::error("daemon", &format!("clips.db corrupt ({error}); backed up to {}", kept.display()));
     match ClipLibrary::open(&file) {
         Ok(library) => {
             let kept = kept.display();
             (library, Some(format!("clips.db was corrupt (backed up to {kept}); rebuilt index from clips folder.")))
         }
         Err(e) => {
-            rewind::log::error("daemon", &format!("failed to recreate clips.db: {e}"));
+            rewarp::log::error("daemon", &format!("failed to recreate clips.db: {e}"));
             let library = ClipLibrary::open(Path::new(":memory:")).expect("SQLite works in memory");
             (library, Some(format!("clips.db could not be opened on disk ({e}); using temporary in-memory library.")))
         }

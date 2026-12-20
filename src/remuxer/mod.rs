@@ -35,10 +35,11 @@ pub use mp4_parse::{
     Mp4Metadata, probe_mp4_audio_track_names, probe_mp4_frame_times, probe_mp4_keyframe_times, probe_mp4_metadata,
 };
 
-pub const MIX_TRACK_NAME: &str = "Rewind Mix";
+pub const MIX_TRACK_NAME: &str = "Rewarp Mix";
 
+/// Also the names older versions gave it.
 pub fn is_mix_track_name(name: &str) -> bool {
-    name.eq_ignore_ascii_case("Master Mix") || name.eq_ignore_ascii_case(MIX_TRACK_NAME)
+    ["Master Mix", "Rewind Mix", MIX_TRACK_NAME].iter().any(|n| name.eq_ignore_ascii_case(n))
 }
 
 #[derive(Debug, Clone)]

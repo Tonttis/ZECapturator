@@ -43,7 +43,7 @@ pub(super) fn toggle_recording(core: &Arc<Mutex<DaemonCore>>) -> Result<String, 
             }
         }
         if let Err(e) = toggle_recording_now(&core) {
-            rewind::log::warn("recording", &e);
+            rewarp::log::warn("recording", &e);
         }
         COUNTDOWN_STARTING.store(false, Ordering::Release);
     });
@@ -83,7 +83,7 @@ pub(super) fn toggle_recording_now(core: &Arc<Mutex<DaemonCore>>) -> Result<Stri
 
     let clips_dir = PathBuf::from(&g.config.clips_folder);
     const MIN_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-    if let Some(avail) = rewind::library::free_disk_space_bytes(&clips_dir) {
+    if let Some(avail) = rewarp::library::free_disk_space_bytes(&clips_dir) {
         if avail < MIN_FREE_BYTES {
             let avail_mb = avail / (1024 * 1024);
             let msg = format!("Not enough free disk space to record ({avail_mb} MB free; need 2048 MB)");
@@ -102,7 +102,7 @@ pub(super) fn toggle_recording_now(core: &Arc<Mutex<DaemonCore>>) -> Result<Stri
     let live = g.live_config();
     let cfg_dims = live.resolution.dimensions().unwrap_or((1920, 1080));
     let (mw, mh) = if g.capture_dims.0 >= 2 && g.capture_dims.1 >= 2 { g.capture_dims } else { cfg_dims };
-    let meta = rewind::recorder::SpoolMeta {
+    let meta = rewarp::recorder::SpoolMeta {
         target: target.clone(),
         width: mw,
         height: mh,

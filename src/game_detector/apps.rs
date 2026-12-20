@@ -12,8 +12,9 @@ pub struct RunningWindowApp {
 /// Windows of every store app belong to this program; the real one is inside.
 const STORE_APPS: &str = "applicationframehost.exe";
 
-/// Parts of Windows, drivers and launchers, and Rewind itself.
-const NOT_OFFERED: [&str; 17] = [
+/// Parts of Windows, drivers and launchers, and Rewarp itself.
+const NOT_OFFERED: [&str; 18] = [
+    "rewarp.exe",
     "rewind.exe",
     crate::ipc::RECORDER_EXE,
     "textinputhost.exe",

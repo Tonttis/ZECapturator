@@ -2,7 +2,7 @@
 //! edge over the clip's full length.
 
 use super::*;
-use rewind::player::Filmstrip;
+use rewarp::player::Filmstrip;
 
 /// Pictures per clip, and how wide each is decoded.
 const COUNT: usize = 18;

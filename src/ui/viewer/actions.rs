@@ -5,7 +5,7 @@ use super::*;
 
 pub(in crate::ui) fn delete_clip_from_modal(
     ctx: &egui::Context,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     clip_id: i64,
     next_clip_id: Option<i64>,
     prev_clip_id: Option<i64>,
@@ -22,7 +22,7 @@ pub(in crate::ui) fn delete_clip_from_modal(
 /// Goes to another clip, or asks first when there are unsaved edits.
 pub(in crate::ui) fn try_nav_clip_id(
     ctx: &egui::Context,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     target_id: i64,
     now_secs: f64,
     has_unsaved_edits: bool,
@@ -39,14 +39,14 @@ pub(in crate::ui) fn try_nav_clip_id(
 }
 
 /// Shows another clip in the open viewer, keeping fullscreen.
-pub(in crate::ui) fn open_other_clip(ctx: &egui::Context, state: &mut RewindUiState, id: i64, now_secs: f64) -> bool {
+pub(in crate::ui) fn open_other_clip(ctx: &egui::Context, state: &mut RewarpUiState, id: i64, now_secs: f64) -> bool {
     let Some(clip) = state.any_clip(id).cloned() else { return false };
     swap::begin(ctx, state, id, now_secs);
     show(ctx, state, &clip, now_secs);
     true
 }
 
-fn show(ctx: &egui::Context, state: &mut RewindUiState, clip: &ClipRecord, now_secs: f64) {
+fn show(ctx: &egui::Context, state: &mut RewarpUiState, clip: &ClipRecord, now_secs: f64) {
     let fullscreen = state.modal_fullscreen;
     state.open_clip_modal_with_ctx(ctx, clip, now_secs);
     state.modal_fullscreen = fullscreen;
@@ -61,7 +61,7 @@ pub(super) fn chevron_rects(screen: Rect) -> [Rect; 2] {
 }
 
 /// The arrows to the previous and next clip.
-pub(super) fn nav_chevrons(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, screen: Rect, alpha: f32) {
+pub(super) fn nav_chevrons(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, screen: Rect, alpha: f32) {
     let targets = [(f.prev_clip_id, "Previous clip"), (f.next_clip_id, "Next clip")];
     for (forward, (rect, (target, tip))) in [false, true].into_iter().zip(chevron_rects(screen).into_iter().zip(targets)) {
         let clicked = nav_chevron(ui, rect, forward, tr_ui(tip), target.is_some(), alpha, screen);

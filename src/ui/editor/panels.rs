@@ -2,12 +2,12 @@
 //! that is open. Everything that can be added to an edit comes from here.
 
 use egui::{Align2, Color32, ColorImage, Id, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2};
-use rewind::editor::{titles, Edges, Shape, Title, TitleStyle};
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button};
+use rewarp::editor::{titles, Edges, Shape, Title, TitleStyle};
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button};
 
 use super::{parts, Editor};
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::tr_ui;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -63,7 +63,7 @@ pub(super) fn rail(ui: &mut Ui, e: &mut Editor, r: Rect) {
     }
 }
 
-pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState, r: Rect) {
+pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewarpUiState, r: Rect) {
     let Some(panel) = e.panel else { return };
     match panel {
         Panel::Clips => parts::scroll(ui, r, "editor_clips", |ui| super::clips::render(ui, e, state)),
@@ -123,7 +123,7 @@ fn styles(ui: &mut Ui, e: &mut Editor) {
 fn music(ui: &mut Ui, e: &mut Editor) {
     parts::heading(ui, "Add music");
     if ui.add(Button::secondary(tr_ui("From your PC")).icon(icons::FOLDER_OPEN).full_width()).clicked() {
-        if let Some(path) = rewind::win_ffi::pick_sound_file_dialog() {
+        if let Some(path) = rewarp::win_ffi::pick_sound_file_dialog() {
             e.add_sound_file(ui.ctx(), path);
         }
     }

@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn values_come_back_and_can_be_removed() {
-        let key = format!(r"Software\RewindTest{}", std::process::id());
+        let key = format!(r"Software\RewarpTest{}", std::process::id());
         assert!(reg_set_string(HKEY_CURRENT_USER, &key, "Name", "Größe 1"));
         assert!(reg_set_number(HKEY_CURRENT_USER, &key, "Number", 7));
         assert_eq!(reg_string(HKEY_CURRENT_USER, &key, "Name").as_deref(), Some("Größe 1"));

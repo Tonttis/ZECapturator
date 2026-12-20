@@ -1,4 +1,4 @@
-//! Rewind's own little sounds, such as the one when a clip is saved. They are
+//! Rewarp's own little sounds, such as the one when a clip is saved. They are
 //! made here from a few notes, once each.
 
 use std::f32::consts::{PI, TAU};

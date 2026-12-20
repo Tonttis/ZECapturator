@@ -1,16 +1,16 @@
 //! Recording group: Video, Clips, Screen and Hotkeys. Sound is in `audio`.
 
 use egui::{Ui, Vec2};
-use rewind::config::{
+use rewarp::config::{
     fits_encode_budget, ClipLength, ContainerFormat, EcoMode, EncoderPreference,
     FrameRate, RateControl, Resolution, SharpenLevel, VideoCodec, VideoQuality,
 };
-use rewind::ui_kit::theme::{color, space};
-use rewind::ui_kit::Toggle;
+use rewarp::ui_kit::theme::{color, space};
+use rewarp::ui_kit::Toggle;
 
 use super::kit::{self, card, divider, row};
 use super::{commit, commit_soon};
-use crate::state::{RebindTarget, RewindUiState};
+use crate::state::{RebindTarget, RewarpUiState};
 use crate::ui::tr_ui;
 
 pub(super) const SLIDER_W: f32 = 220.0;
@@ -22,7 +22,7 @@ pub(super) const DEVICE_DD_W: f32 = 240.0;
 // Video
 // ---------------------------------------------------------------------------
 
-pub(super) fn quality(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn quality(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "", |ui| {
         kit::block(ui, |ui| ui.scope(|ui| quality_tiles(ui, state, now)).inner);
         divider(ui);
@@ -32,7 +32,7 @@ pub(super) fn quality(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn encoding(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn encoding(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Encoding", |ui| {
         let hw = &state.snapshot.hardware;
         let enc_desc = format!("{} · {} MB VRAM", hw.gpu_name, hw.vram_mb);
@@ -125,7 +125,7 @@ pub(super) fn encoding(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn performance(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn performance(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Performance", |ui| {
         let cur = state.snapshot.config.capture_sharpen;
         row(ui, "Sharpening", tr_ui("Makes the picture a little crisper. Experimental."), |ui| {
@@ -147,7 +147,7 @@ pub(super) fn performance(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn resolution_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn resolution_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let res = state.snapshot.config.resolution;
     row(ui, "Resolution", tr_ui("Native matches your screen."), |ui| {
         kit::dropdown(ui, "resolution", tr_ui(res.label()), DD_W, DD_W, |ui| {
@@ -164,12 +164,12 @@ pub(super) fn resolution_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn fps_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn fps_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let budget = state.snapshot.hardware.encode_budget_pixels_per_sec;
     let fps = state.snapshot.config.fps;
     let over = budget > 0 && !state.snapshot.config.fits_encode_budget(budget);
     let fps_desc = if over {
-        tr_ui("More than your GPU can keep up with. Rewind lowers it if needed.")
+        tr_ui("More than your GPU can keep up with. Rewarp lowers it if needed.")
     } else {
         tr_ui("Higher is smoother, with bigger files.")
     };
@@ -192,7 +192,7 @@ pub(super) fn fps_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 }
 
 /// Preset tiles (resolution + frame rate).
-pub(super) fn quality_tiles(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn quality_tiles(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let budget = state.snapshot.hardware.encode_budget_pixels_per_sec;
     let fits = |q: VideoQuality| budget == 0 || fits_encode_budget(q.pixel_rate(), budget);
     let recommended = if fits(VideoQuality::Fhd60) { VideoQuality::Fhd60 } else { VideoQuality::Hd60 };
@@ -235,7 +235,7 @@ pub(super) fn quality_tiles(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 
 /// Sets the resolution and, if the mode no longer fits the encoder budget,
 /// lowers the frame rate.
-fn set_resolution(state: &mut RewindUiState, res: Resolution) {
+fn set_resolution(state: &mut RewarpUiState, res: Resolution) {
     let budget = state.snapshot.hardware.encode_budget_pixels_per_sec;
     let cfg = &mut state.snapshot.config;
     cfg.resolution = res;
@@ -253,7 +253,7 @@ fn set_resolution(state: &mut RewindUiState, res: Resolution) {
 }
 
 /// Sets the frame rate and, if needed, lowers the resolution to fit.
-fn set_fps(state: &mut RewindUiState, fps: FrameRate) {
+fn set_fps(state: &mut RewarpUiState, fps: FrameRate) {
     let budget = state.snapshot.hardware.encode_budget_pixels_per_sec;
     let cfg = &mut state.snapshot.config;
     cfg.fps = fps;
@@ -272,12 +272,12 @@ fn set_fps(state: &mut RewindUiState, fps: FrameRate) {
 // ---------------------------------------------------------------------------
 
 /// RAM the replay buffer needs at the current settings.
-pub(super) fn ram_label(state: &RewindUiState) -> String {
+pub(super) fn ram_label(state: &RewarpUiState) -> String {
     let mb = state.snapshot.config.replay_ram_estimate_mb();
     if mb >= 1024 { format!("{:.1} GB", mb as f64 / 1024.0) } else { format!("{mb} MB") }
 }
 
-fn clip_length_rows(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+fn clip_length_rows(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let ram = ram_label(state);
     let len = state.snapshot.config.clip_length;
     let desc = format!("{} {ram} {}", tr_ui("How far back a clip goes. Uses about"), tr_ui("of RAM."));
@@ -307,7 +307,7 @@ fn clip_length_rows(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     }
 }
 
-pub(super) fn custom_length_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn custom_length_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let len = state.snapshot.config.clip_length;
     row(ui, "Custom length", tr_ui("5 seconds to 30 minutes."), |ui| {
             if let Some(s) = crate::ui::clean::widgets::length_stepper(ui, egui::Id::new("clean_set_len"), len.seconds(), Vec2::new(DD_W, 36.0)) {
@@ -317,7 +317,7 @@ pub(super) fn custom_length_row(ui: &mut Ui, state: &mut RewindUiState, now: f64
     });
 }
 
-pub(super) fn clips(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn clips(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Instant replay", |ui| {
         clip_length_rows(ui, state, now);
         divider(ui);
@@ -341,7 +341,7 @@ pub(super) fn clips(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 }
 
 /// What is recorded when no game is running, and how.
-pub(super) fn screen(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn screen(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "", |ui| {
         monitor_row(ui, state, now);
         row(ui, "Show the mouse pointer", tr_ui("In recordings of your screen. Games draw their own."), |ui| {
@@ -365,14 +365,14 @@ pub(super) fn screen(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 }
 
 /// Which screen. Left out with a single one.
-fn monitor_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
-    type Found = std::sync::Arc<Vec<rewind::win_ffi::Monitor>>;
+fn monitor_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
+    type Found = std::sync::Arc<Vec<rewarp::win_ffi::Monitor>>;
     // Looked up again now and then: screens get plugged in.
     let key = egui::Id::new("clean_settings_monitors");
     let list = match ui.data(|d| d.get_temp::<(f64, Found)>(key)) {
         Some((at, list)) if now - at < 3.0 => list,
         _ => {
-            let list = Found::new(rewind::win_ffi::monitors());
+            let list = Found::new(rewarp::win_ffi::monitors());
             ui.data_mut(|d| d.insert_temp(key, (now, list.clone())));
             list
         }
@@ -409,7 +409,7 @@ fn monitor_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     divider(ui);
 }
 
-pub(super) fn full_recording(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn full_recording(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Recording", |ui| {
         let secs = [(0_u32, "Off"), (3, "3 seconds"), (5, "5 seconds"), (10, "10 seconds")];
         row(ui, "Countdown before recording", tr_ui("Press the key again to cancel."), |ui| {
@@ -429,7 +429,7 @@ pub(super) fn full_recording(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn player(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn player(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Player", |ui| {
         row(ui, "Play clips when opened", tr_ui("When off, clips open paused."), |ui| {
             if ui.add(Toggle::new(&mut state.snapshot.config.autoplay_clips, color::ACCENT_DEFAULT)).changed() {
@@ -438,7 +438,7 @@ pub(super) fn player(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
         });
         divider(ui);
         let cur = state.snapshot.config.stretch_clips_16_9;
-        row(ui, "Aspect ratio", tr_ui("Only changes how clips look in Rewind."), |ui| {
+        row(ui, "Aspect ratio", tr_ui("Only changes how clips look in Rewarp."), |ui| {
             if let Some(v) = kit::segmented(ui, "aspect", &[(false, "Original"), (true, "Stretch 16:9")], cur) {
                 state.snapshot.config.stretch_clips_16_9 = v;
                 commit(state, now);
@@ -451,7 +451,7 @@ pub(super) fn player(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 // Hotkeys
 // ---------------------------------------------------------------------------
 
-pub(super) fn hotkeys(ui: &mut Ui, state: &mut RewindUiState) {
+pub(super) fn hotkeys(ui: &mut Ui, state: &mut RewarpUiState) {
     card(ui, "", |ui| {
         let targets = [
             RebindTarget::SaveClip,
@@ -471,7 +471,7 @@ pub(super) fn hotkeys(ui: &mut Ui, state: &mut RewindUiState) {
 }
 
 /// One shortcut: what it does and the key, click to change.
-pub(super) fn hotkey_row(ui: &mut Ui, state: &mut RewindUiState, target: RebindTarget) {
+pub(super) fn hotkey_row(ui: &mut Ui, state: &mut RewarpUiState, target: RebindTarget) {
     let cfg = &state.snapshot.config;
     let (label, desc, combo) = match target {
         RebindTarget::SaveClip => ("Save clip", "Saves what just happened.", &cfg.hotkey_save_clip),
@@ -480,7 +480,7 @@ pub(super) fn hotkey_row(ui: &mut Ui, state: &mut RewindUiState, target: RebindT
             ("Start or stop recording", "Records until you press it again.", &cfg.hotkey_toggle_recording)
         }
         RebindTarget::AddBookmark => ("Add bookmark", "Marks a moment to find it later.", &cfg.hotkey_add_bookmark),
-        RebindTarget::ToggleMic => ("Mute microphone", "Only in Rewind, not in your game or chat.", &cfg.hotkey_toggle_mic),
+        RebindTarget::ToggleMic => ("Mute microphone", "Only in Rewarp, not in your game or chat.", &cfg.hotkey_toggle_mic),
         RebindTarget::Screenshot => ("Take screenshot", "Saves a picture of the game or screen.", &cfg.hotkey_screenshot),
         RebindTarget::PushToTalk => {
             ("Push to talk key", "Until you pick a key, the microphone stays on.", &cfg.hotkey_push_to_talk)

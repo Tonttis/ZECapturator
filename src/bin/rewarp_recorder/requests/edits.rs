@@ -1,9 +1,9 @@
 //! Edited clips: the quick trim in the viewer, and what the editor has made.
 //! The core is only locked to look things up and to enter the result.
 
-use rewind::ipc::TrimEdit;
-use rewind::library::ClipRecord;
-use rewind::remuxer::{edit_mp4_with_segments, kept_bookmarks, probe_mp4_metadata, ClipEditSpec};
+use rewarp::ipc::TrimEdit;
+use rewarp::library::ClipRecord;
+use rewarp::remuxer::{edit_mp4_with_segments, kept_bookmarks, probe_mp4_metadata, ClipEditSpec};
 
 use super::*;
 
@@ -23,7 +23,7 @@ pub(super) fn trim(core: &Core, edit: &TrimEdit) -> Answer {
         ("edited", "Edited")
     };
     let to = target(&from, edit.overwrite, kind.0, now);
-    rewind::log::info(
+    rewarp::log::info(
         "trim",
         &format!("{:.2}-{:.2} s of {} to {}", edit.start_secs, edit.end_secs, from.display(), to.display()),
     );
@@ -38,7 +38,7 @@ pub(super) fn trim(core: &Core, edit: &TrimEdit) -> Answer {
         cancel: None,
     };
     let (meta, kept) = edit_mp4_with_segments(&from, &to, &spec).map_err(|e| {
-        rewind::log::warn("trim", &format!("failed: {e}"));
+        rewarp::log::warn("trim", &format!("failed: {e}"));
         if to != from {
             let _ = std::fs::remove_file(&to);
         }
@@ -53,9 +53,9 @@ pub(super) fn trim(core: &Core, edit: &TrimEdit) -> Answer {
                 format!("The clip is in use, nothing was changed: {e}")
             })?;
         }
-        let picture = rewind::library::thumb_path_for(&root, &to);
+        let picture = rewarp::library::thumb_path_for(&root, &to);
         let _ = std::fs::remove_file(&picture);
-        rewind::library::ensure_thumbnail(&to, &picture, meta.duration_secs);
+        rewarp::library::ensure_thumbnail(&to, &picture, meta.duration_secs);
         let size = std::fs::metadata(&to).map_or(0, |m| m.len());
 
         let mut g = lock(core)?;
@@ -75,7 +75,7 @@ pub(super) fn trim(core: &Core, edit: &TrimEdit) -> Answer {
 
     let title = format!("{} ({})", source.title, kind.1);
     // Made here, so that the core is not locked for it.
-    rewind::library::ensure_thumbnail(&to, &rewind::library::thumb_path_for(&root, &to), meta.duration_secs);
+    rewarp::library::ensure_thumbnail(&to, &rewarp::library::thumb_path_for(&root, &to), meta.duration_secs);
     let mut g = lock(core)?;
     let clip = g
         .library
@@ -108,7 +108,7 @@ pub(super) fn add_edited(core: &Core, path: &Path, source_id: i64, title: &str) 
     let (source, root) = source_of(core, source_id)?;
     let game = source.as_ref().map_or("Desktop", |s| s.game.as_str());
     let title = if title.is_empty() { format!("{game} Clip") } else { title.to_owned() };
-    rewind::library::ensure_thumbnail(path, &rewind::library::thumb_path_for(&root, path), meta.duration_secs);
+    rewarp::library::ensure_thumbnail(path, &rewarp::library::thumb_path_for(&root, path), meta.duration_secs);
 
     let mut g = lock(core)?;
     let clip = g.library.register_clip(path, &root, &title, game, &meta, unix_now_secs()).map_err(failed)?;

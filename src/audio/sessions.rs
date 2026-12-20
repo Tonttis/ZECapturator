@@ -38,7 +38,7 @@ impl SessionScan {
 /// The names of all programs with sound, for the settings.
 pub(super) fn app_names(scan: &[SessionScan]) -> Vec<String> {
     let mut apps: Vec<String> = scan.iter().map(|s| s.exe_name.clone()).collect();
-    apps.retain(|a| !["rewind.exe", crate::ipc::RECORDER_EXE].iter().any(|own| a.eq_ignore_ascii_case(own)));
+    apps.retain(|a| !["rewarp.exe", crate::ipc::RECORDER_EXE, "rewind.exe", "rewind-recorder.exe"].iter().any(|own| a.eq_ignore_ascii_case(own)));
     apps.sort_by_key(|a| a.to_ascii_lowercase());
     apps.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     apps

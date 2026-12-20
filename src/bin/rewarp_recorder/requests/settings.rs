@@ -51,15 +51,15 @@ pub(super) fn update(core: &Core, mut new: AppConfig) -> Answer {
         sink.ring_buffer.set_budget(live.total_replay_window_secs(), replay_budget(&live, g.capture_dims));
         sink.sync_stats();
     }
-    rewind::mic_fx::set_mic_on(new.mic_enabled);
-    rewind::audio::set_sounds(&new);
+    rewarp::mic_fx::set_mic_on(new.mic_enabled);
+    rewarp::audio::set_sounds(&new);
     let old = std::mem::replace(&mut g.config, new.clone());
 
     if new.real_files && !old.real_files {
         // Once; from now on moves and renames keep the files in step.
         let failed = g.file_into_real_folders();
         if failed > 0 {
-            rewind::log::warn("library", &format!("real files: {failed} clip(s) could not be moved"));
+            rewarp::log::warn("library", &format!("real files: {failed} clip(s) could not be moved"));
         }
     }
     let other_folder = old.clips_folder != new.clips_folder;

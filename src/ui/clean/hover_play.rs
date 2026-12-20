@@ -9,10 +9,10 @@
 //! or restart. Only one preview exists at a time; leaving a card drops it.
 
 use egui::{Context, TextureHandle, TextureOptions};
-use rewind::library::ClipRecord;
-use rewind::player::VideoDecoder;
+use rewarp::library::ClipRecord;
+use rewarp::player::VideoDecoder;
 
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::scrub_pictures::ScrubPictures;
 
 pub struct HoverPlay {
@@ -67,7 +67,7 @@ fn preview_filter() -> TextureOptions {
 /// newest frame (once one has arrived) and the playback position (0..1).
 pub(super) fn frame_for(
     ctx: &Context,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     clip: &ClipRecord,
     scrub: Option<f32>,
     // Width to decode at, in pixels: about the size the preview is shown at,
@@ -129,7 +129,7 @@ pub(super) fn frame_for(
 }
 
 /// Call once per frame after the grid: stops playback when no card is hovered.
-pub(super) fn end_frame(state: &mut RewindUiState) {
+pub(super) fn end_frame(state: &mut RewarpUiState) {
     if !state.clean.hover_seen {
         state.clean.hover = None;
     }

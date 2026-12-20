@@ -64,7 +64,7 @@ pub(super) fn apply_cached_encode_budget(hardware: &mut HardwareInfo, config: &m
 pub(super) fn measure_encode_budget(hardware: &mut HardwareInfo, config: &mut AppConfig) -> bool {
     let prev_budget = hardware.encode_budget_pixels_per_sec;
     hardware.encode_budget_pixels_per_sec = 0;
-    let (measured, h264_120_ok) = rewind::capture::probe_encode_budget(hardware);
+    let (measured, h264_120_ok) = rewarp::capture::probe_encode_budget(hardware);
     if measured == 0 {
         hardware.encode_budget_pixels_per_sec = prev_budget;
         return false;
@@ -99,7 +99,7 @@ pub(super) fn apply_encode_budget(
         sink.ring_buffer.set_budget(live.total_replay_window_secs(), replay_budget(&live, g.capture_dims));
         sink.sync_stats();
     }
-    rewind::audio::set_sounds(&new_cfg);
+    rewarp::audio::set_sounds(&new_cfg);
     g.config = new_cfg;
     let _ = g.config.save_to_dir(&AppConfig::app_data_dir());
     let budget = g.hardware.encode_budget_pixels_per_sec as f64 / 1_000_000.0;

@@ -3,11 +3,11 @@
 //! sign-in. The page bodies are in `settings::setup_pages`.
 
 use egui::{Align, Align2, Id, Layout, Order, Pos2, Rect, RichText, Rounding, Sense, Ui, UiBuilder, Vec2};
-use rewind::ui_kit::theme::{color, space, text};
-use rewind::ui_kit::Button;
+use rewarp::ui_kit::theme::{color, space, text};
+use rewarp::ui_kit::Button;
 
 use super::settings::setup_pages as pages;
-use crate::state::{RebindTarget, RewindUiState};
+use crate::state::{RebindTarget, RewarpUiState};
 use crate::ui::tr_ui;
 
 struct Step {
@@ -15,7 +15,7 @@ struct Step {
     name: &'static str,
     title: &'static str,
     hint: &'static str,
-    body: fn(&mut Ui, &mut RewindUiState, f64),
+    body: fn(&mut Ui, &mut RewarpUiState, f64),
 }
 
 const STEPS: [Step; 5] = [
@@ -46,7 +46,7 @@ const STEPS: [Step; 5] = [
     Step {
         name: "Ready",
         title: "You're all set",
-        hint: "Rewind runs quietly in the background while you play.",
+        hint: "Rewarp runs quietly in the background while you play.",
         body: pages::finish,
     },
 ];
@@ -54,7 +54,7 @@ const STEPS: [Step; 5] = [
 /// Widest the pages get, and the height the block is centred for.
 const COLUMN: Vec2 = Vec2::new(760.0, 620.0);
 
-pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     let step = state.onboarding_step.min(STEPS.len() - 1);
     let screen = ctx.screen_rect();
 
@@ -98,7 +98,7 @@ pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewindUiState, now_
 }
 
 /// Language on the left, window buttons on the right.
-fn top_corners(ui: &mut Ui, ctx: &egui::Context, screen: Rect, state: &mut RewindUiState, now_secs: f64) {
+fn top_corners(ui: &mut Ui, ctx: &egui::Context, screen: Rect, state: &mut RewarpUiState, now_secs: f64) {
     let bar = Rect::from_min_size(screen.min, Vec2::new(screen.width(), 48.0)).shrink2(Vec2::new(space::SM, 0.0));
     let mut left = ui.new_child(UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
     super::settings::language_dropdown(&mut left, "setup_language", 130.0, state, now_secs);
@@ -116,7 +116,7 @@ fn top_corners(ui: &mut Ui, ctx: &egui::Context, screen: Rect, state: &mut Rewin
 
 /// One bar per step, lit up to the current one, names underneath. Steps
 /// already seen can be clicked to go back.
-fn progress(ui: &mut Ui, state: &mut RewindUiState, step: usize) {
+fn progress(ui: &mut Ui, state: &mut RewarpUiState, step: usize) {
     let gap = space::SM;
     let n = STEPS.len() as f32;
     let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::hover());
@@ -141,10 +141,10 @@ fn progress(ui: &mut Ui, state: &mut RewindUiState, step: usize) {
     }
 }
 
-fn footer(ui: &mut Ui, state: &mut RewindUiState, step: usize, now_secs: f64) {
+fn footer(ui: &mut Ui, state: &mut RewarpUiState, step: usize, now_secs: f64) {
     ui.spacing_mut().item_spacing.x = space::SM;
     let last = step + 1 == STEPS.len();
-    if ui.add(Button::primary(tr_ui(if last { "Start using Rewind" } else { "Continue" }))).clicked() {
+    if ui.add(Button::primary(tr_ui(if last { "Start using Rewarp" } else { "Continue" }))).clicked() {
         if last {
             finish(state, now_secs);
         } else {
@@ -161,13 +161,13 @@ fn footer(ui: &mut Ui, state: &mut RewindUiState, step: usize, now_secs: f64) {
     });
 }
 
-fn go_to(state: &mut RewindUiState, step: usize) {
+fn go_to(state: &mut RewarpUiState, step: usize) {
     state.rebind_target = RebindTarget::None;
     state.clean.mic_test = None;
     state.onboarding_step = step;
 }
 
-fn finish(state: &mut RewindUiState, now_secs: f64) {
+fn finish(state: &mut RewarpUiState, now_secs: f64) {
     go_to(state, 0);
     state.force_onboarding_preview = false;
     state.snapshot.config.onboarding_completed = true;

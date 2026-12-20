@@ -1,4 +1,4 @@
-//! Rewind Setup: one small window that installs or updates Rewind. The work is
+//! Rewarp Setup: one small window that installs or updates Rewarp. The work is
 //! done in `install.rs`. `--uninstall` shows the one that removes it.
 //! With `--quiet` either happens without a window.
 
@@ -14,10 +14,10 @@ use egui::{
     Align, Context, CursorIcon, Id, Layout, Margin, Pos2, Rect, RichText, Rounding, Sense, Ui, Vec2,
     ViewportCommand,
 };
-use rewind::scripted::{self, Script};
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{close_button_at, icons, Button, Toggle};
-use rewind::win_ffi::{apply_win11_rounded_corners_to_active_window, pick_install_folder_dialog};
+use rewarp::scripted::{self, Script};
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{close_button_at, icons, Button, Toggle};
+use rewarp::win_ffi::{apply_win11_rounded_corners_to_active_window, pick_install_folder_dialog};
 
 mod install;
 
@@ -28,7 +28,7 @@ const SIZE: Vec2 = Vec2::new(520.0, 420.0);
 const BAR_H: f32 = 44.0;
 /// Setup closes itself this long after it is done.
 const STAY_SECS: f64 = 20.0;
-const HOME: &str = "https://github.com/reqonn/Rewind";
+const HOME: &str = "https://github.com/reqonn/Rewarp";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Job {
@@ -45,7 +45,7 @@ enum Phase {
 
 struct Setup {
     job: Job,
-    /// Rewind was there before.
+    /// Rewarp was there before.
     update: bool,
     /// When removing: settings and backups stay.
     keep: bool,
@@ -60,12 +60,12 @@ struct Setup {
 
 impl Setup {
     fn new(ctx: &Context, job: Job) -> Self {
-        ctx.set_fonts(rewind::ui_kit::fonts::definitions());
+        ctx.set_fonts(rewarp::ui_kit::fonts::definitions());
         ctx.style_mut(|s| {
             s.visuals = egui::Visuals::dark();
             s.interaction.selectable_labels = false;
         });
-        let logo = rewind::app_icon::render_icon_rgba(192);
+        let logo = rewarp::app_icon::render_icon_rgba(192);
         let logo = egui::ColorImage::from_rgba_unmultiplied([192, 192], &logo);
         let target = install::find_target();
         Self {
@@ -101,7 +101,7 @@ impl Setup {
 
     fn ready(&mut self, ui: &mut Ui) {
         let update = self.target.exists();
-        title(ui, if update { "Update Rewind" } else { "Install Rewind" }, concat!("Version ", env!("CARGO_PKG_VERSION")));
+        title(ui, if update { "Update Rewarp" } else { "Install Rewarp" }, concat!("Version ", env!("CARGO_PKG_VERSION")));
 
         row(ui, |ui| {
             ui.label(icons::text(icons::FOLDER, 18.0, color::TEXT_MUTED));
@@ -111,8 +111,8 @@ impl Setup {
                     if let Some(dir) = pick_install_folder_dialog(&self.target.dir) {
                         // Always a folder of its own.
                         let dir = Path::new(&dir);
-                        let own = dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Rewind"));
-                        let dir = if own || dir.join("rewind.exe").exists() { dir.to_owned() } else { dir.join("Rewind") };
+                        let own = dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Rewarp"));
+                        let dir = if own || Target::at(dir).exists() { dir.to_owned() } else { dir.join("Rewarp") };
                         let found = Target::at(&dir);
                         let portable = if found.exists() { found.portable } else { self.target.portable };
                         self.target = Target { portable, ..found };
@@ -135,7 +135,7 @@ impl Setup {
     }
 
     fn ready_to_remove(&mut self, ui: &mut Ui) {
-        title(ui, "Remove Rewind?", "Your clips stay on this PC");
+        title(ui, "Remove Rewarp?", "Your clips stay on this PC");
         if let Some(clips) = &self.clips {
             row(ui, |ui| {
                 ui.label(icons::text(icons::FOLDER, 18.0, color::TEXT_MUTED));
@@ -144,7 +144,7 @@ impl Setup {
             });
             ui.add_space(space::SM);
         }
-        let what = "Everything is back if you install Rewind again.";
+        let what = "Everything is back if you install Rewarp again.";
         switch_row(ui, "Keep settings and backups", what, &mut self.keep);
         if bottom(ui, |ui| ui.add(Button::danger("Remove").full_width()).clicked()) {
             self.start(&ui.ctx().clone());
@@ -153,9 +153,9 @@ impl Setup {
 
     fn working(&self, ui: &mut Ui, progress: &AtomicU32) {
         let heading = match self.job {
-            Job::Remove => "Removing Rewind",
-            Job::Install if self.update => "Updating Rewind",
-            Job::Install => "Installing Rewind",
+            Job::Remove => "Removing Rewarp",
+            Job::Install if self.update => "Updating Rewarp",
+            Job::Install => "Installing Rewarp",
         };
         title(ui, heading, "This takes a few seconds");
         ui.add_space(space::XXL);
@@ -171,17 +171,17 @@ impl Setup {
 
     fn done(&self, ui: &mut Ui) -> bool {
         if self.job == Job::Remove {
-            title(ui, "Rewind is removed", "Your clips are still there");
+            title(ui, "Rewarp is removed", "Your clips are still there");
             return bottom(ui, |ui| ui.add(Button::secondary("Close").full_width()).clicked());
         }
-        let heading = if self.update { "Rewind is up to date" } else { "Thanks for installing Rewind" };
+        let heading = if self.update { "Rewarp is up to date" } else { "Thanks for installing Rewarp" };
         let line = if self.update { concat!("Version ", env!("CARGO_PKG_VERSION")) } else { "Have fun clipping your games" };
         title(ui, heading, line);
         row(ui, |ui| {
             two_lines(ui, "Free and open source", "The code is on GitHub for everyone to see");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.add(Button::secondary("GitHub").small()).clicked() {
-                    rewind::updater::open_url(HOME);
+                    rewarp::updater::open_url(HOME);
                 }
             });
         });
@@ -274,7 +274,7 @@ impl eframe::App for Setup {
                     Phase::Working { progress, .. } => self.working(ui, progress),
                     Phase::Done { .. } => close |= self.done(ui),
                     Phase::Failed(why) => {
-                        let what = if self.job == Job::Remove { "Rewind was not removed" } else { "Rewind was not installed" };
+                        let what = if self.job == Job::Remove { "Rewarp was not removed" } else { "Rewarp was not installed" };
                         title(ui, "That did not work", what);
                         ui.label(RichText::new(why).font(text::body()).color(color::DANGER));
                         if bottom(ui, |ui| ui.add(Button::primary("Try again").full_width()).clicked()) {
@@ -291,7 +291,7 @@ impl eframe::App for Setup {
 }
 
 fn main() -> eframe::Result<()> {
-    rewind::win_ffi::harden_dll_search_order();
+    rewarp::win_ffi::harden_dll_search_order();
     let asked = |names: &[&str]| std::env::args().skip(1).any(|a| names.iter().any(|n| a.eq_ignore_ascii_case(n)));
     let job = if asked(&["--uninstall"]) { Job::Remove } else { Job::Install };
     if asked(&["--silent", "--quiet", "/S"]) {
@@ -305,9 +305,9 @@ fn main() -> eframe::Result<()> {
         }
         return Ok(());
     }
-    let icon = egui::IconData { rgba: rewind::app_icon::render_icon_rgba(256), width: 256, height: 256 };
+    let icon = egui::IconData { rgba: rewarp::app_icon::render_icon_rgba(256), width: 256, height: 256 };
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title(if job == Job::Remove { "Remove Rewind" } else { "Rewind Setup" })
+        .with_title(if job == Job::Remove { "Remove Rewarp" } else { "Rewarp Setup" })
         .with_inner_size(SIZE)
         .with_resizable(false)
         .with_decorations(false)
@@ -317,5 +317,5 @@ fn main() -> eframe::Result<()> {
         viewport = viewport.with_position(at).with_active(false).with_taskbar(false);
     }
     let options = eframe::NativeOptions { viewport, centered: at.is_none(), ..Default::default() };
-    eframe::run_native("Rewind Setup", options, Box::new(move |cc| Ok(Box::new(Setup::new(&cc.egui_ctx, job)))))
+    eframe::run_native("Rewarp Setup", options, Box::new(move |cc| Ok(Box::new(Setup::new(&cc.egui_ctx, job)))))
 }

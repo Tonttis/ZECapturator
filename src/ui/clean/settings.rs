@@ -20,10 +20,10 @@ use egui::{
     Align, Align2, CursorIcon, FontFamily, FontId, Id, Layout, Margin, Pos2, Rect, RichText,
     Rounding, Sense, TextEdit, Ui, UiBuilder, Vec2,
 };
-use rewind::ui_kit::icons::{self, glyph};
-use rewind::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::icons::{self, glyph};
+use rewarp::ui_kit::theme::{color, radius, space, text};
 
-use crate::state::{RewindUiState, SettingsCategory};
+use crate::state::{RewarpUiState, SettingsCategory};
 use crate::ui::tr_ui;
 
 const NAV_W: f32 = 240.0;
@@ -135,7 +135,7 @@ fn matches(cat: SettingsCategory, query: &str) -> bool {
 }
 
 /// Draws the whole settings screen into `ui`.
-pub(super) fn render(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+pub(super) fn render(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     // Opening another page or tab closes any dropdown left open and stops the
     // microphone test.
     let prev_id = Id::new("clean_settings_prev_cat");
@@ -164,7 +164,7 @@ pub(super) fn render(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
     ui.allocate_rect(full, Sense::hover());
 }
 
-fn render_nav(ui: &mut Ui, state: &mut RewindUiState) {
+fn render_nav(ui: &mut Ui, state: &mut RewarpUiState) {
     ui.spacing_mut().item_spacing = Vec2::ZERO;
 
     // Search field.
@@ -187,7 +187,7 @@ fn render_nav(ui: &mut Ui, state: &mut RewindUiState) {
                         .text_color(color::TEXT),
                 );
                 if !state.settings_search.is_empty() {
-                    if rewind::ui_kit::close_button(ui, 20.0).clicked() {
+                    if rewarp::ui_kit::close_button(ui, 20.0).clicked() {
                         state.settings_search.clear();
                     }
                 }
@@ -252,8 +252,8 @@ fn render_nav(ui: &mut Ui, state: &mut RewindUiState) {
             ui.add_space(space::MD);
             ui.label(
                 RichText::new(format!(
-                    "Rewind v{}  ·  {:.0} MB",
-                    rewind::updater::CURRENT_VERSION,
+                    "Rewarp v{}  ·  {:.0} MB",
+                    rewarp::updater::CURRENT_VERSION,
                     state.snapshot.daemon_ram_mb
                 ))
                 .font(text::caption())
@@ -263,7 +263,7 @@ fn render_nav(ui: &mut Ui, state: &mut RewindUiState) {
     });
 }
 
-fn render_page(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+fn render_page(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     let query = state.settings_search.trim().to_lowercase();
     let cat = state.settings_category;
     let scroll_id = if query.is_empty() { Id::new(("clean_settings_scroll", cat as u8, state.settings_tab)) } else { Id::new("clean_settings_search_scroll") };
@@ -316,7 +316,7 @@ fn render_page(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
         });
 }
 
-fn page_body(ui: &mut Ui, state: &mut RewindUiState, cat: SettingsCategory, tab: usize, now: f64) {
+fn page_body(ui: &mut Ui, state: &mut RewarpUiState, cat: SettingsCategory, tab: usize, now: f64) {
     use SettingsCategory as C;
     match (cat, tab) {
         (C::Capture, 0) => recording::quality(ui, state, now),
@@ -352,13 +352,13 @@ fn page_body(ui: &mut Ui, state: &mut RewindUiState, cat: SettingsCategory, tab:
 /// Sends the config now (toggles, dropdowns, buttons).
 pub(super) use app::language_dropdown;
 
-fn commit(state: &mut RewindUiState, now_secs: f64) {
+fn commit(state: &mut RewarpUiState, now_secs: f64) {
     state.push_config_update(now_secs);
 }
 
 /// Queues the config to be sent once the user stops dragging or typing
 /// (sliders and text fields).
-fn commit_soon(ui: &Ui, state: &mut RewindUiState, now_secs: f64) {
+fn commit_soon(ui: &Ui, state: &mut RewarpUiState, now_secs: f64) {
     state.pending_config_update = Some(state.snapshot.config.clone());
     state.pending_config_at = now_secs;
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(400));

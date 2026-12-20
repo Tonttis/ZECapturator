@@ -12,7 +12,7 @@ pub(super) fn run_foreground_poll_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Ato
     let mut last_fg_poll = Instant::now() - Duration::from_millis(350);
     let mut switched_from_desktop = false;
     let mut last_game_exit_at: Option<Instant> = None;
-    let mut running_games: Vec<rewind::game_detector::DetectedGame> = Vec::new();
+    let mut running_games: Vec<rewarp::game_detector::DetectedGame> = Vec::new();
     let mut last_running_scan: Option<Instant> = None;
     let mut pinned_missing_scans: u8 = 0;
 
@@ -71,7 +71,7 @@ pub(super) fn run_foreground_poll_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Ato
                 // for games already handled).
                 running_games
                     .iter()
-                    .for_each(rewind::local_game_icons::queue_exe_icon);
+                    .for_each(rewarp::local_game_icons::queue_exe_icon);
                 let names: Vec<String> =
                     running_games.iter().map(|g| g.display_name.clone()).collect();
                 let pinned_running = preferred.as_ref().is_none_or(|p| names.contains(p));
@@ -101,7 +101,7 @@ pub(super) fn run_foreground_poll_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Ato
             if let Some(dg) = detected {
                 let newly_detected = tracked_game_hwnd != Some(dg.hwnd);
                 if newly_detected {
-                    rewind::local_game_icons::queue_exe_icon(&dg);
+                    rewarp::local_game_icons::queue_exe_icon(&dg);
                 }
                 // Switching because the user pinned a game from the UI is not
                 // a game launch, so it must not close the UI.
@@ -127,7 +127,7 @@ pub(super) fn run_foreground_poll_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Ato
                         && !in_exit_cooldown
                         && g.config.close_ui_on_game_launch
                         && !ui_closed_for_game
-                        && is_rewind_ui_open()
+                        && is_rewarp_ui_open()
                     {
                         g.auto_close_ui_counter += 1;
                         ui_closed_for_game = true;

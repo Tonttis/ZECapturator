@@ -1,18 +1,18 @@
 //! The video editor's screen. It takes the whole window: bar on top, panels on
 //! the left, picture in the middle, settings of what is selected on the right,
-//! tools and timeline below. The work itself is in `rewind::editor`.
+//! tools and timeline below. The work itself is in `rewarp::editor`.
 
 use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
 use egui::{Id, Key, Modifiers, Pos2, Rect, Rounding, Sense, Ui};
-use rewind::editor::model::MIN_LEN;
-use rewind::editor::{History, Media, Preview, Project, TitleStyle};
-use rewind::library::ClipRecord;
-use rewind::ui_kit::theme::{color, radius};
+use rewarp::editor::model::MIN_LEN;
+use rewarp::editor::{History, Media, Preview, Project, TitleStyle};
+use rewarp::library::ClipRecord;
+use rewarp::ui_kit::theme::{color, radius};
 
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 
 mod clips;
 mod drafts;
@@ -114,8 +114,8 @@ fn media_of(clip: &ClipRecord, name: &str) -> Media {
 
 /// Names of a clip's sound tracks without the ready-made mix.
 fn separate_tracks(p: &std::path::Path) -> Vec<String> {
-    let mut names = rewind::remuxer::probe_mp4_audio_track_names(p);
-    if names.len() >= 2 && rewind::remuxer::is_mix_track_name(&names[0]) {
+    let mut names = rewarp::remuxer::probe_mp4_audio_track_names(p);
+    if names.len() >= 2 && rewarp::remuxer::is_mix_track_name(&names[0]) {
         names.remove(0);
     }
     names
@@ -123,7 +123,7 @@ fn separate_tracks(p: &std::path::Path) -> Vec<String> {
 
 /// What a clip is called: its title, or its game when nobody named it.
 pub(crate) fn clip_name(clip: &ClipRecord) -> String {
-    if rewind::library::is_auto_title(&clip.title, &clip.game) {
+    if rewarp::library::is_auto_title(&clip.title, &clip.game) {
         crate::ui::clean::game_label(&clip.game).to_owned()
     } else {
         crate::ui::friendly_clip_title(&clip.title, &clip.game)
@@ -143,7 +143,7 @@ fn stem(p: &std::path::Path) -> String {
 impl Editor {
     /// A new edit of a clip.
     fn new(ctx: &egui::Context, clip: &ClipRecord) -> Self {
-        let auto = rewind::library::is_auto_title(&clip.title, &clip.game);
+        let auto = rewarp::library::is_auto_title(&clip.title, &clip.game);
         let name = if auto { String::new() } else { clip_name(clip) };
         Self::open(ctx, drafts::new_id(), clip, name, Project::new(media_of(clip, &clip_name(clip))), None)
     }
@@ -386,14 +386,14 @@ impl Editor {
     fn add_video_file(&mut self, ctx: &egui::Context, path: String) {
         let look = |p: &std::path::Path| {
             let name = stem(p);
-            if rewind::editor::media::is_picture(p) { rewind::editor::media::picture(p, &name) } else { rewind::editor::media::video(p, &name) }.map(Added::Video)
+            if rewarp::editor::media::is_picture(p) { rewarp::editor::media::picture(p, &name) } else { rewarp::editor::media::video(p, &name) }.map(Added::Video)
         };
         self.look_up(ctx, look, path);
     }
 
     fn add_sound_file(&mut self, ctx: &egui::Context, path: String) {
         let look = |p: &std::path::Path| {
-            let secs = rewind::editor::media::music_secs(p)?;
+            let secs = rewarp::editor::media::music_secs(p)?;
             Ok(Added::Music { path: p.to_string_lossy().into_owned(), name: stem(p), secs })
         };
         self.look_up(ctx, look, path);
@@ -428,7 +428,7 @@ impl Editor {
         }
     }
 
-    fn take_added(&mut self, state: &mut RewindUiState, now: f64) {
+    fn take_added(&mut self, state: &mut RewarpUiState, now: f64) {
         let mut done = Vec::new();
         self.adding.retain(|rx| match rx.try_recv() {
             Ok(r) => {
@@ -456,7 +456,7 @@ impl Editor {
     }
 
     /// Returns true when the editor should close.
-    fn keys(&mut self, ctx: &egui::Context, state: &mut RewindUiState) -> bool {
+    fn keys(&mut self, ctx: &egui::Context, state: &mut RewarpUiState) -> bool {
         if ctx.wants_keyboard_input() || self.picker.is_some() || self.menu.is_some() || state.show_close_recording_notice {
             return false;
         }
@@ -509,7 +509,7 @@ impl Editor {
 }
 
 /// The app closes: the edit is written down before it does.
-pub(crate) fn keep_draft(state: &RewindUiState) {
+pub(crate) fn keep_draft(state: &RewarpUiState) {
     if let Some(e) = &state.editor {
         if e.saved_rev != e.h.rev {
             if let Some(done) = e.write_down() {
@@ -520,18 +520,18 @@ pub(crate) fn keep_draft(state: &RewindUiState) {
 }
 
 /// Opens the editor with a new edit of a clip.
-pub(crate) fn open(ctx: &egui::Context, state: &mut RewindUiState, clip: &ClipRecord) {
+pub(crate) fn open(ctx: &egui::Context, state: &mut RewarpUiState, clip: &ClipRecord) {
     show(state, Editor::new(ctx, clip));
 }
 
-fn show(state: &mut RewindUiState, e: Editor) {
+fn show(state: &mut RewarpUiState, e: Editor) {
     state.close_clip_modal();
     state.clean.hover = None;
     state.editor = Some(Box::new(e));
 }
 
 /// Goes on with a project.
-pub(crate) fn open_project(ctx: &egui::Context, state: &mut RewindUiState, id: &str) {
+pub(crate) fn open_project(ctx: &egui::Context, state: &mut RewarpUiState, id: &str) {
     let now = ctx.input(|i| i.time);
     let Some(f) = drafts::load(id) else {
         state.status_banner = Some(("This project's files could not be found".to_owned(), now));
@@ -545,7 +545,7 @@ pub(crate) fn open_project(ctx: &egui::Context, state: &mut RewindUiState, id: &
 
 /// A new project with the clips picked: the first one is on the timeline, the
 /// others wait in the panel.
-pub(crate) fn start_project(ctx: &egui::Context, state: &mut RewindUiState, chosen: Vec<Chosen>) {
+pub(crate) fn start_project(ctx: &egui::Context, state: &mut RewarpUiState, chosen: Vec<Chosen>) {
     let first = chosen.iter().find_map(|c| if let Chosen::Clip(c) = c { Some((**c).clone()) } else { None });
     let Some(first) = first else { return };
     let mut e = Editor::new(ctx, &first);
@@ -577,7 +577,7 @@ fn stand_in(m: &Media) -> ClipRecord {
 
 /// Draws the editor when it is open, and looks after a save still running.
 /// True while it covers the app.
-pub(super) fn render(ctx: &egui::Context, state: &mut RewindUiState, now: f64) -> bool {
+pub(super) fn render(ctx: &egui::Context, state: &mut RewarpUiState, now: f64) -> bool {
     save::poll(state, now);
     let Some(mut e) = state.editor.take() else { return false };
     state.clean.projects.forget();
@@ -632,7 +632,7 @@ pub(super) fn render(ctx: &egui::Context, state: &mut RewindUiState, now: f64) -
 }
 
 /// Places everything. Returns true when the editor should close.
-fn layout(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState, all: Rect) -> bool {
+fn layout(ui: &mut Ui, e: &mut Editor, state: &mut RewarpUiState, all: Rect) -> bool {
     let cut = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1));
     let round = Rounding::same(radius::LG);
     let tabs_w = if inspect::any(e) { TABS_W } else { 0.0 };
@@ -697,7 +697,7 @@ fn child(ui: &mut Ui, r: Rect) -> Ui {
 }
 
 /// Free space that moves the window.
-fn drag_window(ui: &mut Ui, state: &mut RewindUiState, r: Rect) {
+fn drag_window(ui: &mut Ui, state: &mut RewarpUiState, r: Rect) {
     if r.width() < 4.0 {
         return;
     }

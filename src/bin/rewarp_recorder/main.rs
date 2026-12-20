@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rewind::discord_rpc::DiscordRpcClient;
+use rewarp::discord_rpc::DiscordRpcClient;
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
@@ -42,24 +42,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW,
 };
 
-use rewind::app_icon::render_icon_rgba;
-use rewind::audio::{
+use rewarp::app_icon::render_icon_rgba;
+use rewarp::audio::{
     enumerate_active_audio_apps, enumerate_input_devices, enumerate_output_devices, play, AudioCaptureManager, Chime,
 };
-use rewind::capture::{detect_hardware, GpuCapturePipeline, HardwareInfo, Source};
-use rewind::pace::Pacer;
-use rewind::config::{AppConfig, EncoderPreference, VideoCodec};
-use rewind::game_detector::{
+use rewarp::capture::{detect_hardware, GpuCapturePipeline, HardwareInfo, Source};
+use rewarp::pace::Pacer;
+use rewarp::config::{AppConfig, EncoderPreference, VideoCodec};
+use rewarp::game_detector::{
     choose_capture_game, detect_foreground_game, enumerate_running_games, install_foreground_hook,
     is_window_alive, take_foreground_changed,
 };
-use rewind::ipc::{
+use rewarp::ipc::{
     run_pipe_server, DaemonEvent, DaemonSnapshot, IpcRequest, IpcResponse, PIPE_NAME,
 };
-use rewind::library::{
+use rewarp::library::{
     import_external_clips, scan_external_clip_sources, total_disk_usage_bytes, ClipLibrary,
 };
-use rewind::recorder::RecordingSpooler;
+use rewarp::recorder::RecordingSpooler;
 
 mod audio_loop;
 mod capture_loop;
@@ -94,16 +94,19 @@ use screenshot::*;
 use tray::*;
 use upkeep::run_upkeep;
 
-use rewind::ring_buffer::{CompressedRingBuffer, EncodedPacket, PacketTrack, StreamFormat};
-use rewind::win_ffi::{
-    create_hicon_from_rgba, current_process_ram_mb, destroy_hicon, is_rewind_ui_open,
+use rewarp::ring_buffer::{CompressedRingBuffer, EncodedPacket, PacketTrack, StreamFormat};
+use rewarp::win_ffi::{
+    create_hicon_from_rgba, current_process_ram_mb, destroy_hicon, is_rewarp_ui_open,
     is_start_with_windows_enabled, parse_hotkey_combo, qpc_now_100ns,
     set_start_with_windows, to_wide_null, unix_now_secs,
 };
 
 fn main() {
-    rewind::win_ffi::harden_dll_search_order();
-    rewind::win_ffi::enable_per_monitor_dpi_awareness();
+    rewarp::win_ffi::harden_dll_search_order();
+    rewarp::win_ffi::enable_per_monitor_dpi_awareness();
+    if rewarp::old_name::hand_over(is_process_elevated()) {
+        return;
+    }
     let is_restart = std::env::args().any(|a| a == "--restart");
 
     // Windows UIPI drops keyboard input for a medium-integrity process while an
@@ -114,7 +117,7 @@ fn main() {
     // Only prompt when nothing is serving the singleton yet: a redundant launch
     // must not pop UAC for the instance that is already running (and elevated).
     let mut elevation_declined = false;
-    if !is_process_elevated() && !rewind::ipc::is_recorder_running() {
+    if !is_process_elevated() && !rewarp::ipc::is_recorder_running() {
         if relaunch_elevated() {
             return;
         }
@@ -123,11 +126,11 @@ fn main() {
 
     let Some(_only_one) = OnlyOne::get(if is_restart { 100 } else { 1 }) else { return };
 
-    rewind::log::install_panic_hook("rewind-recorder");
-    rewind::log::info("daemon", "rewind-recorder starting");
+    rewarp::log::install_panic_hook("rewarp-recorder");
+    rewarp::log::info("daemon", "rewarp-recorder starting");
     crash::restart_after_crash();
     if elevation_declined {
-        rewind::log::warn(
+        rewarp::log::warn(
             "daemon",
             "running unelevated: hotkeys will not fire while an elevated game has focus",
         );
@@ -145,7 +148,7 @@ fn main() {
     // is not among them.
     let leftover = core
         .lock()
-        .map(|g| rewind::recorder::leftover_spools(Path::new(&g.config.clips_folder)))
+        .map(|g| rewarp::recorder::leftover_spools(Path::new(&g.config.clips_folder)))
         .unwrap_or_default();
 
     {
@@ -166,6 +169,7 @@ fn main() {
     ];
 
     thread::spawn(window::have_it_scanned);
+    thread::spawn(rewarp::old_name::clean_up);
     thread::spawn({
         let (core, stop) = (core.clone(), stop.clone());
         move || measure_encoder_once(&core, &stop)
@@ -177,7 +181,7 @@ fn main() {
 
     unsafe {
         let hinst = GetModuleHandleW(None).unwrap_or_default();
-        let cls_name = to_wide_null("RewindTrayHostWnd");
+        let cls_name = to_wide_null("RewarpTrayHostWnd");
         let wc = WNDCLASSW {
             lpfnWndProc: Some(tray_wnd_proc),
             hInstance: hinst.into(),
@@ -185,7 +189,7 @@ fn main() {
             ..Default::default()
         };
         let _ = RegisterClassW(&wc);
-        let title_w = to_wide_null("Rewind Recorder");
+        let title_w = to_wide_null("Rewarp Recorder");
         let hwnd = CreateWindowExW(
             Default::default(),
             PCWSTR(cls_name.as_ptr()),
@@ -266,10 +270,10 @@ fn main() {
         if h.is_finished() {
             let _ = h.join();
         } else {
-            rewind::log::warn("daemon", "Finalizer timed out during shutdown");
+            rewarp::log::warn("daemon", "Finalizer timed out during shutdown");
         }
     }
-    rewind::log::info("daemon", "rewind-recorder exited cleanly");
+    rewarp::log::info("daemon", "rewarp-recorder exited cleanly");
 }
 
 /// Held for as long as this recorder runs; there may only be one.
@@ -284,7 +288,7 @@ impl OnlyOne {
             }
             // SAFETY: plain calls; the last error belongs to the first one.
             unsafe {
-                let held = CreateMutexW(None, false, windows::core::w!("Local\\RewindCaptureDaemonSingleton"));
+                let held = CreateMutexW(None, false, windows::core::w!("Local\\RewarpCaptureDaemonSingleton"));
                 if GetLastError() != ERROR_ALREADY_EXISTS {
                     return held.ok().map(Self);
                 }
@@ -318,7 +322,7 @@ fn supervised(name: &'static str, core: &Arc<Mutex<DaemonCore>>, stop: &Arc<Atom
             }
             // What went wrong in a crash is in the log already.
             let how = if ended.is_ok() { "ended" } else { "crashed" };
-            rewind::log::error("supervisor", &format!("'{name}' {how}; starting it again in {} ms", pause.as_millis()));
+            rewarp::log::error("supervisor", &format!("'{name}' {how}; starting it again in {} ms", pause.as_millis()));
             thread::sleep(pause);
             pause = (pause * 2).min(Duration::from_secs(5));
         }

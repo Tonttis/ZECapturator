@@ -4,9 +4,9 @@
 
 use super::*;
 use crate::ui::clean::widgets::{segmented_in, typed_stepper, Typed};
-use rewind::transcoder::{preview_compress, CompressCodec, CompressOptions, CompressPreview, CompressSource};
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button};
+use rewarp::transcoder::{preview_compress, CompressCodec, CompressOptions, CompressPreview, CompressSource};
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button};
 
 /// Sizes to pick from, and what they are good for. The first two are what
 /// Discord allows for free and with Nitro Basic.
@@ -28,7 +28,7 @@ pub(crate) fn size_now_mb(clip: &ClipRecord, secs: f32) -> f64 {
 }
 
 /// The choices saved from last time, for a limit of `mb`.
-pub(crate) fn saved_options(state: &RewindUiState, mb: u32) -> CompressOptions {
+pub(crate) fn saved_options(state: &RewarpUiState, mb: u32) -> CompressOptions {
     let c = &state.snapshot.config;
     CompressOptions { max_mb: mb, height: c.compress_height, fps: c.compress_fps, codec: CompressCodec::Auto }
 }
@@ -47,7 +47,7 @@ fn plan(clip: &ClipRecord, secs: f32, o: CompressOptions) -> CompressPreview {
 }
 
 /// Label of the button: "Compress", or how far it is.
-pub(super) fn label(state: &RewindUiState) -> String {
+pub(super) fn label(state: &RewarpUiState) -> String {
     match &state.export_progress {
         Some(p) => format!("{} {}%", tr_ui("Compressing"), p.load(std::sync::atomic::Ordering::Acquire).min(100)),
         None => tr_ui("Compress").to_owned(),
@@ -55,7 +55,7 @@ pub(super) fn label(state: &RewindUiState) -> String {
 }
 
 /// The button. While it works a click stops it.
-pub(super) fn button(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, short: bool) {
+pub(super) fn button(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, short: bool) {
     let busy = state.export_progress.is_some();
     let name = label(state);
     let b = Button::secondary(if short && !busy { "" } else { &name }).icon(if busy { icons::CLOSE } else { icons::COMPRESS });
@@ -75,7 +75,7 @@ pub(super) fn button(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, sh
     }
 }
 
-fn card(ctx: &egui::Context, state: &mut RewindUiState, f: &ViewerFrame, anchor: Rect) {
+fn card(ctx: &egui::Context, state: &mut RewarpUiState, f: &ViewerFrame, anchor: Rect) {
     let clip = f.clip;
     let secs = (state.trim_end_secs - state.trim_start_secs).max(0.1);
     let now_mb = size_now_mb(clip, secs);
@@ -127,7 +127,7 @@ fn card(ctx: &egui::Context, state: &mut RewindUiState, f: &ViewerFrame, anchor:
                     go = ui.add(b).clicked() && !pointless;
                 });
         });
-    rewind::ui_kit::settle(&area.response);
+    rewarp::ui_kit::settle(&area.response);
     if o != before {
         ctx.data_mut(|d| d.insert_temp(picked, o.max_mb));
         let c = &mut state.snapshot.config;

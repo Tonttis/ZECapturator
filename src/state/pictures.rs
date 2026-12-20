@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl RewindUiState {
+impl RewarpUiState {
     pub fn get_or_load_thumbnail(
         &mut self,
         _ctx: &egui::Context,
@@ -32,7 +32,7 @@ impl RewindUiState {
     pub fn ensure_app_icon(&mut self, ctx: &egui::Context) {
         if self.app_icon_texture.is_none() {
             let logo = ColorImage::from_rgba_unmultiplied([128, 128], &render_icon_rgba(128));
-            self.app_icon_texture = Some(ctx.load_texture("rewind_app_icon", logo, TextureOptions::LINEAR));
+            self.app_icon_texture = Some(ctx.load_texture("rewarp_app_icon", logo, TextureOptions::LINEAR));
         }
         if !self.window_icon_set {
             self.window_icon_set = set_window_icon(&render_icon_rgba(64), 64, &render_icon_rgba(256), 256);

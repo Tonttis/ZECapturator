@@ -3,11 +3,11 @@
 
 use super::*;
 
-pub(super) fn render_fullscreen(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout) {
+pub(super) fn render_fullscreen(state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout) {
     let ViewerFrame { ctx, clip, now_secs, .. } = *f;
     let ModalLayout { screen, ppp, .. } = *l;
     // The window is a pixel larger than the screen on one side.
-    let (left, top, right, bottom) = rewind::win_ffi::fullscreen_pad_px();
+    let (left, top, right, bottom) = rewarp::win_ffi::fullscreen_pad_px();
     let pad = |px: i32| px as f32 / ppp;
     let visible = Rect::from_min_max(
         screen.min + Vec2::new(pad(left), pad(top)),

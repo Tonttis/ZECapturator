@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use egui::{Color32, ColorImage, Context, Id, Pos2, Rect, TextureHandle, TextureOptions};
-use rewind::library::ClipRecord;
+use rewarp::library::ClipRecord;
 
 #[derive(Clone)]
 enum Still {
@@ -51,7 +51,7 @@ fn still(ctx: &Context, id: Id, load: impl FnOnce() -> Option<ColorImage> + Send
 pub(super) fn of_clip(ctx: &Context, clip: &ClipRecord, want_w: u32) -> Option<TextureHandle> {
     let (path, at) = (clip.file_path.clone(), still_at(clip));
     let last = Id::new(("home_poster_last", clip.id));
-    match still(ctx, Id::new(("home_poster", clip.id, want_w / 256)), move || rewind::player::decode_poster(Path::new(&path), want_w, at)) {
+    match still(ctx, Id::new(("home_poster", clip.id, want_w / 256)), move || rewarp::player::decode_poster(Path::new(&path), want_w, at)) {
         Ok(t) => {
             ctx.data_mut(|d| {
                 d.insert_temp(last, t.clone());

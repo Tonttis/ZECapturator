@@ -1,30 +1,30 @@
 //! Storage, General and the Detection tab of Games.
 
 use egui::{Align, Layout, Ui, Vec2};
-use rewind::config::AppLanguage;
-use rewind::game_detector::normalize_game_entry;
-use rewind::ipc::IpcRequest;
-use rewind::ui_kit::theme::{color, space};
-use rewind::ui_kit::{Button, ButtonKind, ConfirmDialog, DialogOutcome, Toggle};
-use rewind::updater::{open_url, CURRENT_VERSION, RELEASES_PAGE_URL};
+use rewarp::config::AppLanguage;
+use rewarp::game_detector::normalize_game_entry;
+use rewarp::ipc::IpcRequest;
+use rewarp::ui_kit::theme::{color, space};
+use rewarp::ui_kit::{Button, ButtonKind, ConfirmDialog, DialogOutcome, Toggle};
+use rewarp::updater::{open_url, CURRENT_VERSION, RELEASES_PAGE_URL};
 
 use super::kit::{self, card, divider, row};
 use super::{commit, commit_soon};
-use crate::state::{NavTab, RewindUiState, UpdateStatus};
+use crate::state::{NavTab, RewarpUiState, UpdateStatus};
 use crate::ui::tr_ui;
 
 // ---------------------------------------------------------------------------
 // Storage
 // ---------------------------------------------------------------------------
 
-pub(super) fn folder(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn folder(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Clips folder", |ui| {
         clips_folder_row(ui, state, now);
         divider(ui);
         row(
             ui,
             "Keep files in sync",
-            tr_ui("Names and folders in Rewind also change on your disk."),
+            tr_ui("Names and folders in Rewarp also change on your disk."),
             |ui| {
                 if ui.add(Toggle::new(&mut state.snapshot.config.real_files, color::ACCENT_DEFAULT)).changed() {
                     commit(state, now);
@@ -47,7 +47,7 @@ pub(super) fn folder(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn space(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn space(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "", |ui| drive(ui, state));
     card(ui, "", |ui| {
         storage_limit_row(ui, state, now);
@@ -72,7 +72,7 @@ pub(super) fn space(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn clips_folder_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn clips_folder_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let dir = state.snapshot.config.clips_folder.clone();
     row(ui, "Save clips to", &dir, |ui| {
         if ui.add(Button::secondary(tr_ui("Change folder"))).clicked() {
@@ -81,7 +81,7 @@ pub(super) fn clips_folder_row(ui: &mut Ui, state: &mut RewindUiState, now: f64)
     });
 }
 
-pub(super) fn storage_limit_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn storage_limit_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let limit = state.snapshot.config.max_storage_gb;
     let used = state.used_storage_gb();
     let desc = if limit == 0 {
@@ -101,7 +101,7 @@ pub(super) fn storage_limit_row(ui: &mut Ui, state: &mut RewindUiState, now: f64
     });
 }
 
-pub(super) fn auto_delete_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn auto_delete_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     row(
         ui,
         "Delete oldest clips automatically",
@@ -114,7 +114,7 @@ pub(super) fn auto_delete_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) 
     );
 }
 
-pub(super) fn start_with_windows_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn start_with_windows_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     row(ui, "Start with Windows", tr_ui("Ready to clip as soon as you sign in."), |ui| {
         if ui.add(Toggle::new(&mut state.snapshot.config.start_with_windows, color::ACCENT_DEFAULT)).changed() {
             commit(state, now);
@@ -123,7 +123,7 @@ pub(super) fn start_with_windows_row(ui: &mut Ui, state: &mut RewindUiState, now
 }
 
 /// Language picker, used in Settings and in setup.
-pub(in crate::ui::clean) fn language_dropdown(ui: &mut Ui, id: &str, width: f32, state: &mut RewindUiState, now: f64) {
+pub(in crate::ui::clean) fn language_dropdown(ui: &mut Ui, id: &str, width: f32, state: &mut RewarpUiState, now: f64) {
     let lang = state.snapshot.config.language;
     kit::dropdown(ui, id, lang.label(), width, width, |ui| {
         let mut picked = false;
@@ -138,7 +138,7 @@ pub(in crate::ui::clean) fn language_dropdown(ui: &mut Ui, id: &str, width: f32,
     });
 }
 
-pub(super) fn discord_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn discord_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     row(ui, "Show activity on Discord", tr_ui("Shows the game you're playing."), |ui| {
         if ui.add(Toggle::new(&mut state.snapshot.config.discord_rich_presence, color::ACCENT_DEFAULT)).changed() {
             commit(state, now);
@@ -146,14 +146,14 @@ pub(super) fn discord_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-/// How full the drive with the clips is, and how much of that is Rewind's.
-fn drive(ui: &mut Ui, state: &mut RewindUiState) {
+/// How full the drive with the clips is, and how much of that is Rewarp's.
+fn drive(ui: &mut Ui, state: &mut RewarpUiState) {
     let folder = state.snapshot.config.clips_folder.clone();
     let slot = state.clean.drive.get_or_insert_with(|| {
         let slot = std::sync::Arc::new(std::sync::OnceLock::new());
         let (out, ctx, path) = (slot.clone(), ui.ctx().clone(), folder.clone());
         std::thread::spawn(move || {
-            let _ = out.set(rewind::library::drive_space(std::path::Path::new(&path)));
+            let _ = out.set(rewarp::library::drive_space(std::path::Path::new(&path)));
             ctx.request_repaint();
         });
         slot
@@ -186,8 +186,8 @@ fn drive(ui: &mut Ui, state: &mut RewindUiState) {
     ui.add_space(space::MD);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::XXL;
-        for (label, bytes, c) in [("Rewind", mine, color::ACCENT_DEFAULT), ("Other files", others, color::TEXT_DIM), ("Free", free, color::HOVER)] {
-            let size = if found.is_some() || label == "Rewind" { gb(bytes) } else { "–".to_owned() };
+        for (label, bytes, c) in [("Rewarp", mine, color::ACCENT_DEFAULT), ("Other files", others, color::TEXT_DIM), ("Free", free, color::HOVER)] {
+            let size = if found.is_some() || label == "Rewarp" { gb(bytes) } else { "–".to_owned() };
             let g = ui.painter().layout_no_wrap(format!("{}  {size}", tr_ui(label)), kit::desc_font(), color::TEXT_MUTED);
             let (r, _) = ui.allocate_exact_size(Vec2::new(g.size().x + 16.0, 18.0), egui::Sense::hover());
             ui.painter().circle_filled(egui::Pos2::new(r.left() + 4.0, r.center().y), 4.0, c);
@@ -209,20 +209,20 @@ enum GameList {
     Ignored,
 }
 
-pub(super) fn detection(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn detection(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Always games", |ui| {
         game_list(ui, state, now, GameList::Recognized);
     });
     card(ui, "Never games", |ui| {
         game_list(ui, state, now, GameList::Ignored);
     });
-    kit::caption(ui, tr_ui("Rewind only looks at window names. It never touches the game itself."));
+    kit::caption(ui, tr_ui("Rewarp only looks at window names. It never touches the game itself."));
 }
 
-fn game_list(ui: &mut Ui, state: &mut RewindUiState, now: f64, list: GameList) {
+fn game_list(ui: &mut Ui, state: &mut RewarpUiState, now: f64, list: GameList) {
     let (desc, hint, add_label, salt) = match list {
         GameList::Recognized => (
-            "Add a game Rewind doesn't find by itself.",
+            "Add a game Rewarp doesn't find by itself.",
             "Game.exe or title",
             "Add",
             "recognized",
@@ -254,7 +254,7 @@ fn game_list(ui: &mut Ui, state: &mut RewindUiState, now: f64, list: GameList) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = space::SM;
                 if ui.add(Button::ghost(tr_ui("Browse…"))).clicked() {
-                    if let Some(chosen) = rewind::win_ffi::pick_exe_file_dialog() {
+                    if let Some(chosen) = rewarp::win_ffi::pick_exe_file_dialog() {
                         to_add = Some(chosen);
                     }
                 }
@@ -301,7 +301,7 @@ fn game_list(ui: &mut Ui, state: &mut RewindUiState, now: f64, list: GameList) {
 }
 
 /// The two game lists for `list`: (the list itself, the other list).
-fn lists(state: &mut RewindUiState, list: GameList) -> (&mut Vec<String>, &mut Vec<String>) {
+fn lists(state: &mut RewarpUiState, list: GameList) -> (&mut Vec<String>, &mut Vec<String>) {
     let c = &mut state.snapshot.config;
     match list {
         GameList::Recognized => (&mut c.custom_games, &mut c.ignored_games),
@@ -310,7 +310,7 @@ fn lists(state: &mut RewindUiState, list: GameList) -> (&mut Vec<String>, &mut V
 }
 
 /// Adds an entry to `list`, removing it from the other list.
-fn add_entry(state: &mut RewindUiState, list: GameList, raw: &str, now: f64) {
+fn add_entry(state: &mut RewarpUiState, list: GameList, raw: &str, now: f64) {
     let entry = normalize_game_entry(raw);
     if entry.is_empty() {
         return;
@@ -325,11 +325,11 @@ fn add_entry(state: &mut RewindUiState, list: GameList, raw: &str, now: f64) {
 
 /// "Running apps" picker: lists open windows; picking one adds it to (or
 /// removes it from) `list`.
-fn running_apps_dropdown(ui: &mut Ui, state: &mut RewindUiState, now: f64, list: GameList, salt: &str) {
+fn running_apps_dropdown(ui: &mut Ui, state: &mut RewarpUiState, now: f64, list: GameList, salt: &str) {
     let id = egui::Id::new(("clean_settings_dd", "running_apps", salt));
     let (resp, open) = kit::dropdown_button(ui, id, tr_ui("Running apps"), 150.0);
     if resp.clicked() && open {
-        state.running_window_apps = rewind::game_detector::enumerate_running_window_apps();
+        state.running_window_apps = rewarp::game_detector::enumerate_running_window_apps();
     }
     if !open {
         return;
@@ -367,7 +367,7 @@ fn running_apps_dropdown(ui: &mut Ui, state: &mut RewindUiState, now: f64, list:
 // General
 // ---------------------------------------------------------------------------
 
-pub(super) fn general(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn general(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "", |ui| {
         row(ui, "Language", "", |ui| language_dropdown(ui, "language", 168.0, state, now));
         divider(ui);
@@ -388,7 +388,7 @@ pub(super) fn general(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
     });
 }
 
-pub(super) fn help(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn help(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Help", |ui| {
         row(ui, "Welcome tour", tr_ui("Go through the first setup again."), |ui| {
             if ui.add(Button::secondary(tr_ui("Replay tour"))).clicked() {
@@ -399,16 +399,16 @@ pub(super) fn help(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
         });
         divider(ui);
         row(ui, "Logs", tr_ui("Handy when you report a problem."), |ui| {
-            let app_log = rewind::config::AppConfig::app_data_dir().join("rewind.log");
+            let app_log = rewarp::config::AppConfig::app_data_dir().join("rewarp.log");
             if ui.add(Button::secondary(tr_ui("App log"))).clicked() {
-                rewind::win_ffi::reveal_in_explorer(&app_log.to_string_lossy());
+                rewarp::win_ffi::reveal_in_explorer(&app_log.to_string_lossy());
             }
         });
         divider(ui);
         // The credit the license asks for, see NOTICE.md.
         row(ui, "About this app", tr_ui("Made by reqonn, based on Rewind by BioBuch. Free software under the GPL v3, without warranty."), |ui| {
             if ui.add(Button::secondary(tr_ui("License"))).clicked() {
-                open_url("https://github.com/reqonn/Rewind/blob/main/NOTICE.md");
+                open_url("https://github.com/reqonn/Rewarp/blob/main/NOTICE.md");
             }
         });
         divider(ui);
@@ -437,7 +437,7 @@ pub(super) fn help(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 // Updates
 // ---------------------------------------------------------------------------
 
-pub(super) fn updates(ui: &mut Ui, state: &mut RewindUiState) {
+pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
     card(ui, "Updates", |ui| {
         let status = match &state.update_status {
             UpdateStatus::Idle => tr_ui("See if a newer version is out.").to_owned(),
@@ -453,7 +453,7 @@ pub(super) fn updates(ui: &mut Ui, state: &mut RewindUiState) {
             UpdateStatus::Available(info) | UpdateStatus::Error(info, _) => Some(info.clone()),
             _ => None,
         };
-        let title = format!("Rewind v{CURRENT_VERSION}");
+        let title = format!("Rewarp v{CURRENT_VERSION}");
         row(ui, &title, &status, |ui| {
             let label = if matches!(state.update_status, UpdateStatus::Checking) { "Checking…" } else { "Check now" };
             let btn = Button::secondary(tr_ui(label));
@@ -464,14 +464,14 @@ pub(super) fn updates(ui: &mut Ui, state: &mut RewindUiState) {
         if let Some(info) = offer {
             divider(ui);
             let label = format!("{} {}", tr_ui("Update to"), info.tag_name);
-            row(ui, &label, tr_ui("Downloads the installer and restarts Rewind."), |ui| {
+            row(ui, &label, tr_ui("Downloads the installer and restarts Rewarp."), |ui| {
                 if ui.add(Button::primary(tr_ui("Update now"))).clicked() {
                     state.start_update_install(info.clone());
                 }
             });
         }
         divider(ui);
-        row(ui, "Release notes", "github.com/reqonn/Rewind/releases", |ui| {
+        row(ui, "Release notes", "github.com/reqonn/Rewarp/releases", |ui| {
             if ui.add(Button::secondary(tr_ui("Open releases"))).clicked() {
                 open_url(RELEASES_PAGE_URL);
             }

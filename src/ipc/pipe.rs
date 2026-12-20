@@ -1,5 +1,5 @@
 //! The named pipe between the window and the recorder: one line of JSON there,
-//! one line back. Only Rewind's own programs are answered.
+//! one line back. Only Rewarp's own programs are answered.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -226,7 +226,7 @@ fn user_sid() -> Option<String> {
 /// Whether the program at the other end is one of ours: from our own folder,
 /// or an installer, which runs from wherever it was downloaded to.
 fn is_trusted(pipe: &Handle) -> bool {
-    const INSTALLED: [&str; 3] = ["rewind.exe", super::RECORDER_EXE, "rewind-uninstall.exe"];
+    const INSTALLED: [&str; 3] = ["rewarp.exe", super::RECORDER_EXE, "rewarp-uninstall.exe"];
     let mut pid = 0;
     if unsafe { GetNamedPipeClientProcessId(pipe.0, &mut pid) }.is_err() {
         return false;
@@ -244,7 +244,7 @@ fn is_trusted(pipe: &Handle) -> bool {
 /// Browsers add " (1)" to a second download and the updater adds the version,
 /// so only the start of the name counts.
 fn is_installer(name: &str) -> bool {
-    name.starts_with("rewind-setup") && name.ends_with(".exe")
+    name.starts_with("rewarp-setup") && name.ends_with(".exe")
 }
 
 fn listen(name: &str, security: &Security, first: bool) -> Option<Pipe> {
@@ -337,18 +337,18 @@ mod tests {
 
     #[test]
     fn every_name_an_installer_may_have_is_answered() {
-        for name in ["rewind-setup.exe", "rewind-setup-x64.exe", "rewind-setup-x64 (1).exe", "rewind-setup-2.1.0-4711.exe"] {
+        for name in ["rewarp-setup.exe", "rewarp-setup-x64.exe", "rewarp-setup-x64 (1).exe", "rewarp-setup-2.1.0-4711.exe"] {
             assert!(is_installer(name), "{name}");
         }
-        assert!(!is_installer("rewind.exe"));
-        assert!(!is_installer("other-rewind-setup.exe"));
+        assert!(!is_installer("rewarp.exe"));
+        assert!(!is_installer("other-rewarp-setup.exe"));
     }
 
     /// Both ends in this program; `is_trusted` would refuse it, so lines are
     /// passed directly.
     #[test]
     fn long_lines_and_silence() {
-        let name = format!(r"\\.\pipe\RewindTest{}", std::process::id());
+        let name = format!(r"\\.\pipe\RewarpTest{}", std::process::id());
         let security = Security::this_user().unwrap();
         let mut server = listen(&name, &security, true).unwrap();
         assert!(listen(&name, &security, true).is_none(), "the name is taken");
@@ -371,7 +371,7 @@ mod tests {
 
     #[test]
     fn strangers_are_not_answered() {
-        let name = format!(r"\\.\pipe\RewindTestStranger{}", std::process::id());
+        let name = format!(r"\\.\pipe\RewarpTestStranger{}", std::process::id());
         let stop = AtomicBool::new(false);
         std::thread::scope(|scope| {
             scope.spawn(|| run_pipe_server(&name, &stop, |_| IpcResponse::ok("no")));

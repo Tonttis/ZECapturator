@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl RewindUiState {
+impl RewarpUiState {
     /// Opens the settings on one page and tab.
     pub fn open_settings(&mut self, page: SettingsCategory, tab: usize) {
         self.settings_category = page;

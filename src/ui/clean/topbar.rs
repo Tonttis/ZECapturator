@@ -7,13 +7,13 @@ use egui::{
     Align, Align2, Color32, CursorIcon, Id, Layout, Pos2, Rect, RichText, Rounding, Sense, Stroke,
     TextEdit, Ui, Vec2, ViewportCommand,
 };
-use rewind::config::{ClipLength, FrameRate, Resolution};
-use rewind::ipc::IpcRequest;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button, Toggle};
+use rewarp::config::{ClipLength, FrameRate, Resolution};
+use rewarp::ipc::IpcRequest;
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button, Toggle};
 
 use super::widgets::{self, popout_heading, popout_row};
-use crate::state::{NavTab, RebindTarget, RewindUiState, SettingsCategory, UpdateStatus};
+use crate::state::{NavTab, RebindTarget, RewarpUiState, SettingsCategory, UpdateStatus};
 use crate::ui::{paint_game_badge, tr_ui, window_ctrl_button, WindowButton};
 
 mod recorder;
@@ -30,7 +30,7 @@ const CHIP_H: f32 = 38.0;
 pub(super) fn render(
     ui: &mut Ui,
     ctx: &egui::Context,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     now_secs: f64,
     rail_w: f32,
 ) {
@@ -119,7 +119,7 @@ enum Room {
 }
 
 impl Room {
-    fn of(ui: &Ui, state: &RewindUiState) -> Self {
+    fn of(ui: &Ui, state: &RewarpUiState) -> Self {
         let cfg = &state.snapshot.config;
         let text_w = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), text::nav(), color::TEXT).size().x;
         let keys: f32 = [&cfg.hotkey_save_clip, &cfg.hotkey_toggle_recording].iter().map(|k| widgets::keycap_width(ui, k) + space::SM).sum();
@@ -173,7 +173,7 @@ fn icon_chip(ui: &mut Ui, icon: &str, fg: Color32, open: bool) -> (Rect, egui::R
     (rect, resp)
 }
 
-fn mic_button(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+fn mic_button(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     let on = state.snapshot.config.mic_enabled;
     let fg = if on { color::TEXT } else { color::DANGER };
     let (rect, resp) = icon_chip(ui, icons::MIC, fg, false);
@@ -198,7 +198,7 @@ pub(in crate::ui) const WINDOW_CONTROLS_W: f32 = space::SM + 36.0 * 3.0 + 2.0 * 
 
 /// Minimize, maximize and close, from the right. The close button ends where
 /// the page under it ends.
-pub(in crate::ui) fn window_controls(ui: &mut Ui, ctx: &egui::Context, state: &mut RewindUiState, is_maximized: bool) {
+pub(in crate::ui) fn window_controls(ui: &mut Ui, ctx: &egui::Context, state: &mut RewarpUiState, is_maximized: bool) {
     ui.spacing_mut().item_spacing.x = 2.0;
     ui.add_space(space::SM);
     if window_ctrl_button(ui, WindowButton::Close).clicked() {
@@ -221,7 +221,7 @@ pub(in crate::ui) fn window_controls(ui: &mut Ui, ctx: &egui::Context, state: &m
     }
 }
 
-fn search_box(ui: &mut Ui, state: &mut RewindUiState, width: f32) {
+fn search_box(ui: &mut Ui, state: &mut RewarpUiState, width: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, CHIP_H), Sense::hover());
     let id = Id::new("clean_search");
     let focused = ui.memory(|m| m.has_focus(id));
@@ -252,7 +252,7 @@ fn search_box(ui: &mut Ui, state: &mut RewindUiState, width: f32) {
         state.navigate(NavTab::AllClips);
     }
     if has_text {
-        if rewind::ui_kit::close_button_at(ui, Pos2::new(rect.right() - 16.0, rect.center().y), 22.0).clicked() {
+        if rewarp::ui_kit::close_button_at(ui, Pos2::new(rect.right() - 16.0, rect.center().y), 22.0).clicked() {
             state.search_query.clear();
         }
     }
@@ -261,7 +261,7 @@ fn search_box(ui: &mut Ui, state: &mut RewindUiState, width: f32) {
     }
 }
 
-fn close_all(state: &mut RewindUiState) {
+fn close_all(state: &mut RewarpUiState) {
     state.clean.recorder_open = false;
     state.clean.clips_open = false;
     state.clean.record_open = false;

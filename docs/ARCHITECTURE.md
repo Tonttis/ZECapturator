@@ -1,18 +1,18 @@
 # Architecture
 
-Rewind is three Windows executables built from one Cargo package.
+Rewarp is three Windows executables built from one Cargo package.
 
 | Binary | Source | Role |
 |---|---|---|
-| `rewind.exe` | `src/main.rs`, `src/ui.rs` + `src/ui/`, `src/state.rs` + `src/state/` | The window: library, player, editor, settings. |
-| `rewind-recorder.exe` | `src/bin/rewind_recorder/main.rs` | Windowless background service: capture, replay buffer, saving clips, the clip database. |
-| `Rewind-Setup.exe` | `src/bin/rewind_installer/` | Installer (`main` is its window, `install` does the work). Never touches clips. |
+| `rewarp.exe` | `src/main.rs`, `src/ui.rs` + `src/ui/`, `src/state.rs` + `src/state/` | The window: library, player, editor, settings. |
+| `rewarp-recorder.exe` | `src/bin/rewarp_recorder/main.rs` | Windowless background service: capture, replay buffer, saving clips, the clip database. |
+| `Rewarp-Setup.exe` | `src/bin/rewarp_installer/` | Installer (`main` is its window, `install` does the work). Never touches clips. |
 
 The UI and the daemon talk over a named pipe using the types in `src/ipc.rs`
 (`IpcRequest` → daemon, `IpcResponse` with a state snapshot ← daemon). The UI
 keeps running if the daemon restarts.
 
-## Recorder (`src/bin/rewind_recorder/`)
+## Recorder (`src/bin/rewarp_recorder/`)
 
 | File | What it does |
 |---|---|
@@ -23,7 +23,7 @@ keeps running if the daemon restarts.
 | `requests` + `requests/` | Answers each `IpcRequest` from the UI: `clips`, `edits`, `settings`. |
 | `upkeep` | Every few seconds, whether a window is open or not: missing files, details in clip files, the backup shortly after every change, the Trash. Uses its own database connection; slow library work belongs here, never under the core lock. |
 | `games` | Which game is running and in front. |
-| `hotkeys`, `tray`, `menu`, `window` | Keys, the tray icon and its menu, and opening the Rewind window. |
+| `hotkeys`, `tray`, `menu`, `window` | Keys, the tray icon and its menu, and opening the Rewarp window. |
 | `hardware`, `elevate`, `discord` | Encoder checks, admin start, Discord status. |
 | `crash` | Starts the recorder again when all of it crashes; single threads are restarted by `supervised` in `main`. |
 
@@ -60,7 +60,7 @@ Shared by all three binaries.
 | `ipc` + `ipc/` | UI ⇄ daemon message types, the pipe (`pipe`), and starting the recorder (`start`). |
 | `i18n` | Translations (English, German, Greek), one line each in `i18n/texts.rs`. |
 | `win_ffi` + `win_ffi/` | Win32 helpers, one file per topic: pickers, window state, monitors, keys, registry, timers. Look here before calling Windows directly. |
-| `standby` | The window that waits hidden for up to 20 s so the tray can open Rewind at once. |
+| `standby` | The window that waits hidden for up to 20 s so the tray can open Rewarp at once. |
 | `mf` | Media Foundation helpers for everybody: keeping it running, opening and seeking clips, finding encoders. |
 | `pace` | Keeps a loop at a steady number of frames per second. |
 | `win_ffi::startup` | The scheduled task behind "Start with Windows"; the daemon checks and repairs it. |
@@ -74,7 +74,7 @@ Shared by all three binaries.
 
 ## The UI binary
 
-- `state.rs`: `RewindUiState`, everything the window remembers between frames,
+- `state.rs`: `RewarpUiState`, everything the window remembers between frames,
   plus the IPC client and helpers that send requests (`state/`: `nav`, `viewer`,
   `recorder`, `pictures`, `player`: everything about the clip that plays).
 - `ui.rs`: `render_app` plus shared theme/text helpers. The screens live in

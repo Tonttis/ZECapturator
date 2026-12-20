@@ -392,12 +392,12 @@ mod tests {
     }
 
     /// Drags forwards and backwards over a real clip and reports how exact and
-    /// how fast the frames are: `REWIND_TEST_CLIP=<mp4> cargo test --release
+    /// how fast the frames are: `REWARP_TEST_CLIP=<mp4> cargo test --release
     /// --lib scrub_bench -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn scrub_bench() {
-        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
         let path = Path::new(&path);
         let meta = crate::remuxer::probe_mp4_metadata(path).expect("probe");
         for size in [(984, 554), (1536, 864), (1920, 1080)] {

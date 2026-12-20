@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use super::*;
 
 /// The video with the player controls on top, as large as fits into `area`.
-pub(super) fn render_video(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout, area: Rect) {
+pub(super) fn render_video(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout, area: Rect) {
     ui.allocate_rect(area, Sense::hover());
     let size = state.player.shape(f.clip).or_else(|| l.modal_thumb.as_ref().map(|t| t.size()));
     let (rect, nearest) = match size {
@@ -22,13 +22,13 @@ pub(super) fn render_video(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFra
 }
 
 /// Where a picture of this size goes, and whether it fits pixel by pixel.
-pub(super) fn fit(state: &RewindUiState, area: Rect, [w, h]: [usize; 2], ppp: f32) -> (Rect, bool) {
+pub(super) fn fit(state: &RewarpUiState, area: Rect, [w, h]: [usize; 2], ppp: f32) -> (Rect, bool) {
     preview_fit_and_filter(area, w, h, ppp, state.snapshot.config.stretch_clips_16_9)
 }
 
 /// Draws what there is to show: the newest picture, the thumbnail until then,
 /// the frame under the pointer while dragging, and "Loading".
-pub(super) fn paint_picture(ui: &Ui, state: &RewindUiState, l: &ModalLayout, rect: Rect, radius: f32, nearest: bool) {
+pub(super) fn paint_picture(ui: &Ui, state: &RewarpUiState, l: &ModalLayout, rect: Rect, radius: f32, nearest: bool) {
     let player = &state.player;
     let rounding = Rounding::same(radius);
     let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
@@ -69,7 +69,7 @@ const REST_SECS: f64 = 0.12;
 
 /// Asks the decoder for pictures of exactly the size shown, so they are never
 /// stretched, and has the one on screen drawn with the right filter.
-pub(super) fn prepare(ctx: &egui::Context, state: &mut RewindUiState, rect: Rect, nearest: bool, ppp: f32) {
+pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect, nearest: bool, ppp: f32) {
     if state.full_motion.is_none() {
         let most = if state.is_eco_active() { 1920 } else { 3840 };
         let px = |points: f32| ((points * ppp).round() as u32).clamp(64, most);

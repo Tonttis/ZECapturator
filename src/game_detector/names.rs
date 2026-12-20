@@ -133,7 +133,7 @@ pub(super) fn classify_game_window(window: &Window, custom: &[String], ignored: 
     }
 
     let lower = title.to_ascii_lowercase();
-    let other_program = ["rewind", "rewind setup", "steam"].contains(&lower.as_str())
+    let other_program = ["rewarp", "rewarp setup", "rewind", "rewind setup", "steam"].contains(&lower.as_str())
         || NOT_GAME_TITLES.iter().any(|t| lower.contains(t))
         || (NOT_GAMES.contains(&class) && lower != "roblox");
     if other_program {
@@ -166,7 +166,7 @@ mod tests {
         // A browser in full screen, showing a page about a game.
         assert_eq!(plain("Minecraft Wiki - Brave", "Chrome_WidgetWin_1", true), None);
         assert_eq!(plain("Roblox", "ApplicationFrameWindow", false).as_deref(), Some("Roblox"));
-        assert_eq!(plain("Rewind", "Window Class", true), None);
+        assert_eq!(plain("Rewarp", "Window Class", true), None);
         assert_eq!(plain("Steam", "SDL_app", false), None);
     }
 

@@ -7,13 +7,13 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 
 use egui::Id;
-use rewind::editor::render::{render as render_video, Options, CANCELLED};
-use rewind::ipc::IpcRequest;
-use rewind::config::VideoCodec;
-use rewind::ui_kit::{ConfirmDialog, DialogOutcome};
+use rewarp::editor::render::{render as render_video, Options, CANCELLED};
+use rewarp::ipc::IpcRequest;
+use rewarp::config::VideoCodec;
+use rewarp::ui_kit::{ConfirmDialog, DialogOutcome};
 
 use super::Editor;
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::tr_ui;
 
 /// Looks like the original next to it, without getting several times as big.
@@ -40,7 +40,7 @@ impl Drop for SaveJob {
 }
 
 /// Looks whether the running job is done and adds its clip to the library.
-pub(super) fn poll(state: &mut RewindUiState, now: f64) {
+pub(super) fn poll(state: &mut RewarpUiState, now: f64) {
     let Some(job) = &state.editor_save else { return };
     let done = match job.rx.try_recv() {
         Ok(r) => r,
@@ -60,7 +60,7 @@ pub(super) fn poll(state: &mut RewindUiState, now: f64) {
 }
 
 /// Closing the window would end a running save. Keeps it open and asks.
-pub(in crate::ui) fn hold_close(ctx: &egui::Context, state: &RewindUiState) -> bool {
+pub(in crate::ui) fn hold_close(ctx: &egui::Context, state: &RewarpUiState) -> bool {
     if state.editor_save.is_none() {
         return false;
     }
@@ -71,7 +71,7 @@ pub(in crate::ui) fn hold_close(ctx: &egui::Context, state: &RewindUiState) -> b
 
 const ASK: &str = "editor_close_while_saving";
 
-pub(in crate::ui) fn render_close_question(ctx: &egui::Context, state: &mut RewindUiState) {
+pub(in crate::ui) fn render_close_question(ctx: &egui::Context, state: &mut RewarpUiState) {
     let ask = Id::new(ASK);
     if !ctx.data(|d| d.get_temp::<bool>(ask)).unwrap_or(false) {
         return;
@@ -111,10 +111,10 @@ const NOT_ADDED: &str = "Saved, but not in the library yet:";
 /// a while.
 fn add_to_library(req: &IpcRequest) -> Result<(), String> {
     for _ in 0..15 {
-        match rewind::ipc::send_request(req) {
+        match rewarp::ipc::send_request(req) {
             Ok(r) if r.ok => return Ok(()),
             Ok(r) => {
-                rewind::log::warn("editor", &format!("not added to the library: {}", r.message.unwrap_or_default()));
+                rewarp::log::warn("editor", &format!("not added to the library: {}", r.message.unwrap_or_default()));
                 break;
             }
             Err(_) => std::thread::sleep(std::time::Duration::from_secs(2)),
@@ -150,7 +150,7 @@ fn start(ctx: &egui::Context, e: &Editor) -> SaveJob {
     let o = Options { codec, quality: QUALITY, ..Options::default() };
     std::thread::spawn(move || {
         // Games come first.
-        rewind::win_ffi::lower_thread_priority();
+        rewarp::win_ffi::lower_thread_priority();
         if let Some(dir) = out.parent() {
             clean_up(dir);
         }
@@ -164,7 +164,7 @@ fn start(ctx: &egui::Context, e: &Editor) -> SaveJob {
 
 /// Saves the edit as it is: the format, size and frame rate of the clip, and a
 /// quality that looks the same. There is nothing to choose.
-pub(super) fn save(ctx: &egui::Context, e: &mut Editor, state: &mut RewindUiState) {
+pub(super) fn save(ctx: &egui::Context, e: &mut Editor, state: &mut RewarpUiState) {
     if state.editor_save.is_some() || e.h.now().is_empty() {
         return;
     }

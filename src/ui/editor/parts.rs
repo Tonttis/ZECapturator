@@ -1,8 +1,8 @@
 //! Small controls the editor's panels share.
 
 use egui::{Align2, Color32, CursorIcon, Id, Rect, Response, Rounding, Sense, Stroke, Ui, Vec2};
-use rewind::ui_kit::icons;
-use rewind::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::icons;
+use rewarp::ui_kit::theme::{color, radius, space, text};
 
 use crate::ui::clean::{settings_slider, widgets};
 use crate::ui::tr_ui;

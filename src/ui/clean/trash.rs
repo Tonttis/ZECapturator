@@ -2,15 +2,15 @@
 //! deleting them for good (from a card, a menu or the open viewer).
 
 use egui::{Align, Align2, Color32, CursorIcon, Id, Layout, Pos2, Rect, RichText, Rounding, Sense, Ui, Vec2};
-use rewind::ipc::IpcRequest;
-use rewind::library::ClipRecord;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button, ConfirmDialog, DialogOutcome};
+use rewarp::ipc::IpcRequest;
+use rewarp::library::ClipRecord;
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button, ConfirmDialog, DialogOutcome};
 
 use super::library::{TILE_H, TILE_W};
 use super::widgets::{self, menu_divider, menu_item, ItemKind};
 use super::{folders, library, LibraryView};
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::tr_ui;
 
 /// What is about to be deleted for good, once confirmed.
@@ -20,11 +20,11 @@ pub enum Forever {
     Folder(String),
 }
 
-pub(super) fn page(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+pub(super) fn page(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     let list = library::visible_clips(state);
     let total = state.snapshot.trashed_clips.len();
-    let now_unix = rewind::win_ffi::unix_now_secs();
-    let trashed_folders: Vec<rewind::config::TrashedFolder> = state
+    let now_unix = rewarp::win_ffi::unix_now_secs();
+    let trashed_folders: Vec<rewarp::config::TrashedFolder> = state
         .snapshot
         .config
         .trashed_folders
@@ -116,7 +116,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
 
 /// A deleted folder on the Trash page: hovering shows Restore and Delete
 /// forever, like the right-click menu.
-fn folder_tile(ui: &mut Ui, state: &mut RewindUiState, t: &rewind::config::TrashedFolder, now_secs: f64) {
+fn folder_tile(ui: &mut Ui, state: &mut RewarpUiState, t: &rewarp::config::TrashedFolder, now_secs: f64) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(TILE_W, TILE_H), Sense::hover());
     let resp = ui.interact(rect, Id::new(("clean_trash_folder", t.name.as_str())), Sense::click());
     let hover_t = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
@@ -154,7 +154,7 @@ fn folder_tile(ui: &mut Ui, state: &mut RewindUiState, t: &rewind::config::Trash
     }
 }
 
-fn folder_menu(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+fn folder_menu(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     let at_id = Id::new("clean_trash_folder_at");
     let Some((name, pos)) = ctx.data(|d| d.get_temp::<(String, Pos2)>(at_id)) else {
         return;
@@ -181,7 +181,7 @@ fn folder_menu(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
     }
 }
 
-pub(super) fn clip_menu(ctx: &egui::Context, state: &mut RewindUiState, clip: &ClipRecord, pos: Pos2, now_secs: f64) {
+pub(super) fn clip_menu(ctx: &egui::Context, state: &mut RewarpUiState, clip: &ClipRecord, pos: Pos2, now_secs: f64) {
     let id = Id::new("clean_clip_menu");
     let mut act = None;
     let close = widgets::popup_menu(ctx, id, pos, 200.0, |ui| {
@@ -235,7 +235,7 @@ pub(super) fn restore_or_delete(ui: &Ui, right: Pos2, id: Id, shown: bool, on_pi
 }
 
 /// The deleted clips as the page lists them.
-pub(in crate::ui) fn order(state: &mut RewindUiState) -> Vec<i64> {
+pub(in crate::ui) fn order(state: &mut RewarpUiState) -> Vec<i64> {
     if state.clean.view != LibraryView::Trash {
         return Vec::new();
     }
@@ -245,7 +245,7 @@ pub(in crate::ui) fn order(state: &mut RewindUiState) -> Vec<i64> {
 
 /// Puts a deleted clip back in the library. The open viewer goes on to the
 /// next deleted one.
-pub(in crate::ui) fn restore(ctx: &egui::Context, state: &mut RewindUiState, id: i64, now_secs: f64) {
+pub(in crate::ui) fn restore(ctx: &egui::Context, state: &mut RewarpUiState, id: i64, now_secs: f64) {
     let next = neighbour(state, id);
     if let Some(clip) = take(state, id) {
         state.snapshot.clips.push(clip);
@@ -256,7 +256,7 @@ pub(in crate::ui) fn restore(ctx: &egui::Context, state: &mut RewindUiState, id:
 }
 
 /// Asks before something goes for good.
-pub(super) fn confirm(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(super) fn confirm(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     let Some(what) = state.clean.forever.clone() else { return };
     let with_clips = |name: &str| state.snapshot.config.trashed_folders.iter().any(|t| t.name == name && t.with_clips);
     let (title, text) = match &what {
@@ -287,7 +287,7 @@ pub(super) fn confirm(ctx: &egui::Context, state: &mut RewindUiState, now_secs: 
 }
 
 /// Puts the clips that were deleted along with a folder back in the library.
-pub(super) fn restore_clips(state: &mut RewindUiState, ids: &[i64], now_secs: f64) {
+pub(super) fn restore_clips(state: &mut RewarpUiState, ids: &[i64], now_secs: f64) {
     for &id in ids {
         if let Some(clip) = take(state, id) {
             state.snapshot.clips.push(clip);
@@ -296,19 +296,19 @@ pub(super) fn restore_clips(state: &mut RewindUiState, ids: &[i64], now_secs: f6
     }
 }
 
-fn take(state: &mut RewindUiState, id: i64) -> Option<ClipRecord> {
+fn take(state: &mut RewarpUiState, id: i64) -> Option<ClipRecord> {
     let pos = state.snapshot.trashed_clips.iter().position(|c| c.id == id)?;
     state.clips_rev = state.clips_rev.wrapping_add(1);
     Some(state.snapshot.trashed_clips.remove(pos))
 }
 
-fn neighbour(state: &mut RewindUiState, id: i64) -> Option<i64> {
+fn neighbour(state: &mut RewarpUiState, id: i64) -> Option<i64> {
     let all = order(state);
     let at = all.iter().position(|x| *x == id)?;
     all.get(at + 1).or_else(|| all.get(at.checked_sub(1)?)).copied()
 }
 
-fn move_on(ctx: &egui::Context, state: &mut RewindUiState, gone: i64, next: Option<i64>, now_secs: f64) {
+fn move_on(ctx: &egui::Context, state: &mut RewarpUiState, gone: i64, next: Option<i64>, now_secs: f64) {
     if state.selected_clip_id != Some(gone) {
         return;
     }
@@ -318,7 +318,7 @@ fn move_on(ctx: &egui::Context, state: &mut RewindUiState, gone: i64, next: Opti
 }
 
 /// Compact "Auto-delete after  [ - 5 days + ]" pill in the Trash header.
-fn trash_days_control(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+fn trash_days_control(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     const STEPS: [u32; 11] = [1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30];
     let days = state.snapshot.config.trash_retention_days.clamp(1, 90);
     let lbl = ui.painter().layout_no_wrap(tr_ui("Auto-delete after").to_owned(), text::body(), color::TEXT_MUTED);

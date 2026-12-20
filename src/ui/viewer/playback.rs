@@ -12,7 +12,7 @@ use super::*;
 const HOLD_SECS: f64 = 0.8;
 
 /// Returns whether the clip is loaded.
-pub(super) fn update_player(state: &mut RewindUiState, f: &ViewerFrame) -> bool {
+pub(super) fn update_player(state: &mut RewarpUiState, f: &ViewerFrame) -> bool {
     let ready = state.player.decoder.as_ref().is_none_or(|d| d.preload_progress().0);
     let scrubbing = end_scrub_on_release(state, f);
     scrub::update(state, f, scrubbing);
@@ -41,7 +41,7 @@ fn hold_id(f: &ViewerFrame) -> Id {
 }
 
 /// Returns whether a handle or the playhead is being dragged.
-fn end_scrub_on_release(state: &mut RewindUiState, f: &ViewerFrame) -> bool {
+fn end_scrub_on_release(state: &mut RewarpUiState, f: &ViewerFrame) -> bool {
     let dragged = f.ctx.data(|d| d.get_temp::<bool>(f.scrub_id)).unwrap_or(false);
     let still = dragged && f.ctx.input(|i| i.pointer.any_down());
     if dragged && !still {
@@ -55,7 +55,7 @@ fn end_scrub_on_release(state: &mut RewindUiState, f: &ViewerFrame) -> bool {
 }
 
 /// Pictures that stay on the graphics card.
-fn take_zero_copy(state: &mut RewindUiState, f: &ViewerFrame, ready: bool) {
+fn take_zero_copy(state: &mut RewarpUiState, f: &ViewerFrame, ready: bool) {
     let player = &mut state.player;
     let Some(decoder) = &player.decoder else { return };
     if !player.is_zero_copy() {
@@ -88,7 +88,7 @@ fn take_zero_copy(state: &mut RewindUiState, f: &ViewerFrame, ready: bool) {
 }
 
 /// Pictures in ordinary memory.
-fn take_image(state: &mut RewindUiState, f: &ViewerFrame) {
+fn take_image(state: &mut RewarpUiState, f: &ViewerFrame) {
     let player = &mut state.player;
     let Some(decoder) = &player.decoder else { return };
     let Some(image) = decoder.take_latest_frame(&mut player.frame_seq) else { return };
@@ -108,7 +108,7 @@ fn take_image(state: &mut RewindUiState, f: &ViewerFrame) {
 
 /// Moves the playhead along with the decoder, and starts over at the end of
 /// the trim range.
-fn follow(state: &mut RewindUiState, f: &ViewerFrame, scrubbing: bool) {
+fn follow(state: &mut RewarpUiState, f: &ViewerFrame, scrubbing: bool) {
     let ViewerFrame { ctx, dur, now_secs, .. } = *f;
     let start = state.trim_start_secs.clamp(0.0, dur);
     let end = state.trim_end_secs.clamp((start + 0.1).min(dur), dur);

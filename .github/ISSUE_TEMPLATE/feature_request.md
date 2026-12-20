@@ -1,6 +1,6 @@
 ---
 name: Feature Request
-about: Suggest an improvement or new feature for Rewind
+about: Suggest an improvement or new feature for Rewarp
 title: "[Feature]: "
 labels: enhancement
 ---

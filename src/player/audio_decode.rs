@@ -150,7 +150,7 @@ pub(super) fn probe_audio_track_specs(path: &Path, cancel: &AtomicBool) -> Vec<T
 /// What to call a track: its name in the file, if that says something.
 fn label(name: Option<&String>, place: usize, only: bool) -> String {
     match name.map(|n| n.trim()) {
-        Some(name) if !name.is_empty() && !name.eq_ignore_ascii_case("Rewind Audio") => name.to_owned(),
+        Some(name) if !name.is_empty() && !["Rewarp Audio", "Rewind Audio"].iter().any(|n| name.eq_ignore_ascii_case(n)) => name.to_owned(),
         _ if only => "Audio".to_owned(),
         _ => ["Game Audio", "Mic"].get(place).map_or_else(|| format!("Audio {}", place + 1), |n| (*n).to_owned()),
     }
@@ -198,7 +198,7 @@ mod tests {
     fn tracks_get_names_people_know() {
         let own = |n: &str| Some(n.to_owned());
         assert_eq!(label(own(" Discord ").as_ref(), 2, false), "Discord");
-        assert_eq!(label(own("Rewind Audio").as_ref(), 0, true), "Audio");
+        assert_eq!(label(own("Rewarp Audio").as_ref(), 0, true), "Audio");
         assert_eq!(label(own("Rewind Audio").as_ref(), 1, false), "Mic");
         assert_eq!(label(None, 0, false), "Game Audio");
         assert_eq!(label(None, 3, false), "Audio 4");

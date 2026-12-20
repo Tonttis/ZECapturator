@@ -8,8 +8,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
-use rewind::editor::{look, Look, Media};
-use rewind::player::Filmstrip;
+use rewarp::editor::{look, Look, Media};
+use rewarp::player::Filmstrip;
 
 struct Strip {
     film: Filmstrip,
@@ -145,7 +145,7 @@ impl Strips {
             let alive = Arc::new(AtomicBool::new(true));
             let (path, go, ctx) = (path.to_owned(), alive.clone(), ctx.clone());
             std::thread::spawn(move || {
-                let _ = tx.send(rewind::editor::media::loudness(Path::new(&path), track, || go.load(Ordering::Acquire)));
+                let _ = tx.send(rewarp::editor::media::loudness(Path::new(&path), track, || go.load(Ordering::Acquire)));
                 ctx.request_repaint();
             });
             Wave { rx: Some(rx), peaks: Arc::default(), _alive: Alive(alive) }

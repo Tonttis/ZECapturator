@@ -1,7 +1,7 @@
 use egui::{
     Color32, Mesh, Painter, Pos2, Rect, Rounding, TextureId,
 };
-use rewind::ui_kit::{icons, theme::color as theme};
+use rewarp::ui_kit::{icons, theme::color as theme};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 pub fn paint_empty_thumb_surface(painter: &Painter, rect: Rect, rounding: Rounding) {

@@ -3,8 +3,8 @@
 //! on its middle line.
 
 use super::*;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{close_button_at, icons};
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{close_button_at, icons};
 
 const H: f32 = 48.0;
 const ICON: f32 = 18.0;
@@ -40,7 +40,7 @@ fn is_problem(msg: &str) -> bool {
     STARTS.iter().any(|s| msg.starts_with(s)) || msg.contains("failed")
 }
 
-fn current(ctx: &egui::Context, state: &mut RewindUiState, now: f64) -> Option<Toast> {
+fn current(ctx: &egui::Context, state: &mut RewarpUiState, now: f64) -> Option<Toast> {
     if let Some(p) = &state.export_progress {
         let pct = p.load(std::sync::atomic::Ordering::Acquire).min(100);
         ctx.request_repaint_after(std::time::Duration::from_millis(80));
@@ -78,7 +78,7 @@ pub(in crate::ui) fn hide_undo(ctx: &egui::Context, id: i64) {
     ctx.data_mut(|d| d.insert_temp(Id::new(HIDDEN_UNDO), id));
 }
 
-pub(in crate::ui) fn render_toast(ctx: &egui::Context, state: &mut RewindUiState, now: f64, modal_blocking: bool) {
+pub(in crate::ui) fn render_toast(ctx: &egui::Context, state: &mut RewarpUiState, now: f64, modal_blocking: bool) {
     let last_id = Id::new("toast_last");
     let live = current(ctx, state, now);
     let shown = ctx.animate_bool_with_time(Id::new("toast_shown"), live.is_some(), 0.14);
@@ -187,7 +187,7 @@ pub(in crate::ui) fn render_toast(ctx: &egui::Context, state: &mut RewindUiState
     });
 }
 
-fn undo(state: &mut RewindUiState, toast: &Toast, now: f64) {
+fn undo(state: &mut RewarpUiState, toast: &Toast, now: f64) {
     if let Some(id) = toast.undo {
         state.dispatch_ipc(IpcRequest::UndoDelete { id }, now);
         state.status_banner = None;
@@ -196,7 +196,7 @@ fn undo(state: &mut RewindUiState, toast: &Toast, now: f64) {
 
 /// Bottom edge of the card at rest: near the window's edge, above the
 /// selection bar, or clear of the viewer's buttons.
-fn rest_y(ctx: &egui::Context, state: &RewindUiState, screen: Rect, modal_blocking: bool) -> f32 {
+fn rest_y(ctx: &egui::Context, state: &RewarpUiState, screen: Rect, modal_blocking: bool) -> f32 {
     let target = if state.selected_clip_id.is_some() || state.editor.is_some() {
         ctx.data(|d| d.get_temp::<f32>(Id::new(CLEAR_BOTTOM))).unwrap_or(screen.bottom() - space::XXL)
     } else if state.should_show_bulk_action_bar(modal_blocking) {

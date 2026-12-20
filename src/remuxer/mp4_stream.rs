@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn index_goes_to_the_front_and_parses() {
-        let path = std::env::temp_dir().join(format!("rewind_mp4_stream_{}.mp4", std::process::id()));
+        let path = std::env::temp_dir().join(format!("rewarp_mp4_stream_{}.mp4", std::process::id()));
         for frames in [4, 4000, 0] {
             let mut m = Mp4Writer::create(&path, VideoCodec::H264, 640, 360, frames, 4).unwrap();
             m.set_header(&[0, 0, 0, 1, 0x67, 0x64, 0, 42, 1, 0, 0, 0, 1, 0x68, 1, 2]);

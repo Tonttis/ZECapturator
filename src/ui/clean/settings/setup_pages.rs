@@ -4,13 +4,13 @@
 //! window (960 × 600): at most four rows, or one row of tiles plus three.
 
 use egui::{Align2, Margin, Pos2, RichText, Rounding, Sense, Ui, Vec2};
-use rewind::config::ClipLength;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::Button;
+use rewarp::config::ClipLength;
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::Button;
 
 use super::kit::{self, divider, row};
 use super::{app, audio, commit, recording};
-use crate::state::{RebindTarget, RewindUiState};
+use crate::state::{RebindTarget, RewarpUiState};
 use crate::ui::clean::widgets;
 use crate::ui::tr_ui;
 
@@ -27,7 +27,7 @@ fn panel(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
         });
 }
 
-pub(in crate::ui::clean) fn quality(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(in crate::ui::clean) fn quality(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     recording::quality_tiles(ui, state, now);
     ui.add_space(space::MD);
     panel(ui, |ui| {
@@ -49,7 +49,7 @@ pub(in crate::ui::clean) fn quality(ui: &mut Ui, state: &mut RewindUiState, now:
     );
 }
 
-pub(in crate::ui::clean) fn clips(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(in crate::ui::clean) fn clips(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     length_tiles(ui, state, now);
     ui.add_space(space::MD);
     panel(ui, |ui| {
@@ -67,7 +67,7 @@ pub(in crate::ui::clean) fn clips(ui: &mut Ui, state: &mut RewindUiState, now: f
     note(ui, &format!("{} {} {}", tr_ui("The replay buffer uses"), recording::ram_label(state), tr_ui("of RAM.")));
 }
 
-pub(in crate::ui::clean) fn audio(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(in crate::ui::clean) fn audio(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     panel(ui, |ui| {
         audio::output_device_row(ui, state, now);
         divider(ui);
@@ -75,7 +75,7 @@ pub(in crate::ui::clean) fn audio(ui: &mut Ui, state: &mut RewindUiState, now: f
     });
 }
 
-pub(in crate::ui::clean) fn storage(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(in crate::ui::clean) fn storage(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     panel(ui, |ui| {
         app::clips_folder_row(ui, state, now);
         divider(ui);
@@ -87,9 +87,9 @@ pub(in crate::ui::clean) fn storage(ui: &mut Ui, state: &mut RewindUiState, now:
     restore_offer(ui, state, now);
 }
 
-pub(in crate::ui::clean) fn finish(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(in crate::ui::clean) fn finish(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let cfg = &state.snapshot.config;
-    let key = rewind::win_ffi::hotkey_display_label(&cfg.hotkey_save_clip);
+    let key = rewarp::win_ffi::hotkey_display_label(&cfg.hotkey_save_clip);
     let len = tr_ui(cfg.clip_length.settings_label()).to_owned();
     // The one thing to remember: press this key.
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 92.0), Sense::hover());
@@ -125,7 +125,7 @@ fn note(ui: &mut Ui, s: &str) {
 }
 
 /// One tile per clip length, plus "Custom".
-fn length_tiles(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+fn length_tiles(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let len = state.snapshot.config.clip_length;
     let n = ClipLength::ALL.len() as f32 + 1.0;
     let gap = space::SM;
@@ -149,19 +149,19 @@ fn length_tiles(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 }
 
 /// What a backup would bring back, once looked up (`None`: nothing to do).
-type BackupSlot = std::sync::Arc<std::sync::OnceLock<Option<rewind::backup::Preview>>>;
+type BackupSlot = std::sync::Arc<std::sync::OnceLock<Option<rewarp::backup::Preview>>>;
 
 /// After a reinstall the clips folder may hold a library backup. Offered here,
 /// under the folder it was found in, and only when it would change something.
-fn restore_offer(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+fn restore_offer(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let folder = state.snapshot.config.clips_folder.clone();
     let key = egui::Id::new(("clean_setup_backup", folder.as_str()));
     let done_key = key.with("done");
     if ui.ctx().data(|d| d.get_temp::<bool>(done_key)).unwrap_or(false) {
         panel(ui, |ui| {
             row(ui, "Your library is back", tr_ui("Names, folders and favorites are as they were."), |ui| {
-                let (r, _) = ui.allocate_exact_size(Vec2::splat(rewind::ui_kit::theme::size::ICON), Sense::hover());
-                rewind::ui_kit::paint_tick(ui.painter(), r.center(), true);
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(rewarp::ui_kit::theme::size::ICON), Sense::hover());
+                rewarp::ui_kit::paint_tick(ui.painter(), r.center(), true);
             });
         });
         return;
@@ -175,7 +175,7 @@ fn restore_offer(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
             ui.ctx().data_mut(|d| d.insert_temp(key, slot.clone()));
             let (out, ctx, clips) = (slot.clone(), ui.ctx().clone(), state.snapshot.clips.clone());
             std::thread::spawn(move || {
-                let _ = out.set(rewind::backup::preview_newest(std::path::Path::new(&folder), &clips));
+                let _ = out.set(rewarp::backup::preview_newest(std::path::Path::new(&folder), &clips));
                 ctx.request_repaint();
             });
             slot
@@ -189,13 +189,13 @@ fn restore_offer(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
         count(b.folders, "folder", "folders"),
         count(b.favorites, "favorite", "favorites"),
         tr_ui("Saved"),
-        rewind::win_ffi::format_local_datetime(b.created_unix),
+        rewarp::win_ffi::format_local_datetime(b.created_unix),
         tr_ui("Gives these clips their old names, folders and stars. Nothing is deleted.")
     );
     panel(ui, |ui| {
-        row(ui, "Rewind was used here before", &desc, |ui| {
+        row(ui, "Rewarp was used here before", &desc, |ui| {
             if ui.add(Button::secondary(tr_ui("Bring it back"))).clicked() {
-                let req = rewind::ipc::IpcRequest::RestoreBackup {
+                let req = rewarp::ipc::IpcRequest::RestoreBackup {
                     path: b.path.to_string_lossy().into_owned(),
                     real_folders: b.real_files,
                 };

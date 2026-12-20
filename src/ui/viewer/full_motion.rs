@@ -17,9 +17,9 @@ pub(crate) struct FullMotion {
 
 /// Puts the OS window in or out of borderless fullscreen to match the viewer
 /// (or F11). Runs before the frame and corrects its size.
-pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewindUiState, raw: &mut egui::RawInput) {
+pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewarpUiState, raw: &mut egui::RawInput) {
     if let Some(on) = state.want_maximized.take().filter(|_| !state.viewport_fullscreen_applied) {
-        rewind::win_ffi::set_own_window_maximized(on);
+        rewarp::win_ffi::set_own_window_maximized(on);
         take_size(ctx, raw);
         if let Some(v) = raw.viewports.get_mut(&raw.viewport_id) {
             v.maximized = Some(on);
@@ -32,10 +32,10 @@ pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewindUiState, raw: &
         return;
     }
     let ppp = ctx.pixels_per_point().max(0.1);
-    let before = rewind::win_ffi::own_client_origin();
-    rewind::win_ffi::set_active_window_borderless_fullscreen(want);
+    let before = rewarp::win_ffi::own_client_origin();
+    rewarp::win_ffi::set_active_window_borderless_fullscreen(want);
     state.viewport_fullscreen_applied = want;
-    let after = rewind::win_ffi::own_client_origin();
+    let after = rewarp::win_ffi::own_client_origin();
     take_size(ctx, raw);
     let shown = ctx.data(|d| d.get_temp::<Rect>(Id::new(swap::VIDEO_RECT)));
     if let (Some(a), Some(b), Some(r), true) = (before, after, shown, state.selected_clip_id.is_some()) {
@@ -47,13 +47,13 @@ pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewindUiState, raw: &
 
 /// Lays the coming frame out for the size the window has now.
 fn take_size(ctx: &egui::Context, raw: &mut egui::RawInput) {
-    if let Some((w, h)) = rewind::win_ffi::own_client_size().filter(|(w, h)| *w > 0 && *h > 0) {
+    if let Some((w, h)) = rewarp::win_ffi::own_client_size().filter(|(w, h)| *w > 0 && *h > 0) {
         raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32) / ctx.pixels_per_point().max(0.1)));
     }
 }
 
 /// Where the video is now on its way to `to`, and how far along it is (0-1).
-pub(super) fn step(ctx: &egui::Context, state: &mut RewindUiState, to: Rect, now: f64) -> (Rect, f32) {
+pub(super) fn step(ctx: &egui::Context, state: &mut RewarpUiState, to: Rect, now: f64) -> (Rect, f32) {
     let full = state.modal_fullscreen;
     let Some(m) = state.full_motion.as_mut().filter(|m| m.entering == full) else {
         state.full_motion = None;

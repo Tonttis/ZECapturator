@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::ui::scrub_pictures::ScrubPictures;
-use rewind::ui_kit::theme::{color, radius, text};
+use rewarp::ui_kit::theme::{color, radius, text};
 
 /// The pointer rests this long before the player seeks along.
 const REST_SECS: f64 = 0.10;
@@ -78,7 +78,7 @@ impl ScrubView {
 }
 
 /// A drag on any of the bars is at `t`.
-pub(super) fn drag(state: &mut RewindUiState, f: &ViewerFrame, t: f32) {
+pub(super) fn drag(state: &mut RewarpUiState, f: &ViewerFrame, t: f32) {
     f.ctx.data_mut(|d| d.insert_temp(f.scrub_id, true));
     state.player.pos_secs = t;
     state.scrub.ask(f, t);
@@ -91,7 +91,7 @@ pub(super) fn drag(state: &mut RewindUiState, f: &ViewerFrame, t: f32) {
 }
 
 /// Upkeep once per frame. `dragging`: the pointer is still down on a bar.
-pub(super) fn update(state: &mut RewindUiState, f: &ViewerFrame, dragging: bool) {
+pub(super) fn update(state: &mut RewarpUiState, f: &ViewerFrame, dragging: bool) {
     let view = &mut state.scrub;
     if view.clip_id != Some(f.clip.id) {
         if view.clip_id.is_some() {
@@ -140,7 +140,7 @@ pub(super) fn update(state: &mut RewindUiState, f: &ViewerFrame, dragging: bool)
 
 /// Small picture and time above `line` at the pointer, while hovering. The
 /// time shown counts from `zero`.
-pub(super) fn hover_card(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, line: Rect, x: f32, t: f32, zero: f32) {
+pub(super) fn hover_card(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, line: Rect, x: f32, t: f32, zero: f32) {
     if state.scrub.following {
         return;
     }

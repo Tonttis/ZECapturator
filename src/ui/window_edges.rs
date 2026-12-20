@@ -8,7 +8,7 @@ use egui::viewport::ResizeDirection as Dir;
 const EDGE: f32 = 5.0;
 const CORNER: f32 = 14.0;
 
-pub(in crate::ui) fn render(ctx: &egui::Context, state: &RewindUiState) {
+pub(in crate::ui) fn render(ctx: &egui::Context, state: &RewarpUiState) {
     if state.viewport_fullscreen_applied || ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
         return;
     }

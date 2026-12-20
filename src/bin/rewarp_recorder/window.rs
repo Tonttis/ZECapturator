@@ -1,4 +1,4 @@
-//! Opening the window (`rewind.exe`), as fast as possible. Starting a program
+//! Opening the window (`rewarp.exe`), as fast as possible. Starting a program
 //! can take seconds while the virus scanner looks at a new version, so it never
 //! happens on the thread with the tray icon and the hotkeys.
 
@@ -8,13 +8,13 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rewind::standby;
+use rewarp::standby;
 
 /// The window started ahead of time, and when.
 static READY: Mutex<Option<(Child, Instant)>> = Mutex::new(None);
 
 fn command() -> Option<Command> {
-    let exe = std::env::current_exe().ok()?.with_file_name("rewind.exe");
+    let exe = std::env::current_exe().ok()?.with_file_name("rewarp.exe");
     exe.exists().then(|| Command::new(exe))
 }
 
@@ -27,12 +27,12 @@ pub(super) fn open() {
         let started = READY.lock().is_ok_and(|mut r| r.as_mut().is_some_and(|(child, _)| matches!(child.try_wait(), Ok(None))));
         let give_up = Instant::now() + Duration::from_secs(5);
         while !standby::wake() {
-            if started && Instant::now() < give_up && !rewind::win_ffi::is_rewind_ui_open() {
+            if started && Instant::now() < give_up && !rewarp::win_ffi::is_rewarp_ui_open() {
                 thread::sleep(Duration::from_millis(10));
                 continue;
             }
             if let Some(Err(e)) = command().map(|mut c| c.spawn()) {
-                rewind::log::error("daemon", &format!("the window could not be started: {e}"));
+                rewarp::log::error("daemon", &format!("the window could not be started: {e}"));
             }
             return;
         }
@@ -59,8 +59,8 @@ pub(super) fn have_it_scanned() {
 
 /// The whole app ends: the window closes too, also one that only waits.
 pub(super) fn quit() {
-    if rewind::win_ffi::is_rewind_ui_open() {
-        rewind::win_ffi::quit_window();
+    if rewarp::win_ffi::is_rewarp_ui_open() {
+        rewarp::win_ffi::quit_window();
     } else if let Some((child, _)) = READY.lock().ok().and_then(|mut r| r.take()).as_mut() {
         let _ = child.kill();
     }
@@ -83,7 +83,7 @@ fn start_ahead() {
             return;
         }
     }
-    if rewind::win_ffi::is_rewind_ui_open() {
+    if rewarp::win_ffi::is_rewarp_ui_open() {
         return;
     }
     *ready = command().and_then(|mut c| c.arg(standby::ARG).spawn().ok()).map(|c| (c, Instant::now()));

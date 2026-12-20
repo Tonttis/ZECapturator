@@ -14,7 +14,7 @@ reqonn and contributors, not the parts from BioBuch/Rewind.
 If you share this program, or anything that uses its code or design files:
 
 1. **Keep the credit.** Leave this file in place, and keep the credit and the link
-   to https://github.com/reqonn/Rewind in the app's settings and in your README.
+   to https://github.com/reqonn/Rewarp in the app's settings and in your README.
    (Section 7b)
 2. **Say that it is changed.** Do not pass your version off as the original. Mark it
    clearly as a changed version. (Section 7c)

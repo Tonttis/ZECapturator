@@ -18,7 +18,7 @@ pub(in super::super) fn sync_library(core: &Core) {
         Ok(()) => {
             let _ = core.lock().map(|mut g| g.clips_dirty = true);
         }
-        Err(e) => rewind::log::warn("library", &format!("sync failed: {e}")),
+        Err(e) => rewarp::log::warn("library", &format!("sync failed: {e}")),
     }
 }
 
@@ -50,29 +50,29 @@ pub(super) fn import(core: &Core, folders: Vec<String>, move_files: bool) -> Ans
     let mut g = lock(core)?;
     g.clips_dirty = true;
     let message = if let Err(e) = synced {
-        rewind::log::warn("daemon", &format!("import sync failed: {e}"));
+        rewarp::log::warn("daemon", &format!("import sync failed: {e}"));
         format!("Imported {imported} clip(s) — library refresh failed, see log")
     } else if skipped > 0 {
         format!("Imported {imported} clip(s) ({skipped} already present)")
     } else {
-        format!("Imported {imported} clip(s) into Rewind")
+        format!("Imported {imported} clip(s) into Rewarp")
     };
     done(&mut g, message)
 }
 
 pub(super) fn restore(core: &Core, file: &Path, real_folders: bool) -> Answer {
-    let backup = rewind::backup::read_backup(file)?;
+    let backup = rewarp::backup::read_backup(file)?;
     // A backup sits inside its clips folder: that one is used if the current
     // one is different, as after a new installation.
-    let root = match rewind::backup::clips_root_of(file) {
+    let root = match rewarp::backup::clips_root_of(file) {
         Some(root) => root,
         None => PathBuf::from(&lock(core)?.config.clips_folder),
     };
     let _ = sync(&root);
     let mut g = lock(core)?;
     g.config.clips_folder = root.to_string_lossy().into_owned();
-    let (restored, missing) = rewind::backup::apply_backup(&g.library, &backup, &root)?;
-    rewind::backup::merge_config(&mut g.config, &backup);
+    let (restored, missing) = rewarp::backup::apply_backup(&g.library, &backup, &root)?;
+    rewarp::backup::merge_config(&mut g.config, &backup);
     g.config.real_files = real_folders;
     if real_folders {
         g.file_into_real_folders();

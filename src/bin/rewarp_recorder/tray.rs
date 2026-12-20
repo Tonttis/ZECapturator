@@ -19,7 +19,7 @@ pub(super) unsafe fn build_tray_nid(
         hIcon: hicon,
         ..Default::default()
     };
-    let tip = "Rewind";
+    let tip = "Rewarp";
     for (i, ch) in tip.encode_utf16().take(127).enumerate() {
         nid.szTip[i] = ch;
     }
@@ -87,7 +87,7 @@ pub(super) unsafe extern "system" fn tray_wnd_proc(
         }
         return LRESULT(0);
     } else if msg == WM_CLOSE || msg == WM_DESTROY {
-        rewind::log::info("daemon", &format!("exit: tray window got {}", if msg == WM_CLOSE { "WM_CLOSE" } else { "WM_DESTROY" }));
+        rewarp::log::info("daemon", &format!("exit: tray window got {}", if msg == WM_CLOSE { "WM_CLOSE" } else { "WM_DESTROY" }));
         PostQuitMessage(0);
         return LRESULT(0);
     }
@@ -114,7 +114,7 @@ unsafe fn open_menu(hwnd: HWND) {
             }
         }
         menu::Action::Quit => {
-            rewind::log::info("daemon", "exit: Quit chosen from the tray menu");
+            rewarp::log::info("daemon", "exit: Quit chosen from the tray menu");
             window::quit();
             if let Some(stop) = TRAY_STOP.get() {
                 stop.store(true, Ordering::Release);

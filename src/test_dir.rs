@@ -11,7 +11,7 @@ impl TestDir {
     pub fn new(label: &str) -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "rewind_test_{label}_{}_{}",
+            "rewarp_test_{label}_{}_{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

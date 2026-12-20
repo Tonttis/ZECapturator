@@ -9,7 +9,7 @@ fn main() {
 
     // The installer carries both programs as they are, so that virus scanners
     // can look into them. Without them it still compiles.
-    for name in ["rewind.exe", "rewind-recorder.exe"] {
+    for name in ["rewarp.exe", "rewarp-recorder.exe"] {
         let program = fs::read(dist_dir.join(name)).unwrap_or_default();
         fs::write(out_dir.join(name), program).expect("OUT_DIR can be written to");
         println!("cargo:rerun-if-changed=dist/{name}");
@@ -34,11 +34,11 @@ fn embed_windows_metadata(out_dir: &Path) {
         parts.next().unwrap_or(0),
     );
 
-    let manifest_path = out_dir.join("rewind.manifest");
+    let manifest_path = out_dir.join("rewarp.manifest");
     let manifest = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="reqonn.Rewind" type="win32"/>
-  <description>Rewind Game Clipper</description>
+  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="reqonn.Rewarp" type="win32"/>
+  <description>Rewarp Game Clipper</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
@@ -70,7 +70,7 @@ fn embed_windows_metadata(out_dir: &Path) {
     println!("cargo:rerun-if-changed=assets/icon.png");
     if let Ok(png_bytes) = fs::read(&png_path) {
         if png_bytes.len() > 24 && &png_bytes[..8] == b"\x89PNG\r\n\x1a\n" {
-            let ico_path = out_dir.join("rewind_app.ico");
+            let ico_path = out_dir.join("rewarp_app.ico");
             let mut ico = Vec::with_capacity(22 + png_bytes.len());
             ico.extend_from_slice(&0_u16.to_le_bytes());
             ico.extend_from_slice(&1_u16.to_le_bytes());
@@ -94,7 +94,7 @@ fn embed_windows_metadata(out_dir: &Path) {
     }
 
     // The task manager shows these names; both programs are one app to everybody.
-    for (bin, shown_as) in [("rewind", "Rewind"), ("rewind-recorder", "Rewind"), ("Rewind-Setup", "Rewind Setup")] {
+    for (bin, shown_as) in [("rewarp", "Rewarp"), ("rewarp-recorder", "Rewarp"), ("Rewarp-Setup", "Rewarp Setup")] {
         let rc_path = out_dir.join(format!("{bin}.rc"));
         let res_path = out_dir.join(format!("{bin}.res"));
         let rc_src = format!(
@@ -120,7 +120,7 @@ BEGIN
       VALUE "InternalName", "{bin}\0"
       VALUE "LegalCopyright", "Copyright 2026 reqonn and contributors. Parts by BioBuch. GPL-3.0-only\0"
       VALUE "OriginalFilename", "{bin}.exe\0"
-      VALUE "ProductName", "Rewind\0"
+      VALUE "ProductName", "Rewarp\0"
       VALUE "ProductVersion", "{ver}.0\0"
     END
   END

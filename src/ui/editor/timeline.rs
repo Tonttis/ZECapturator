@@ -1,7 +1,7 @@
 //! The timeline: a ruler and the tracks (drawn by `lanes`) from edge to edge. Zoom, scrolling and the playhead are here.
 
 use egui::{Id, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
-use rewind::ui_kit::theme::{color, text};
+use rewarp::ui_kit::theme::{color, text};
 
 use super::lanes::{self, Row, Rows, Spot, LAYER_H, MUSIC_H, PART_H, TITLE_H, TRACK_H};
 use super::{child, clips::DraggedVideo, clock, Editor};
@@ -209,7 +209,7 @@ fn drop_video(ui: &Ui, e: &mut Editor, a: &Axis, all: Rect, rows: &Rows) {
     }
     let now = e.h.now().clone();
     let Some(m) = now.media.get(held.0).cloned() else { return };
-    let len = if m.still { rewind::editor::model::STILL_SECS } else { m.secs };
+    let len = if m.still { rewarp::editor::model::STILL_SECS } else { m.secs };
     let spot = lanes::spot_for(e, &now, a, rows, p, 0, a.t(p.x), len);
     lanes::show_spot(ui, &now, a, rows, spot, len, None);
     if ui.input(|i| i.pointer.any_released()) {

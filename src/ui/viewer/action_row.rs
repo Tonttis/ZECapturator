@@ -2,8 +2,8 @@
 //! Delete. With edits: Reset, Replace original and Save as new clip join them.
 
 use super::*;
-use rewind::ui_kit::theme::{color, space, text};
-use rewind::ui_kit::{icons, Button};
+use rewarp::ui_kit::theme::{color, space, text};
+use rewarp::ui_kit::{icons, Button};
 
 pub(super) const ROW_H: f32 = 34.0;
 
@@ -32,7 +32,7 @@ impl Fit {
 }
 
 /// A deleted clip can be put back or deleted for good.
-pub(super) fn render_trash_row(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, rect: Rect) {
+pub(super) fn render_trash_row(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, rect: Rect) {
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
     row.spacing_mut().item_spacing.x = space::SM;
     if row.add(Button::accent(tr_ui("Restore")).icon(icons::RESTORE)).clicked() {
@@ -46,7 +46,7 @@ pub(super) fn render_trash_row(ui: &mut Ui, state: &mut RewindUiState, f: &Viewe
 }
 
 /// Returns true when the clip should be deleted.
-pub(super) fn render_action_row(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout, rect: Rect) -> bool {
+pub(super) fn render_action_row(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout, rect: Rect) -> bool {
     let ViewerFrame { clip, has_unsaved_edits, .. } = *f;
     let mut left = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
     left.spacing_mut().item_spacing.x = space::SM;
@@ -93,7 +93,7 @@ pub(super) fn render_action_row(ui: &mut Ui, state: &mut RewindUiState, f: &View
 
 /// Sends the trim and audio choices to the daemon and closes the
 /// viewer. `overwrite` replaces the clip; otherwise a new one is made.
-pub(super) fn save_edits(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout, overwrite: bool) {
+pub(super) fn save_edits(state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout, overwrite: bool) {
     let n = l.audio_tracks().len();
     if overwrite {
         // Let go of the file first: it is about to be replaced.
@@ -103,7 +103,7 @@ pub(super) fn save_edits(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLa
         state.player.texture = None;
         state.invalidate_thumb_cache(&f.clip.thumb_path);
     }
-    let req = IpcRequest::TrimClip(rewind::ipc::TrimEdit {
+    let req = IpcRequest::TrimClip(rewarp::ipc::TrimEdit {
         id: f.clip.id,
         start_secs: state.trim_start_secs,
         end_secs: state.trim_end_secs,
@@ -118,7 +118,7 @@ pub(super) fn save_edits(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLa
 }
 
 /// Puts the clip back to how it was opened.
-fn reset_edits(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout) {
+fn reset_edits(state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout) {
     state.trim_start_secs = 0.0;
     state.trim_end_secs = f.dur;
     state.edit_muted_tracks.clear();
@@ -127,7 +127,7 @@ fn reset_edits(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout) {
 
 /// Copies the video to the clipboard as it looks right now. With a trim or
 /// other edits, an edited copy is made on a background thread first.
-fn copy_video_to_clipboard(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout) {
+fn copy_video_to_clipboard(state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout) {
     let ViewerFrame { clip, now_secs, .. } = *f;
     let audio_tracks = l.audio_tracks();
     let track_cnt = audio_tracks.len();
@@ -156,7 +156,7 @@ fn copy_video_to_clipboard(state: &mut RewindUiState, f: &ViewerFrame, l: &Modal
                     .filter_map(|e| {
                         let name = e.file_name();
                         let ns = name.to_string_lossy();
-                        if ns.starts_with("rewind_copy_") && ns.ends_with(".mp4") {
+                        if ns.starts_with("rewarp_copy_") && ns.ends_with(".mp4") {
                             let m = e
                                 .metadata()
                                 .and_then(|md| md.modified())
@@ -178,9 +178,9 @@ fn copy_video_to_clipboard(state: &mut RewindUiState, f: &ViewerFrame, l: &Modal
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
             let tmp = temp_dir.join(format!(
-                "rewind_copy_{clip_id}_{unix_secs}.mp4"
+                "rewarp_copy_{clip_id}_{unix_secs}.mp4"
             ));
-            let spec = rewind::remuxer::ClipEditSpec {
+            let spec = rewarp::remuxer::ClipEditSpec {
                 start_secs: t_start,
                 end_secs: t_end,
                 cut_ranges: &[],
@@ -191,7 +191,7 @@ fn copy_video_to_clipboard(state: &mut RewindUiState, f: &ViewerFrame, l: &Modal
             };
             // Never falls back to the unedited clip: it may hold parts the
             // user cut out on purpose.
-            let res = rewind::remuxer::edit_mp4_lossless(std::path::Path::new(&clip_fp), &tmp, &spec).and_then(|_| {
+            let res = rewarp::remuxer::edit_mp4_lossless(std::path::Path::new(&clip_fp), &tmp, &spec).and_then(|_| {
                 if copy_file_to_clipboard(&tmp.to_string_lossy()) {
                     Ok(())
                 } else {

@@ -34,15 +34,15 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          cargo build --release --locked --bin rewind --bin rewind-recorder
-          Copy-Item target/release/rewind.exe dist/rewind.exe -Force
-          Copy-Item target/release/rewind-recorder.exe dist/rewind-recorder.exe -Force
-          cargo build --release --locked --bin Rewind-Setup
-          Copy-Item target/release/Rewind-Setup.exe dist/Rewind-Setup-x64.exe -Force
-          $hash = (Get-FileHash -Algorithm SHA256 dist/Rewind-Setup-x64.exe).Hash.ToLower()
-          "$hash  Rewind-Setup-x64.exe" | Set-Content -Encoding Ascii dist/Rewind-Setup-x64.exe.sha256
-          $md5 = (Get-FileHash -Algorithm MD5 dist/Rewind-Setup-x64.exe).Hash.ToLower()
-          "$md5  Rewind-Setup-x64.exe" | Set-Content -Encoding Ascii dist/Rewind-Setup-x64.exe.md5
+          cargo build --release --locked --bin rewarp --bin rewarp-recorder
+          Copy-Item target/release/rewarp.exe dist/rewarp.exe -Force
+          Copy-Item target/release/rewarp-recorder.exe dist/rewarp-recorder.exe -Force
+          cargo build --release --locked --bin Rewarp-Setup
+          Copy-Item target/release/Rewarp-Setup.exe dist/Rewarp-Setup-x64.exe -Force
+          $hash = (Get-FileHash -Algorithm SHA256 dist/Rewarp-Setup-x64.exe).Hash.ToLower()
+          "$hash  Rewarp-Setup-x64.exe" | Set-Content -Encoding Ascii dist/Rewarp-Setup-x64.exe.sha256
+          $md5 = (Get-FileHash -Algorithm MD5 dist/Rewarp-Setup-x64.exe).Hash.ToLower()
+          "$md5  Rewarp-Setup-x64.exe" | Set-Content -Encoding Ascii dist/Rewarp-Setup-x64.exe.md5
 
       - name: Sign binaries (optional)
         shell: pwsh
@@ -53,7 +53,7 @@ jobs:
           if ([string]::IsNullOrEmpty($env:CERT_B64)) { Write-Host "No signing cert configured, skipping."; exit 0 }
           [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT_B64))
           $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          foreach ($f in "dist/rewind.exe", "dist/rewind-recorder.exe", "dist/Rewind-Setup-x64.exe") {
+          foreach ($f in "dist/rewarp.exe", "dist/rewarp-recorder.exe", "dist/Rewarp-Setup-x64.exe") {
             & $signtool sign /f cert.pfx /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
@@ -63,12 +63,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v2.0.0' }}
-          name: "Rewind ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v2.0.0' }}"
+          name: "Rewarp ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v2.0.0' }}"
           body_path: RELEASE_NOTES.md
           files: |
-            dist/Rewind-Setup-x64.exe
-            dist/Rewind-Setup-x64.exe.sha256
-            dist/Rewind-Setup-x64.exe.md5
+            dist/Rewarp-Setup-x64.exe
+            dist/Rewarp-Setup-x64.exe.sha256
+            dist/Rewarp-Setup-x64.exe.md5
 
       - name: Scan with VirusTotal (optional)
         shell: bash
@@ -78,4 +78,4 @@ jobs:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           if [ -z "$VT_API_KEY" ]; then echo "No VirusTotal key, skipping."; exit 0; fi
-          bash tools/virustotal.sh dist/Rewind-Setup-x64.exe "$TAG"
+          bash tools/virustotal.sh dist/Rewarp-Setup-x64.exe "$TAG"

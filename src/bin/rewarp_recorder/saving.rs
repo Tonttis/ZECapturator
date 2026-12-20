@@ -3,11 +3,11 @@
 //! lock while it writes files.
 
 use super::*;
-use rewind::recorder::{
+use rewarp::recorder::{
     check_recording_packets, read_spool_meta, read_spool_parts, remove_spool, update_spool_meta, RecordingCheck, SpoolMeta,
 };
-use rewind::remuxer::{mux_packets_to_file, probe_mp4_metadata, Mp4Metadata};
-use rewind::ring_buffer::{useful_parts, FootagePart};
+use rewarp::remuxer::{mux_packets_to_file, probe_mp4_metadata, Mp4Metadata};
+use rewarp::ring_buffer::{useful_parts, FootagePart};
 
 /// Footage can still be saved this long after capture ended (the game was
 /// closed); after that it is dropped to free the memory.
@@ -85,7 +85,7 @@ struct ClipInfo<'a> {
     path: &'a Path,
     title: &'a str,
     game: &'a str,
-    container: rewind::config::ContainerFormat,
+    container: rewarp::config::ContainerFormat,
     separate_audio: bool,
     created_unix: i64,
 }
@@ -140,7 +140,7 @@ pub(super) fn save_clip_immediate(core: &Arc<Mutex<DaemonCore>>) -> Result<(), S
 
     for p in &parts {
         let count = |t: PacketTrack| p.packets.iter().filter(|x| x.track == t).count();
-        rewind::log::info("sound", &format!(
+        rewarp::log::info("sound", &format!(
             "save_clip game=\"{game_name}\" dev=\"{}\" vol={} sep_tracks={} ext={} {}x{} {:.1}s of {window_secs}s pkts(vid={}, game_aud={}, mic_aud={})",
             cfg.game_audio_device,
             cfg.game_audio_volume,
@@ -158,7 +158,7 @@ pub(super) fn save_clip_immediate(core: &Arc<Mutex<DaemonCore>>) -> Result<(), S
     let now = unix_now_secs();
     let core_bg = core.clone();
     let handle = thread::spawn(move || {
-        let safe_game = rewind::library::sanitize_filename(&game_name);
+        let safe_game = rewarp::library::sanitize_filename(&game_name);
         let game_dir = PathBuf::from(&cfg.clips_folder).join(&safe_game);
         let files = parts.len();
         for part in parts {
@@ -204,7 +204,7 @@ fn unique_clip_path(dir: &Path, safe_game: &str, tag: &str, ext: &str, now: i64)
         .map(|d| d.subsec_millis())
         .unwrap_or(0);
     let seq = SPOOL_SEQ.fetch_add(1, Ordering::Relaxed);
-    let when = match rewind::win_ffi::local_datetime_parts(now) {
+    let when = match rewarp::win_ffi::local_datetime_parts(now) {
         Some((y, mo, d, h, mi, s)) => format!("{y:04}-{mo:02}-{d:02} {h:02}-{mi:02}-{s:02}"),
         None => format!("{now}_{ms:03}_{seq}"),
     };
@@ -224,7 +224,7 @@ fn check_free_space_for_save(folder: &Path, required_bytes: u64) -> Result<(), S
     const RESERVE_BYTES: u64 = 500 * 1024 * 1024;
     // The game's own folder may not exist yet.
     let existing = folder.ancestors().find(|p| p.exists()).unwrap_or(folder);
-    if let Some(avail) = rewind::library::free_disk_space_bytes(existing) {
+    if let Some(avail) = rewarp::library::free_disk_space_bytes(existing) {
         let needed = required_bytes.saturating_add(RESERVE_BYTES);
         if avail < needed {
             return Err(format!(
@@ -252,8 +252,8 @@ fn finalize_to_library(core: &Arc<Mutex<DaemonCore>>, part: &FootagePart, info: 
         Err(_) => return Err("The recorder had a problem".to_owned()),
     };
     // Made here, not by the library: decoding takes too long for the lock.
-    let thumb = rewind::library::thumb_path_for(&clips_root, info.path);
-    rewind::library::ensure_thumbnail(info.path, &thumb, duration);
+    let thumb = rewarp::library::thumb_path_for(&clips_root, info.path);
+    rewarp::library::ensure_thumbnail(info.path, &thumb, duration);
 
     let mut saved_id = None;
     if let Ok(mut g) = core.lock() {
@@ -269,7 +269,7 @@ fn finalize_to_library(core: &Arc<Mutex<DaemonCore>>, part: &FootagePart, info: 
                 saved_id = Some(rec.id);
             }
             Err(e) => {
-                rewind::log::error("daemon", &format!("register_clip failed for {}: {e}", info.path.display()));
+                rewarp::log::error("daemon", &format!("register_clip failed for {}: {e}", info.path.display()));
                 g.push_event(format!("Saved to {} but library DB failed: {e}", info.path.display()));
             }
         }
@@ -306,7 +306,7 @@ pub(super) fn enforce_quota(core: &Arc<Mutex<DaemonCore>>, keep: Option<i64>) {
             Ok(0) => {}
             Ok(_) => g.clips_dirty = true,
             Err(e) => {
-                rewind::log::warn("daemon", &format!("enforce_quota failed: {e}"));
+                rewarp::log::warn("daemon", &format!("enforce_quota failed: {e}"));
                 g.push_event(format!("Storage quota cleanup failed: {e}"));
             }
         }
@@ -346,7 +346,7 @@ pub(super) fn stop_failing_recording(core: &Arc<Mutex<DaemonCore>>) {
     let Some(spooler) = stop_recording_locked(&mut g) else { return };
     g.push_event(format!("Recording stopped: {why}"));
     drop(g);
-    rewind::log::warn("recorder", &format!("recording stopped: {why}"));
+    rewarp::log::warn("recorder", &format!("recording stopped: {why}"));
     play(Chime::RecordStop);
     spawn_finalize_recording(core, spooler);
 }
@@ -362,8 +362,8 @@ pub(super) fn spawn_finalize_recording(core: &Arc<Mutex<DaemonCore>>, spooler: R
                     g.clip_flash_counter += 1;
                     g.push_event(format!("Recording saved: {title}"));
                 }
-                Ok(None) => g.push_event(rewind::recorder::RECORDING_TOO_SHORT_MSG),
-                Err(e) => g.push_event(format!("Recording failed: {e}. It is kept, and saved when Rewind starts next")),
+                Ok(None) => g.push_event(rewarp::recorder::RECORDING_TOO_SHORT_MSG),
+                Err(e) => g.push_event(format!("Recording failed: {e}. It is kept, and saved when Rewarp starts next")),
             }
         }
     });
@@ -385,7 +385,7 @@ fn save_spool(
     let mut meta: SpoolMeta = read_spool_meta(spool).ok_or("the recording's details are missing")?;
     let folder = spool.parent().unwrap_or(Path::new(".")).to_path_buf();
     let parts = read_spool_parts(spool, &meta)?;
-    let safe_game = rewind::library::sanitize_filename(&meta.target);
+    let safe_game = rewarp::library::sanitize_filename(&meta.target);
     let mut first_title = None;
     let playable = parts.iter().filter(|p| check_recording_packets(&p.packets) == RecordingCheck::Ok);
     for (i, part) in playable.enumerate() {
@@ -414,16 +414,16 @@ fn save_spool(
     Ok(first_title)
 }
 
-/// Turns recordings that were cut off by a crash (Rewind, Windows or a power
+/// Turns recordings that were cut off by a crash (Rewarp, Windows or a power
 /// cut), or could not be saved, into normal clips. Runs once, off every lock,
 /// at start-up; `spools` were there before this run could record anything.
 pub(super) fn recover_interrupted_recordings(core: &Arc<Mutex<DaemonCore>>, spools: Vec<PathBuf>) {
     if let Ok(root) = core.lock().map(|g| PathBuf::from(&g.config.clips_folder)) {
-        rewind::library::remove_unfinished_files(&root);
+        rewarp::library::remove_unfinished_files(&root);
     }
     for spool in spools {
         let Some(meta) = read_spool_meta(&spool) else { continue };
-        rewind::log::info("recorder", &format!("recovering interrupted recording {}", spool.display()));
+        rewarp::log::info("recorder", &format!("recovering interrupted recording {}", spool.display()));
         match save_spool(core, &spool, meta.started_unix, |_, _| "Recovered recording".to_owned()) {
             Ok(Some(_)) => {
                 if let Ok(mut g) = core.lock() {
@@ -432,7 +432,7 @@ pub(super) fn recover_interrupted_recordings(core: &Arc<Mutex<DaemonCore>>, spoo
             }
             Ok(None) => {}
             // Kept for a later try (for example, the disk was full).
-            Err(e) => rewind::log::warn("recorder", &format!("recovery failed, will retry next start: {e}")),
+            Err(e) => rewarp::log::warn("recorder", &format!("recovery failed, will retry next start: {e}")),
         }
     }
 }
@@ -453,7 +453,7 @@ pub(super) fn keep_startup_task(core: &Arc<Mutex<DaemonCore>>, stop: &AtomicBool
             match set_start_with_windows(on, &exe) {
                 Ok(()) => retry = RETRY_AFTER,
                 Err(e) => {
-                    rewind::log::warn("startup", &format!("{e}; trying again in {retry} s"));
+                    rewarp::log::warn("startup", &format!("{e}; trying again in {retry} s"));
                     wait = retry;
                     retry = (retry * 2).min(CHECK_EVERY);
                 }

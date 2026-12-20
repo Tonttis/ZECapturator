@@ -1,5 +1,5 @@
 //! The small part of NVIDIA's encoder interface (nvEncodeAPI.h 12.2, MIT) that
-//! Rewind uses, loaded from the driver's own DLL at run time. Layouts only, no
+//! Rewarp uses, loaded from the driver's own DLL at run time. Layouts only, no
 //! logic; sizes are checked against the C header at compile time.
 
 use std::ffi::c_void;

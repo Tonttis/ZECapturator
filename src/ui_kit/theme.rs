@@ -147,7 +147,7 @@ pub mod size {
 }
 
 /// Font family names registered by [`super::fonts::install`].
-pub const SEMIBOLD: &str = "rewind-semibold";
+pub const SEMIBOLD: &str = "rewarp-semibold";
 
 pub fn semibold() -> FontFamily {
     FontFamily::Name(SEMIBOLD.into())

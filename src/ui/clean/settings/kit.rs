@@ -8,8 +8,8 @@ use egui::{
     Align, Align2, CursorIcon, FontFamily, FontId, Id, Label, Layout, Margin, Pos2, Rect, Response,
     RichText, Rounding, Sense, Stroke, TextEdit, Ui, UiBuilder, Vec2,
 };
-use rewind::ui_kit::icons;
-use rewind::ui_kit::theme::{color, radius, semibold, space, text};
+use rewarp::ui_kit::icons;
+use rewarp::ui_kit::theme::{color, radius, semibold, space, text};
 
 use super::super::widgets::{self as cw, ItemKind};
 use crate::ui::tr_ui;
@@ -364,7 +364,7 @@ pub(super) fn segmented<T: Copy + PartialEq>(
 /// `rebinding` it reads "Press a key…". Click toggles rebinding.
 pub(super) fn hotkey_field(ui: &mut Ui, combo: &str, rebinding: bool) -> Response {
     let unset = combo.trim().is_empty() || combo.eq_ignore_ascii_case("None");
-    let display = if unset { String::new() } else { rewind::win_ffi::hotkey_display_label(combo) };
+    let display = if unset { String::new() } else { rewarp::win_ffi::hotkey_display_label(combo) };
     let caps_w = if unset { 0.0 } else { cw::keycap_width(ui, &display) };
     let w = (caps_w + space::MD * 2.0 + 28.0).max(200.0);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 40.0), Sense::click());

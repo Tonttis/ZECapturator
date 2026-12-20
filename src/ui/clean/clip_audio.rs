@@ -2,11 +2,11 @@
 //! playback and leaves it out of copies, exports and saved clips.
 
 use egui::{Align2, CursorIcon, Id, Pos2, Rounding, Sense, Ui, Vec2};
-use rewind::player::AudioTrackInfo;
-use rewind::ui_kit::paint_tick;
-use rewind::ui_kit::theme::{color, radius, space, text};
+use rewarp::player::AudioTrackInfo;
+use rewarp::ui_kit::paint_tick;
+use rewarp::ui_kit::theme::{color, radius, space, text};
 
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::tr_ui;
 
 const ROW_H: f32 = 28.0;
@@ -33,7 +33,7 @@ pub(in crate::ui) fn ticks_width(ui: &Ui, tracks: &[AudioTrackInfo], game: &str)
 }
 
 /// One tick per track, laid out in `ui` (a left-to-right row).
-pub(in crate::ui) fn track_ticks(ui: &mut Ui, state: &mut RewindUiState, tracks: &[AudioTrackInfo], game: &str) {
+pub(in crate::ui) fn track_ticks(ui: &mut Ui, state: &mut RewarpUiState, tracks: &[AudioTrackInfo], game: &str) {
     ui.spacing_mut().item_spacing.x = space::XS;
     let mut changed = false;
     for tr in tracks {
@@ -64,7 +64,7 @@ pub(in crate::ui) fn track_ticks(ui: &mut Ui, state: &mut RewindUiState, tracks:
 }
 
 /// Tells the player about the tracks that are left out.
-pub(in crate::ui) fn push_edit_state(state: &mut RewindUiState, tracks: usize) {
+pub(in crate::ui) fn push_edit_state(state: &mut RewarpUiState, tracks: usize) {
     if let Some(d) = &state.player.decoder {
         d.set_edit_state(state.effective_muted_tracks(tracks), Vec::new(), Vec::new());
         d.set_track_volumes(state.active_stem_gains_vec(tracks));

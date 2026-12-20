@@ -202,7 +202,9 @@ pub fn process_age_ms() -> f64 {
 }
 
 mod startup;
-pub use startup::{is_start_with_windows_enabled, run_startup_task, set_start_with_windows, STARTUP_TASK_NAME};
+pub use startup::{
+    is_start_with_windows_enabled, remove_task_of, run_startup_task, set_start_with_windows, start_task_for, STARTUP_TASK_NAME,
+};
 
 pub fn system_exe(name: &str) -> std::path::PathBuf {
     let root = std::env::var_os("SystemRoot")

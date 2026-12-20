@@ -6,7 +6,7 @@ use super::*;
 // Home
 
 /// "Details" window for a clip: what it is, how big, where it lives.
-pub(in crate::ui) fn render_details(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn render_details(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     let Some(id) = state.clean.details else { return };
     let Some(clip) = state.snapshot.clips.iter().chain(state.snapshot.trashed_clips.iter()).find(|c| c.id == id).cloned() else {
         state.clean.details = None;
@@ -17,7 +17,7 @@ pub(in crate::ui) fn render_details(ctx: &egui::Context, state: &mut RewindUiSta
     let mut copied = false;
     let size = crate::ui::format_file_size(clip.size_bytes);
     let mbps = if clip.duration_secs > 0.5 { clip.size_bytes as f64 * 8.0 / clip.duration_secs as f64 / 1_000_000.0 } else { 0.0 };
-    let when = rewind::win_ffi::format_local_datetime(clip.created_at_unix);
+    let when = rewarp::win_ffi::format_local_datetime(clip.created_at_unix);
     let rows: Vec<(&str, String)> = vec![
         ("Length", clip.duration_str()),
         ("Resolution", format!("{} \u{d7} {}", clip.width, clip.height)),
@@ -28,7 +28,7 @@ pub(in crate::ui) fn render_details(ctx: &egui::Context, state: &mut RewindUiSta
     ];
     const ROW_H: f32 = 34.0;
     // Esc or a click outside closes.
-    let ((), dismissed) = rewind::ui_kit::modal(ctx, Id::new("clean_details"), 460.0, |ui| {
+    let ((), dismissed) = rewarp::ui_kit::modal(ctx, Id::new("clean_details"), 460.0, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         // Title, then game + when, like the card underneath.
         let auto = is_auto_title(&clip.title, &clip.game);

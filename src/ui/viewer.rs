@@ -121,7 +121,7 @@ struct ViewerFrame<'a> {
 }
 
 impl<'a> ViewerFrame<'a> {
-    fn new(ctx: &'a egui::Context, state: &mut RewindUiState, clip: &'a ClipRecord, now_secs: f64) -> Self {
+    fn new(ctx: &'a egui::Context, state: &mut RewarpUiState, clip: &'a ClipRecord, now_secs: f64) -> Self {
         let clip_id = clip.id;
         let dur = clip.duration_secs.max(0.5);
 
@@ -150,14 +150,14 @@ impl<'a> ViewerFrame<'a> {
     }
 
     /// The start or end was moved.
-    fn is_trimmed(&self, state: &RewindUiState) -> bool {
+    fn is_trimmed(&self, state: &RewarpUiState) -> bool {
         is_trimmed(state, self.dur)
     }
 }
 
 /// Closes the viewer, or asks first when there are unsaved edits. Returns
 /// true when it closed.
-fn request_close(state: &mut RewindUiState, f: &ViewerFrame) -> bool {
+fn request_close(state: &mut RewarpUiState, f: &ViewerFrame) -> bool {
     if f.has_unsaved_edits {
         state.edit_discard_prompt_open = true;
         state.discard_then_open = None;
@@ -170,7 +170,7 @@ fn request_close(state: &mut RewindUiState, f: &ViewerFrame) -> bool {
 
 /// One of the viewer's own menus (more, speed, compress) is open. Esc and
 /// clicks outside then only close that menu.
-fn menu_open(ctx: &egui::Context, state: &RewindUiState) -> bool {
+fn menu_open(ctx: &egui::Context, state: &RewarpUiState) -> bool {
     state.compress_open
         || ctx.data(|d| {
             d.get_temp::<Pos2>(Id::new(controls::SPEED_MENU)).is_some()
@@ -178,11 +178,11 @@ fn menu_open(ctx: &egui::Context, state: &RewindUiState) -> bool {
         })
 }
 
-fn is_trimmed(state: &RewindUiState, dur: f32) -> bool {
+fn is_trimmed(state: &RewarpUiState, dur: f32) -> bool {
     state.trim_start_secs > 0.05 || (dur - state.trim_end_secs) > 0.05
 }
 
-pub(in crate::ui) fn render_clip_modal(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn render_clip_modal(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     let Some(clip_id) = state.selected_clip_id else {
         return;
     };
@@ -239,10 +239,10 @@ pub(in crate::ui) fn render_clip_modal(ctx: &egui::Context, state: &mut RewindUi
 const LOADING_AFTER_SECS: f64 = 0.4;
 
 /// "Loading", or why there is no picture.
-fn paint_player_status(p: &egui::Painter, state: &RewindUiState, rect: Rect, ready: bool) {
+fn paint_player_status(p: &egui::Painter, state: &RewarpUiState, rect: Rect, ready: bool) {
     if state.player.decoder.as_ref().is_none_or(|d| d.open_failed()) {
         p.rect_filled(rect, Rounding::same(VIDEO_RADIUS), color::SCRIM);
-        let font = rewind::ui_kit::theme::text::title();
+        let font = rewarp::ui_kit::theme::text::title();
         p.text(rect.center(), egui::Align2::CENTER_CENTER, tr_ui("This clip could not be opened"), font, color::TEXT);
     } else if !ready && p.ctx().input(|i| i.time) - state.clip_opened_at > LOADING_AFTER_SECS {
         paint_loading(p, rect);

@@ -1,6 +1,6 @@
 //! Keeps the Discord status up to date.
 
-use rewind::discord_rpc::Activity;
+use rewarp::discord_rpc::Activity;
 
 use super::*;
 
@@ -17,7 +17,7 @@ pub(super) fn run_discord_rpc_loop(core: &Arc<Mutex<DaemonCore>>, stop: &AtomicB
     while !stop.load(Ordering::Acquire) {
         let wanted = core.lock().ok().map(|g| {
             let own_id = g.config.discord_app_id.trim();
-            let app_id = if own_id.is_empty() { rewind::config::DEFAULT_DISCORD_APP_ID } else { own_id };
+            let app_id = if own_id.is_empty() { rewarp::config::DEFAULT_DISCORD_APP_ID } else { own_id };
             let now = g.active_game.clone().or_else(|| g.manual_source.clone());
             (g.config.discord_rich_presence, app_id.to_owned(), now, g.config.replay_on)
         });

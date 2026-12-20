@@ -4,11 +4,11 @@
 use std::sync::{Arc, OnceLock};
 
 use egui::{Align, Align2, Id, Layout, Pos2, Rect, RichText, Rounding, Sense, Ui, Vec2};
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button, ConfirmDialog, DialogOutcome};
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button, ConfirmDialog, DialogOutcome};
 
 use super::widgets::{self, forget_menu, menu_item, popup_menu, ItemKind};
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::editor::{self, Listed, Picked, Picker};
 use crate::ui::tr_ui;
 
@@ -37,7 +37,7 @@ impl Projects {
     }
 }
 
-pub(super) fn render(ui: &mut Ui, state: &mut RewindUiState) {
+pub(super) fn render(ui: &mut Ui, state: &mut RewarpUiState) {
     let ctx = ui.ctx().clone();
     let slot = state.clean.projects.list.get_or_insert_with(|| {
         let slot = Arc::new(OnceLock::new());
@@ -79,7 +79,7 @@ pub(super) fn render(ui: &mut Ui, state: &mut RewindUiState) {
     windows(&ctx, state);
 }
 
-fn grid(ui: &mut Ui, state: &mut RewindUiState) {
+fn grid(ui: &mut Ui, state: &mut RewarpUiState) {
     let list = state.clean.projects.shown.clone();
     let cols = ((ui.available_width() + GAP) / (240.0 + GAP)).floor().clamp(2.0, 4.0) as usize;
     let w = (ui.available_width() - GAP * (cols - 1) as f32) / cols as f32;
@@ -96,7 +96,7 @@ fn grid(ui: &mut Ui, state: &mut RewindUiState) {
     }
 }
 
-fn card(ui: &mut Ui, state: &mut RewindUiState, p: &Listed, r: Rect, pic_h: f32) {
+fn card(ui: &mut Ui, state: &mut RewarpUiState, p: &Listed, r: Rect, pic_h: f32) {
     let resp = ui.interact(r, Id::new(("project", &p.id)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     ui.painter().rect_filled(r, Rounding::same(radius::MD), if resp.hovered() { color::RAISED } else { color::SURFACE });
     let clip = state.snapshot.clips.iter().find(|c| c.file_path == p.path).map(|c| (c.thumb_path.clone(), editor::clip_name(c)));
@@ -108,7 +108,7 @@ fn card(ui: &mut Ui, state: &mut RewindUiState, p: &Listed, r: Rect, pic_h: f32)
     let name = widgets::fit(ui, &name, text::title(), r.width() - space::MD * 2.0);
     ui.painter().text(Pos2::new(x, top.bottom() + 21.0), Align2::LEFT_CENTER, name, text::title(), color::TEXT);
     let parts = format!("{} {}", p.clips, tr_ui(if p.clips == 1 { "part" } else { "parts" }));
-    let line = format!("{parts}  ·  {}", RewindUiState::format_relative_unix(p.changed_unix));
+    let line = format!("{parts}  ·  {}", RewarpUiState::format_relative_unix(p.changed_unix));
     ui.painter().text(Pos2::new(x, top.bottom() + 43.0), Align2::LEFT_CENTER, line, text::body(), color::TEXT_DIM);
     if resp.clicked() {
         editor::open_project(ui.ctx(), state, &p.id);
@@ -121,7 +121,7 @@ fn card(ui: &mut Ui, state: &mut RewindUiState, p: &Listed, r: Rect, pic_h: f32)
 }
 
 /// The right-click menu, the question before deleting, and picking clips.
-fn windows(ctx: &egui::Context, state: &mut RewindUiState) {
+fn windows(ctx: &egui::Context, state: &mut RewarpUiState) {
     if let Some((id, at)) = state.clean.projects.menu.clone() {
         let (mut open, mut delete) = (false, false);
         let close = popup_menu(ctx, Id::new(MENU), at, 200.0, |ui| {

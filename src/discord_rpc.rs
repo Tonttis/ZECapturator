@@ -24,9 +24,9 @@ impl Activity {
     pub fn of(game: Option<&str>, replay_on: bool, since: i64) -> Self {
         let replay = if replay_on { "Replay On" } else { "Replay Paused" };
         let (title, details, state) = match game {
-            Some("Desktop") => ("Rewind".to_owned(), "Idle on Desktop".to_owned(), replay),
-            Some(game) => (format!("{game} with Rewind"), format!("Clipping {game}"), "with Rewind"),
-            None => ("Rewind".to_owned(), "Idle · Ready to Clip".to_owned(), replay),
+            Some("Desktop") => ("Rewarp".to_owned(), "Idle on Desktop".to_owned(), replay),
+            Some(game) => (format!("{game} with Rewarp"), format!("Clipping {game}"), "with Rewarp"),
+            None => ("Rewarp".to_owned(), "Idle · Ready to Clip".to_owned(), replay),
         };
         Self { title, details, state, since }
     }
@@ -38,7 +38,7 @@ impl Activity {
             "state": self.state,
             "status_display_type": 0,
             "timestamps": { "start": self.since },
-            "assets": { "large_image": "rewind_logo", "large_text": "Rewind — A clipping software" },
+            "assets": { "large_image": "rewind_logo", "large_text": "Rewarp — A clipping software" },
         })
     }
 }
@@ -89,7 +89,7 @@ impl DiscordRpcClient {
         if let Some(activity) = activity {
             args["activity"] = activity.to_json();
         }
-        let message = json!({ "cmd": "SET_ACTIVITY", "args": args, "nonce": format!("rewind-{}", self.sent) });
+        let message = json!({ "cmd": "SET_ACTIVITY", "args": args, "nonce": format!("rewarp-{}", self.sent) });
         let answer = self.pipe.as_mut().and_then(|(pipe, _)| {
             write_frame(pipe, MESSAGE, &message).ok()?;
             read_frame(pipe)
@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn says_what_is_clipped() {
         let a = Activity::of(Some("Valorant"), true, 5);
-        assert_eq!((a.title.as_str(), a.details.as_str(), a.state), ("Valorant with Rewind", "Clipping Valorant", "with Rewind"));
+        assert_eq!((a.title.as_str(), a.details.as_str(), a.state), ("Valorant with Rewarp", "Clipping Valorant", "with Rewarp"));
         assert_eq!(Activity::of(None, false, 5).state, "Replay Paused");
         assert_eq!(a.to_json()["timestamps"]["start"], 5);
         assert_eq!(frame(1, &json!({})), [1, 0, 0, 0, 2, 0, 0, 0, b'{', b'}']);

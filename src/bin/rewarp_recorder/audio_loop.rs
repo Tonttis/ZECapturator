@@ -36,7 +36,7 @@ pub(super) fn run_audio_capture_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Atomi
     while !stop.load(Ordering::Acquire) {
         if Live::refresh(&mut live, core) {
             let game = live.as_ref().and_then(|l| l.window.filter(|_| l.cfg.only_game_audio));
-            sounds.set_only_game(game.and_then(rewind::win_ffi::window_pid));
+            sounds.set_only_game(game.and_then(rewarp::win_ffi::window_pid));
         }
         let capturing = live.as_ref().filter(|l| l.capturing);
         let lost = capturing.is_some_and(|l| sounds.refresh(&l.cfg));

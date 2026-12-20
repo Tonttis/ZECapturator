@@ -1,4 +1,4 @@
-# Working on Rewind
+# Working on Rewarp
 
 Instructions for anyone (human or AI agent) changing this repo. Read
 `docs/ARCHITECTURE.md` for how the pieces fit and `DESIGN.md` for how it should
@@ -68,7 +68,7 @@ and a whole-file format buries the real change. Format only what you touch.
 
 ## Performance rules
 
-Rewind runs next to games, so the UI must be cheap.
+Rewarp runs next to games, so the UI must be cheap.
 
 - Don't rebuild lists every frame. Cache derived data (filtered clips, game
   lists) and rebuild it only when the inputs change.

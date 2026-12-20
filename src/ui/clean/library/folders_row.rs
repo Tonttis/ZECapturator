@@ -14,7 +14,7 @@ pub(in crate::ui) struct DraggedFolder(pub(super) String);
 // ---------------------------------------------------------------------------
 // Folders
 
-pub(in crate::ui) fn folder_strip(ui: &mut Ui, state: &mut RewindUiState, parent: Option<&str>, now_secs: f64) {
+pub(in crate::ui) fn folder_strip(ui: &mut Ui, state: &mut RewarpUiState, parent: Option<&str>, now_secs: f64) {
     let names = folders::children(state, parent);
     let can_add = parent.is_none_or(|p| folders::depth(p) < folders::MAX_DEPTH);
     ui.label(RichText::new(tr_ui("Folders")).font(text::title()).color(color::TEXT));
@@ -34,7 +34,7 @@ pub(in crate::ui) fn folder_strip(ui: &mut Ui, state: &mut RewindUiState, parent
     });
 }
 
-pub(in crate::ui) fn folder_tile(ui: &mut Ui, state: &mut RewindUiState, name: &str, now_secs: f64) {
+pub(in crate::ui) fn folder_tile(ui: &mut Ui, state: &mut RewarpUiState, name: &str, now_secs: f64) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(TILE_W, TILE_H), Sense::hover());
     let resp = ui.interact(rect, Id::new(("clean_folder_tile", name)), Sense::click_and_drag());
     if resp.drag_started_by(egui::PointerButton::Primary) {
@@ -99,7 +99,7 @@ pub(in crate::ui) fn folder_tile(ui: &mut Ui, state: &mut RewindUiState, name: &
 
 /// While folder `held` is over the tile of `name`: a line shows the side it
 /// goes to, and letting go puts it there.
-pub(in crate::ui) fn place_folder(ui: &Ui, state: &mut RewindUiState, held: &str, name: &str, tile: Rect, now_secs: f64) {
+pub(in crate::ui) fn place_folder(ui: &Ui, state: &mut RewarpUiState, held: &str, name: &str, tile: Rect, now_secs: f64) {
     let around = tile.expand(space::MD / 2.0);
     let Some(p) = ui.ctx().pointer_interact_pos().filter(|p| held != name && around.contains(*p)) else { return };
     let after = p.x > tile.center().x;
@@ -122,7 +122,7 @@ pub(in crate::ui) fn carried_folder(ui: &Ui, label: &str) {
     painter.text(Pos2::new(r.left() + 46.0, r.center().y), Align2::LEFT_CENTER, label, text::label(), color::TEXT);
 }
 
-pub(in crate::ui) fn new_folder_tile(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn new_folder_tile(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(TILE_W, TILE_H), Sense::hover());
     let resp = ui.interact(rect, Id::new("clean_new_folder_tile"), Sense::click());
     let hover_t = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
@@ -142,7 +142,7 @@ pub(in crate::ui) fn new_folder_tile(ui: &mut Ui, state: &mut RewindUiState, now
 }
 
 /// Tile with a text field, for naming a folder (new ones open here too).
-pub(in crate::ui) fn name_tile(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn name_tile(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     let id = Id::new(folders::NAME_EDIT);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(TILE_W, TILE_H), Sense::hover());
     ui.painter().rect_filled(rect, Rounding::same(radius::MD), color::RAISED);

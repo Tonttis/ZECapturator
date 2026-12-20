@@ -77,7 +77,7 @@ pub(super) fn existing_ancestor(path: &str) -> Option<&Path> {
 }
 
 pub fn pick_folder_dialog(initial_dir: &str) -> Option<String> {
-    pick_path_dialog(true, "Select Rewind Clips Folder", None, initial_dir)
+    pick_path_dialog(true, "Select Rewarp Clips Folder", None, initial_dir)
 }
 
 pub fn pick_export_folder_dialog() -> Option<String> {
@@ -85,7 +85,7 @@ pub fn pick_export_folder_dialog() -> Option<String> {
 }
 
 pub fn pick_install_folder_dialog(initial_dir: &str) -> Option<String> {
-    pick_path_dialog(true, "Select Rewind Install Folder", None, initial_dir)
+    pick_path_dialog(true, "Select Rewarp Install Folder", None, initial_dir)
 }
 
 pub fn pick_image_file_dialog() -> Option<String> {
@@ -101,9 +101,9 @@ pub fn pick_sound_file_dialog() -> Option<String> {
     pick_path_dialog(false, "Choose music or a sound", Some(("Music and sounds", kinds)), "")
 }
 
-/// Picks a Rewind backup file, starting in `initial_dir`.
+/// Picks a Rewarp backup file, starting in `initial_dir`.
 pub fn pick_backup_file_dialog(initial_dir: &str) -> Option<String> {
-    pick_path_dialog(false, "Choose a Rewind backup", None, initial_dir)
+    pick_path_dialog(false, "Choose a Rewarp backup", None, initial_dir)
 }
 
 pub fn pick_exe_file_dialog() -> Option<String> {

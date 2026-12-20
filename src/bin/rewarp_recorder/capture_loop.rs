@@ -80,12 +80,12 @@ impl Live {
 /// Everything the capture pipeline is opened for. Another one needs a new one.
 #[derive(PartialEq)]
 struct OpenedFor {
-    resolution: rewind::config::Resolution,
-    fps: rewind::config::FrameRate,
+    resolution: rewarp::config::Resolution,
+    fps: rewarp::config::FrameRate,
     codec: VideoCodec,
-    rate: (rewind::config::RateControl, u32, u32, u32),
+    rate: (rewarp::config::RateControl, u32, u32, u32),
     encoder: EncoderPreference,
-    sharpen: rewind::config::SharpenLevel,
+    sharpen: rewarp::config::SharpenLevel,
     window: Option<isize>,
     window_is_there: bool,
     monitor: String,
@@ -137,8 +137,8 @@ struct Capture {
 }
 
 pub(super) fn run_capture_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Arc<AtomicBool>) {
-    rewind::win_ffi::boost_current_thread_priority();
-    rewind::log::info("capture", "video capture thread priority=ABOVE_NORMAL");
+    rewarp::win_ffi::boost_current_thread_priority();
+    rewarp::log::info("capture", "video capture thread priority=ABOVE_NORMAL");
     let Ok(sink) = core.lock().map(|g| g.packet_sink.clone()) else { return };
     let (packets, received) = sync_channel::<SinkMsg>(256);
     let sink_thread = thread::spawn({
@@ -150,7 +150,7 @@ pub(super) fn run_capture_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Arc<AtomicB
         move || run_audio_capture_loop(&core, &stop, &packets)
     });
 
-    let _timer = rewind::win_ffi::TimerPeriodGuard::acquire_1ms();
+    let _timer = rewarp::win_ffi::TimerPeriodGuard::acquire_1ms();
     let mut capture = Capture {
         core: core.clone(),
         sink,
@@ -216,7 +216,7 @@ impl Capture {
             sink.ring_buffer.clear();
             sink.sync_stats();
             drop(sink);
-            rewind::win_ffi::trim_working_set();
+            rewarp::win_ffi::trim_working_set();
         }
     }
 
@@ -293,7 +293,7 @@ impl Capture {
     fn restart_if_stalled(&mut self) {
         let encodes = self.pipeline.as_ref().is_some_and(|p| p.has_hardware_encoder());
         if encodes && self.last_video.elapsed() >= self.stall_limit {
-            rewind::log::warn("capture", &format!("no video for {} s; restarting capture", self.stall_limit.as_secs()));
+            rewarp::log::warn("capture", &format!("no video for {} s; restarting capture", self.stall_limit.as_secs()));
             self.pipeline = None;
             self.failed_at = None;
             self.last_video = Instant::now();

@@ -5,15 +5,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use egui::{Align, Align2, Id, Layout, Pos2, RichText, Sense, Ui, Vec2};
-use rewind::backup::{self, BackupFile, Kind};
-use rewind::ipc::IpcRequest;
-use rewind::ui_kit::theme::{color, space, text};
-use rewind::ui_kit::{icon_button, icons, modal, Button, ConfirmDialog, DialogOutcome, Toggle};
-use rewind::win_ffi::format_local_datetime;
+use rewarp::backup::{self, BackupFile, Kind};
+use rewarp::ipc::IpcRequest;
+use rewarp::ui_kit::theme::{color, space, text};
+use rewarp::ui_kit::{icon_button, icons, modal, Button, ConfirmDialog, DialogOutcome, Toggle};
+use rewarp::win_ffi::format_local_datetime;
 
 use super::commit;
 use super::kit::{self, card, divider, row};
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::tr_ui;
 
 const ROW_H: f32 = 52.0;
@@ -32,7 +32,7 @@ pub(crate) struct Backups {
     delete: Option<PathBuf>,
 }
 
-pub(super) fn page(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn page(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Automatic", |ui| {
         let last = state.snapshot.last_backup_unix;
         let desc = if last > 0 {
@@ -73,7 +73,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 }
 
 /// The backups in the clips folder, looked up on a background thread.
-fn files(ctx: &egui::Context, state: &mut RewindUiState) -> Option<Vec<BackupFile>> {
+fn files(ctx: &egui::Context, state: &mut RewarpUiState) -> Option<Vec<BackupFile>> {
     let (folder, rev) = (state.snapshot.config.clips_folder.clone(), state.snapshot.backups_rev);
     let b = &mut state.clean.backups;
     if !b.found.as_ref().is_some_and(|(f, r, _)| *f == folder && *r == rev) {
@@ -91,7 +91,7 @@ fn files(ctx: &egui::Context, state: &mut RewindUiState) -> Option<Vec<BackupFil
     b.shown.clone()
 }
 
-fn file_row(ui: &mut Ui, state: &mut RewindUiState, f: &BackupFile) {
+fn file_row(ui: &mut Ui, state: &mut RewarpUiState, f: &BackupFile) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::hover());
     let p = ui.painter();
     let when = p.text(Pos2::new(r.left(), r.center().y), Align2::LEFT_CENTER, format_local_datetime(f.created_unix), text::label(), color::TEXT);
@@ -111,13 +111,13 @@ fn file_row(ui: &mut Ui, state: &mut RewindUiState, f: &BackupFile) {
     }
 }
 
-fn pick(ctx: &egui::Context, state: &mut RewindUiState) {
+fn pick(ctx: &egui::Context, state: &mut RewarpUiState) {
     let start = backup::backup_dir(Path::new(&state.snapshot.config.clips_folder));
     let slot: Arc<Mutex<Option<Option<String>>>> = Arc::default();
     state.clean.backups.picking = Some(slot.clone());
     let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let p = rewind::win_ffi::pick_backup_file_dialog(&start.to_string_lossy());
+        let p = rewarp::win_ffi::pick_backup_file_dialog(&start.to_string_lossy());
         if let Ok(mut g) = slot.lock() {
             *g = Some(p);
         }
@@ -125,7 +125,7 @@ fn pick(ctx: &egui::Context, state: &mut RewindUiState) {
     });
 }
 
-fn dialogs(ctx: &egui::Context, state: &mut RewindUiState, now: f64) {
+fn dialogs(ctx: &egui::Context, state: &mut RewarpUiState, now: f64) {
     let answer = state.clean.backups.picking.as_ref().and_then(|s| s.lock().ok()?.take());
     if let Some(choice) = answer {
         state.clean.backups.picking = None;
@@ -152,7 +152,7 @@ fn dialogs(ctx: &egui::Context, state: &mut RewindUiState, now: f64) {
     restore_dialog(ctx, state, now);
 }
 
-fn restore_dialog(ctx: &egui::Context, state: &mut RewindUiState, now: f64) {
+fn restore_dialog(ctx: &egui::Context, state: &mut RewarpUiState, now: f64) {
     let Some((path, mut real)) = state.clean.backups.restore.take() else { return };
     let (mut go, mut close) = (false, false);
     let ((), dismissed) = modal(ctx, Id::new("clean_restore_dialog"), 440.0 + space::XL * 2.0, |ui| {

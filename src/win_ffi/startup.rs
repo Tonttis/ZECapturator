@@ -10,8 +10,8 @@ use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use super::{reg_delete_value, reg_set_string, system_exe};
 
 const LEGACY_RUN_REG_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const LEGACY_RUN_REG_VAL: &str = "RewindCaptureDaemon";
-pub const STARTUP_TASK_NAME: &str = "RewindCaptureDaemon";
+const LEGACY_RUN_REG_VAL: &str = "RewarpCaptureDaemon";
+pub const STARTUP_TASK_NAME: &str = "RewarpCaptureDaemon";
 
 fn hidden(program: &str, args: &[&str]) -> Option<std::process::Output> {
     use std::os::windows::process::CommandExt;
@@ -26,9 +26,20 @@ fn delete_legacy_run_value() {
     reg_delete_value(HKEY_CURRENT_USER, LEGACY_RUN_REG_KEY, LEGACY_RUN_REG_VAL);
 }
 
+/// Removes a task, if it starts this file.
+pub fn remove_task_of(name: &str, exe: &Path) {
+    if task_named(name).is_some_and(|xml| starts(&xml, exe)) {
+        run_hidden("schtasks.exe", &["/delete", "/tn", name, "/f"]);
+    }
+}
+
 /// The task as Windows has it, or `None` when there is none.
 fn current_task() -> Option<String> {
-    let out = hidden("schtasks.exe", &["/query", "/tn", STARTUP_TASK_NAME, "/xml"])?;
+    task_named(STARTUP_TASK_NAME)
+}
+
+fn task_named(name: &str) -> Option<String> {
+    let out = hidden("schtasks.exe", &["/query", "/tn", name, "/xml"])?;
     if !out.status.success() {
         return None;
     }
@@ -79,8 +90,8 @@ fn task_xml(exe: &Path, user: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Author>Rewind</Author>
-    <Description>Starts Rewind when you sign in.</Description>
+    <Author>Rewarp</Author>
+    <Description>Starts Rewarp when you sign in.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -151,7 +162,7 @@ fn session_user() -> Option<String> {
 
 fn create_task(exe: &Path) -> bool {
     let Some(user) = session_user() else { return false };
-    let file = std::env::temp_dir().join(format!("rewind_startup_{}.xml", std::process::id()));
+    let file = std::env::temp_dir().join(format!("rewarp_startup_{}.xml", std::process::id()));
     let mut bytes = vec![0xFF, 0xFE];
     task_xml(exe, &user).encode_utf16().for_each(|c| bytes.extend_from_slice(&c.to_le_bytes()));
     let ok = std::fs::write(&file, bytes).is_ok()
@@ -162,10 +173,13 @@ fn create_task(exe: &Path) -> bool {
 
 /// Starts the daemon through its scheduled task (it runs with the highest
 /// privileges, so no UAC prompt). Returns false if there is no task for this
-/// daemon: it may still point to a folder Rewind was moved out of.
+/// daemon: it may still point to a folder Rewarp was moved out of.
 pub fn run_startup_task(daemon_exe: &Path) -> bool {
-    current_task().is_some_and(|xml| starts(&xml, daemon_exe))
-        && run_hidden("schtasks.exe", &["/run", "/tn", STARTUP_TASK_NAME])
+    start_task_for(STARTUP_TASK_NAME, daemon_exe)
+}
+
+pub fn start_task_for(name: &str, exe: &Path) -> bool {
+    task_named(name).is_some_and(|xml| starts(&xml, exe)) && run_hidden("schtasks.exe", &["/run", "/tn", name])
 }
 
 pub fn is_start_with_windows_enabled() -> bool {
@@ -208,20 +222,20 @@ pub fn set_start_with_windows(enabled: bool, daemon_exe: &Path) -> Result<(), St
         // Works, but not everywhere: worth another try later.
         return Err("The startup task could not be updated".to_owned());
     }
-    Err("Couldn't set Rewind to start with Windows".to_owned())
+    Err("Couldn't set Rewarp to start with Windows".to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const EXE: &str = r"C:\Users\Jörg & Co\Programs\Rewind\rewind-recorder.exe";
+    const EXE: &str = r"C:\Users\Jörg & Co\Programs\Rewarp\rewarp-recorder.exe";
 
     /// What `schtasks /create /sc onlogon /rl highest` used to leave.
     const OLD: &str = r#"<Task><Principals><Principal id="Author"><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings><DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>true</StopIfGoingOnBatteries></Settings>
   <Triggers><LogonTrigger><StartBoundary>2026-12-19T21:31:00</StartBoundary></LogonTrigger></Triggers>
-  <Actions><Exec><Command>"C:\Rewind\rewind-recorder.exe"</Command></Exec></Actions></Task>"#;
+  <Actions><Exec><Command>"C:\Rewarp\rewarp-recorder.exe"</Command></Exec></Actions></Task>"#;
 
     #[test]
     fn our_task_is_healthy_also_after_the_console_garbled_it() {
@@ -235,12 +249,12 @@ mod tests {
 
     #[test]
     fn broken_tasks_are_noticed() {
-        let exe = Path::new(r"c:\rewind\Rewind-Recorder.exe");
+        let exe = Path::new(r"c:\rewarp\Rewarp-Recorder.exe");
         assert!(starts(OLD, exe));
         assert!(!is_healthy(OLD, exe), "battery and time limit");
         let good = task_xml(exe, r"PC\me");
         assert!(is_healthy(&good, exe));
-        assert!(!is_healthy(&good, Path::new(r"D:\New\rewind-recorder.exe")), "moved");
+        assert!(!is_healthy(&good, Path::new(r"D:\New\rewarp-recorder.exe")), "moved");
         assert!(!is_healthy(&good.replacen("<Enabled>true", "<Enabled>false", 1), exe), "switched off");
         assert!(!is_healthy(&good.replace("PT0S", "PT72H"), exe));
         assert!(!is_healthy(&good.replace("LogonTrigger", "TimeTrigger"), exe));
@@ -257,6 +271,6 @@ mod tests {
     #[test]
     #[ignore]
     fn print_task_xml() {
-        println!("{}", task_xml(Path::new(r"C:\Rewind\rewind-recorder.exe"), &session_user().unwrap()));
+        println!("{}", task_xml(Path::new(r"C:\Rewarp\rewarp-recorder.exe"), &session_user().unwrap()));
     }
 }

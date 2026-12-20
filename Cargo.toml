@@ -1,25 +1,25 @@
 [package]
-name = "rewind"
+name = "rewarp"
 version = "2.0.3"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Lightweight Windows 11 native instant-replay capture daemon and ephemeral UI host"
 
 [lib]
-name = "rewind"
+name = "rewarp"
 path = "src/lib.rs"
 
 [[bin]]
-name = "rewind"
+name = "rewarp"
 path = "src/main.rs"
 
 [[bin]]
-name = "rewind-recorder"
-path = "src/bin/rewind_recorder/main.rs"
+name = "rewarp-recorder"
+path = "src/bin/rewarp_recorder/main.rs"
 
 [[bin]]
-name = "Rewind-Setup"
-path = "src/bin/rewind_installer/main.rs"
+name = "Rewarp-Setup"
+path = "src/bin/rewarp_installer/main.rs"
 
 [dependencies]
 ab_glyph = "0.2"

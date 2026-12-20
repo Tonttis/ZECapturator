@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use rewind::ui_kit::theme::color;
+use rewarp::ui_kit::theme::color;
 use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DeleteDC, DeleteObject,
@@ -57,14 +57,14 @@ pub(super) struct Status {
     pub(super) replay: bool,
     pub(super) save_key: String,
     pub(super) record_key: String,
-    pub(super) language: rewind::config::AppLanguage,
+    pub(super) language: rewarp::config::AppLanguage,
 }
 
 impl Status {
     pub(super) fn of(g: &DaemonCore) -> Self {
         let cfg = &g.config;
         let language = cfg.language;
-        let tr = |t| rewind::i18n::tr(language, t);
+        let tr = |t| rewarp::i18n::tr(language, t);
         let recording = g.recording_active.load(Ordering::Relaxed);
         let desktop = g.manual_source.as_deref() == Some("Desktop");
         let (text, light) = if recording {
@@ -80,7 +80,7 @@ impl Status {
         } else {
             (tr("No game detected").to_owned(), color::TEXT_DIM)
         };
-        let key = |k: &str| if k.is_empty() { String::new() } else { rewind::win_ffi::hotkey_display_label(k) };
+        let key = |k: &str| if k.is_empty() { String::new() } else { rewarp::win_ffi::hotkey_display_label(k) };
         Self {
             text,
             light,
@@ -96,7 +96,7 @@ impl Status {
         let item = |action, sign, text: &'static str, key: &str, enabled, switch| Row::Item {
             action,
             sign,
-            text: rewind::i18n::tr(self.language, text).to_owned(),
+            text: rewarp::i18n::tr(self.language, text).to_owned(),
             key: key.to_owned(),
             enabled,
             switch,
@@ -105,14 +105,14 @@ impl Status {
         vec![
             Row::Header { status: self.text.clone(), light: self.light },
             Row::Line,
-            item(Action::Open, Sign::Font('\u{E8A7}'), "Open Rewind", "", true, None),
+            item(Action::Open, Sign::Font('\u{E8A7}'), "Open Rewarp", "", true, None),
             item(Action::Folder, Sign::Font('\u{E8B7}'), "Open clips folder", "", true, None),
             Row::Line,
             item(Action::SaveClip, Sign::Font('\u{E74E}'), "Save clip", &self.save_key, self.replay, None),
             item(Action::Record, Sign::Dot(color::RECORD), record, &self.record_key, true, None),
             item(Action::Replay, Sign::Font('\u{E81C}'), "Instant replay", "", true, Some(self.replay)),
             Row::Line,
-            item(Action::Quit, Sign::Font('\u{E7E8}'), "Quit Rewind", "", true, None),
+            item(Action::Quit, Sign::Font('\u{E7E8}'), "Quit Rewarp", "", true, None),
         ]
     }
 }
@@ -312,7 +312,7 @@ impl Look {
                 p.image(&self.logo, self.logo_size, self.px(12.0), top);
                 let x = self.px(12.0 + 11.0) + self.logo_size;
                 let middle = h / 2;
-                p.text("Rewind", self.fonts.name, [x, middle - self.px(18.0), w, middle + self.px(1.0)], color::TEXT_BRIGHT, false);
+                p.text("Rewarp", self.fonts.name, [x, middle - self.px(18.0), w, middle + self.px(1.0)], color::TEXT_BRIGHT, false);
                 let (cy, r) = (middle as f32 + 8.5 * s, 3.0 * s);
                 let cx = x as f32 + r;
                 p.fill([cx - r, cy - r, cx + r, cy + r], r, *light);
@@ -461,11 +461,11 @@ mod tests {
     }
 
     /// Draws the menu into a file, without opening it:
-    /// `REWIND_MENU_PNG=menu.png cargo test --bin rewind-recorder menu_picture -- --ignored`
+    /// `REWARP_MENU_PNG=menu.png cargo test --bin rewarp-recorder menu_picture -- --ignored`
     #[test]
     #[ignore]
     fn menu_picture() {
-        let out = std::env::var("REWIND_MENU_PNG").expect("REWIND_MENU_PNG");
+        let out = std::env::var("REWARP_MENU_PNG").expect("REWARP_MENU_PNG");
         let status = |text: &str, light, recording, replay, language| Status {
             text: text.into(),
             light,
@@ -475,7 +475,7 @@ mod tests {
             record_key: "Alt+F9".into(),
             language,
         };
-        use rewind::config::AppLanguage::*;
+        use rewarp::config::AppLanguage::*;
         let menus = [
             status("Valorant", color::ACCENT_DEFAULT, false, true, English),
             status("Recording 01:24", color::RECORD, true, true, English),

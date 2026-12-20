@@ -1,4 +1,4 @@
-//! What the window (`rewind.exe`) and the recorder (`rewind-recorder.exe`) say
+//! What the window (`rewarp.exe`) and the recorder (`rewarp-recorder.exe`) say
 //! to each other. The pipe itself is in `pipe`.
 
 use std::time::Duration;
@@ -16,11 +16,9 @@ pub use pipe::run_pipe_server;
 pub use start::{ensure_daemon_running, is_recorder_running};
 
 /// The program that records, without a window.
-pub const RECORDER_EXE: &str = "rewind-recorder.exe";
-/// Its name up to 2.0.0.
-pub const OLD_RECORDER_EXE: &str = "rewind-daemon.exe";
+pub const RECORDER_EXE: &str = "rewarp-recorder.exe";
 
-pub const PIPE_NAME: &str = r"\\.\pipe\RewindCaptureDaemonPipe";
+pub const PIPE_NAME: &str = r"\\.\pipe\RewarpCaptureDaemonPipe";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DaemonEvent {
@@ -200,6 +198,11 @@ impl IpcRequest {
 /// Asks the recorder something and waits for the answer.
 pub fn send_request(request: &IpcRequest) -> Result<IpcResponse, String> {
     pipe::ask(PIPE_NAME, request, request.patience())
+}
+
+/// The same, for the recorder of when this app was called Rewind.
+pub fn send_request_to_old(request: &IpcRequest) -> Result<IpcResponse, String> {
+    pipe::ask(crate::old_name::PIPE_NAME, request, request.patience())
 }
 
 /// The state right now, for a window that opens. `None` when the recorder does

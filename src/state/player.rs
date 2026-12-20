@@ -8,9 +8,9 @@ pub struct Player {
     /// The picture on screen: a texture of our own, or one that stays with the
     /// graphics card's video decoder.
     pub texture: Option<TextureHandle>,
-    pub zero_copy: Option<rewind::player::ZeroCopyFrame>,
+    pub zero_copy: Option<rewarp::player::ZeroCopyFrame>,
     /// Lets OpenGL get used to the decoder's textures before the first frame.
-    pub warmup: Option<rewind::player::ZeroCopyFrame>,
+    pub warmup: Option<rewarp::player::ZeroCopyFrame>,
     /// What `texture` was made of, to draw it with another filter.
     pub frame: Option<Arc<ColorImage>>,
     pub frame_seq: u64,

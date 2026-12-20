@@ -6,7 +6,7 @@ impl ClipLibrary {
     /// Renames a clip. With `real_files` the file on disk is renamed too, to
     /// "Your-name_2026-12-19_14-05-33.mp4" (the name plus when the clip was
     /// taken, so equal names rarely collide; a number is added if they do).
-    /// Without it, only the name shown in Rewind changes.
+    /// Without it, only the name shown in Rewarp changes.
     pub fn rename_clip(&self, id: i64, title: &str, real_files: bool) -> Result<ClipRecord, String> {
         let title = title.trim();
         if title.is_empty() {
@@ -47,7 +47,7 @@ impl ClipLibrary {
         Ok(())
     }
 
-    /// Writes the clip's Rewind info (game, name, folder, favourite) into its
+    /// Writes the clip's Rewarp info (game, name, folder, favourite) into its
     /// file. Fails quietly-ish if the file is busy; the caller may retry.
     pub fn write_tag(&self, id: i64) -> Result<(), String> {
         let rec = self.clip(id)?;
@@ -55,8 +55,8 @@ impl ClipLibrary {
         crate::clip_tag::write(Path::new(&rec.file_path), &tag).map_err(|e| e.to_string())
     }
 
-    /// Takes a clip's info from the tag in its file (a clip Rewind did not
-    /// know yet, e.g. after a reinstall or files moved outside Rewind).
+    /// Takes a clip's info from the tag in its file (a clip Rewarp did not
+    /// know yet, e.g. after a reinstall or files moved outside Rewarp).
     pub fn apply_tag(&self, id: i64, tag: &crate::clip_tag::ClipTag) -> Result<(), String> {
         let known = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
         self.change(

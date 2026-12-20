@@ -21,7 +21,7 @@ pub(super) const VIDEO_RECT: &str = "viewer_video_rect";
 const NUDGE: &str = "viewer_arrow_nudge";
 
 /// Call just before another clip opens, while the old one is still there.
-pub(super) fn begin(ctx: &egui::Context, state: &mut RewindUiState, to: i64, now: f64) {
+pub(super) fn begin(ctx: &egui::Context, state: &mut RewarpUiState, to: i64, now: f64) {
     let clips = state.filtered_clips();
     let place = |id: Option<i64>| clips.iter().position(|c| Some(c.id) == id);
     let dir = if place(Some(to)) < place(state.selected_clip_id) { -1.0 } else { 1.0 };
@@ -36,7 +36,7 @@ pub(super) fn begin(ctx: &egui::Context, state: &mut RewindUiState, to: i64, now
 
 /// Paints the leaving picture. Returns how far the new one still is from its
 /// place and how visible it is.
-pub(super) fn step(ui: &mut Ui, state: &mut RewindUiState, video: Rect, now: f64) -> (Vec2, f32) {
+pub(super) fn step(ui: &mut Ui, state: &mut RewarpUiState, video: Rect, now: f64) -> (Vec2, f32) {
     ui.data_mut(|d| d.insert_temp(Id::new(VIDEO_RECT), video));
     let Some(s) = &state.swap else { return (Vec2::ZERO, 1.0) };
     let t = ((now - s.started) / SECS).clamp(0.0, 1.0) as f32;

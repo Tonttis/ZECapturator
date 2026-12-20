@@ -2,8 +2,8 @@
 //! clip details, and the favorite, more and close buttons.
 
 use super::*;
-use rewind::ui_kit::theme::{color, space, text};
-use rewind::ui_kit::{close_button, icon_button, icons};
+use rewarp::ui_kit::theme::{color, space, text};
+use rewarp::ui_kit::{close_button, icon_button, icons};
 
 /// What the header asks the window to do.
 #[derive(Default)]
@@ -16,7 +16,7 @@ pub(super) const MORE_MENU: &str = "viewer_more_open";
 const TITLE_H: f32 = 22.0;
 const BTN: f32 = 32.0;
 
-pub(super) fn render_header(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, rect: Rect, now_unix: i64) -> HeaderAction {
+pub(super) fn render_header(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, rect: Rect, now_unix: i64) -> HeaderAction {
     let ViewerFrame { clip, now_secs, .. } = *f;
     let mut out = HeaderAction::default();
 
@@ -57,7 +57,7 @@ pub(super) fn render_header(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFr
 }
 
 /// "Valorant · 19h ago · 1080p 60fps · 41.7 MB" with the game's icon.
-fn details_line(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, rect: Rect, now_unix: i64) {
+fn details_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, rect: Rect, now_unix: i64) {
     let clip = f.clip;
     let mut x = rect.left();
     if !crate::ui::clean::is_unknown_game(&clip.game) {
@@ -83,11 +83,11 @@ fn details_line(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, rect: R
 
 /// The clip title. Clicking the text renames it in place: the text keeps its
 /// exact spot and size. Enter or clicking away saves, Esc cancels.
-fn title_or_rename(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, rect: Rect) {
+fn title_or_rename(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, rect: Rect) {
     let ViewerFrame { clip, now_secs, .. } = *f;
     let font = text::title();
     // Made-up names read "Untitled" (dim), like on the cards.
-    let auto = rewind::library::is_auto_title(&clip.title, &clip.game);
+    let auto = rewarp::library::is_auto_title(&clip.title, &clip.game);
     if !state.rename_editing {
         let shown = if auto { tr_ui("Untitled").to_owned() } else { friendly_clip_title(&clip.title, &clip.game) };
         let fg = if auto { color::TEXT_MUTED } else { color::TEXT };
@@ -122,7 +122,7 @@ fn title_or_rename(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, rect
 }
 
 /// The "…" menu.
-fn more_menu(ctx: &egui::Context, state: &mut RewindUiState, f: &ViewerFrame, button: &Response) {
+fn more_menu(ctx: &egui::Context, state: &mut RewarpUiState, f: &ViewerFrame, button: &Response) {
     use crate::ui::clean::widgets::{forget_menu, menu_item, popup_menu, ItemKind};
     let ViewerFrame { clip, now_secs, .. } = *f;
     let open_id = Id::new(MORE_MENU);

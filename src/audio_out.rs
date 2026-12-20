@@ -1,4 +1,4 @@
-//! Everything Rewind plays (clips and the little UI sounds) goes through one
+//! Everything Rewarp plays (clips and the little UI sounds) goes through one
 //! steady stream to the speakers, mixed here. Muting, pausing, skipping or a
 //! new sound never restarts the device: each is a fade of a few milliseconds
 //! inside the mix, so it is heard at once and can never pop. The stream opens

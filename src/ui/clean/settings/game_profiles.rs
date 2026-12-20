@@ -2,17 +2,17 @@
 //! rate and so on, used instead of the normal ones while it runs.
 
 use egui::{Align, Align2, Layout, Pos2, Rect, RichText, Sense, Ui, UiBuilder, Vec2};
-use rewind::config::{ClipLength, FrameRate, GameProfile, Resolution, VideoCodec};
-use rewind::ui_kit::theme::{color, space, text};
-use rewind::ui_kit::{close_button};
+use rewarp::config::{ClipLength, FrameRate, GameProfile, Resolution, VideoCodec};
+use rewarp::ui_kit::theme::{color, space, text};
+use rewarp::ui_kit::{close_button};
 
 use super::commit;
 use super::kit::{self, card, row};
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::clean::{library, widgets};
 use crate::ui::{paint_game_badge, tr_ui};
 
-pub(super) fn profiles(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+pub(super) fn profiles(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "", |ui| {
         row(ui, "Give a game its own settings", tr_ui("Everything else keeps your normal ones."), |ui| add_game(ui, state, now));
     });
@@ -28,7 +28,7 @@ pub(super) fn profiles(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 }
 
 /// "Add a game": games with clips or running right now, without a profile.
-fn add_game(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+fn add_game(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let mut picked = None;
     kit::dropdown(ui, "profile_add", tr_ui("Add a game"), 200.0, 260.0, |ui| {
         let mut games = state.snapshot.running_games.clone();
@@ -36,7 +36,7 @@ fn add_game(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
         let mut seen: Vec<String> = state.snapshot.config.game_profiles.iter().map(|p| p.game.clone()).collect();
         for g in games {
             let known = seen.iter().any(|s| s.eq_ignore_ascii_case(&g));
-            if known || !rewind::local_game_icons::is_fetchable_game(&g) {
+            if known || !rewarp::local_game_icons::is_fetchable_game(&g) {
                 continue;
             }
             if kit::option(ui, &g, false) {
@@ -56,7 +56,7 @@ fn add_game(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
 }
 
 /// One game and its three choices. Returns true when it should be removed.
-fn game(ui: &mut Ui, state: &mut RewindUiState, i: usize, now: f64) -> bool {
+fn game(ui: &mut Ui, state: &mut RewarpUiState, i: usize, now: f64) -> bool {
     let p = state.snapshot.config.game_profiles[i].clone();
     ui.add_space(space::SM);
     let (head, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::hover());

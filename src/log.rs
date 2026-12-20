@@ -55,7 +55,7 @@ fn state() -> &'static Mutex<LogState> {
     LOG_STATE.get_or_init(|| {
         let dir = if is_test_program() { std::env::temp_dir() } else { crate::config::AppConfig::app_data_dir() };
         let _ = std::fs::create_dir_all(&dir);
-        let file_path = dir.join("rewind.log");
+        let file_path = dir.join("rewarp.log");
         let (file, bytes_written) = open_log_file(&file_path);
         Mutex::new(LogState {
             file_path,

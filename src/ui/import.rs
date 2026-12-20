@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 
 use super::*;
 use egui::Align2;
-use rewind::library::ExternalClipSource;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{modal, Button, Toggle};
+use rewarp::library::ExternalClipSource;
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{modal, Button, Toggle};
 
 const ROW_H: f32 = 56.0;
 const PREVIEW_ROWS: usize = 25;
@@ -30,7 +30,7 @@ fn format_bytes_human(bytes: u64) -> String {
     }
 }
 
-pub(in crate::ui) fn render_import_modal(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn render_import_modal(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     if !state.show_import_modal {
         return;
     }
@@ -41,7 +41,7 @@ pub(in crate::ui) fn render_import_modal(ctx: &egui::Context, state: &mut Rewind
     let mut import = false;
     let mut add_folder = false;
     let mut cancel = false;
-    let ((), dismissed) = modal(ctx, Id::new("rewind_import_modal"), 580.0, |ui| {
+    let ((), dismissed) = modal(ctx, Id::new("rewarp_import_modal"), 580.0, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.label(RichText::new(tr_ui("Import clips")).font(text::heading()).color(color::TEXT));
         ui.add_space(space::XS + 2.0);
@@ -96,8 +96,8 @@ pub(in crate::ui) fn render_import_modal(ctx: &egui::Context, state: &mut Rewind
         ctx.data_mut(|d| d.insert_temp(pick_id, slot.clone()));
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let res = rewind::win_ffi::pick_folder_dialog("").map(|folder| {
-                rewind::library::inspect_clip_folder("Custom Folder", std::path::Path::new(&folder)).ok_or(())
+            let res = rewarp::win_ffi::pick_folder_dialog("").map(|folder| {
+                rewarp::library::inspect_clip_folder("Custom Folder", std::path::Path::new(&folder)).ok_or(())
             });
             if let Ok(mut g) = slot.lock() {
                 *g = Some(res);
@@ -122,7 +122,7 @@ pub(in crate::ui) fn render_import_modal(ctx: &egui::Context, state: &mut Rewind
 }
 
 /// Picks up the "Add folder…" result once the background thread is done.
-fn take_picked_folder(ctx: &egui::Context, state: &mut RewindUiState, pick_id: Id, now_secs: f64) {
+fn take_picked_folder(ctx: &egui::Context, state: &mut RewarpUiState, pick_id: Id, now_secs: f64) {
     let Some(slot) = ctx.data(|d| d.get_temp::<PickSlot>(pick_id)) else { return };
     let Some(done) = slot.lock().ok().and_then(|mut g| g.take()) else { return };
     ctx.data_mut(|d| d.remove::<PickSlot>(pick_id));
@@ -153,7 +153,7 @@ fn empty_box(ui: &mut Ui, title: &str, sub: &str) {
 
 /// One detected source: tick box, name, folder, clip count and a
 /// Preview / Hide toggle that lists the clips it would import.
-fn source_row(ui: &mut Ui, state: &mut RewindUiState, i: usize) {
+fn source_row(ui: &mut Ui, state: &mut RewarpUiState, i: usize) {
     let checked = state.external_selected.get(i).copied().unwrap_or(true);
     let preview_open = state.external_preview_idx == Some(i);
     let (row, row_resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
@@ -166,7 +166,7 @@ fn source_row(ui: &mut Ui, state: &mut RewindUiState, i: usize) {
     let fill = if hovered { color::HOVER } else if checked { color::RAISED } else { color::SURFACE };
     p.rect_filled(row, Rounding::same(radius::MD), fill);
 
-    rewind::ui_kit::paint_tick(p, Pos2::new(row.left() + 22.0, row.center().y), checked);
+    rewarp::ui_kit::paint_tick(p, Pos2::new(row.left() + 22.0, row.center().y), checked);
 
     let text_x = row.left() + 44.0;
     let count = format!("{} {} · {}", src.clip_count, tr_ui(if src.clip_count == 1 { "clip" } else { "clips" }), format_bytes_human(src.total_bytes));

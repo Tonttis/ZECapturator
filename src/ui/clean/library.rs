@@ -1,21 +1,21 @@
 //! Library pages (all clips, a folder, Favorites, Trash), the clip grid, the
 //! clip right-click menu, and Home.
 
-pub(in crate::ui) use rewind::library::{is_auto_title, is_unknown_game};
+pub(in crate::ui) use rewarp::library::{is_auto_title, is_unknown_game};
 use std::rc::Rc;
 
 use egui::{
     Align, Align2, Color32, CursorIcon, Id, Key, Layout, Pos2, Rect, RichText, Rounding, Sense,
     Stroke, Ui, Vec2,
 };
-use rewind::ipc::IpcRequest;
-use rewind::library::ClipRecord;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button};
+use rewarp::ipc::IpcRequest;
+use rewarp::library::ClipRecord;
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button};
 
 use super::widgets::{self, menu_divider, menu_heading, menu_item, menu_submenu, ItemKind};
 use super::{folders, LibraryView};
-use crate::state::{RewindUiState, SortOrder};
+use crate::state::{RewarpUiState, SortOrder};
 use crate::ui::tr_ui;
 
 mod card;
@@ -36,7 +36,7 @@ pub(super) const TILE_H: f32 = 56.0;
 // ---------------------------------------------------------------------------
 // Library page
 
-pub(super) fn render_page(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+pub(super) fn render_page(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     if state.clean.view == LibraryView::Trash {
         super::trash::page(ui, state, now_secs);
         return;
@@ -85,7 +85,7 @@ pub(super) fn render_page(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64)
     page_menus(ui.ctx(), state, now_secs);
 }
 
-fn empty_state(ui: &mut Ui, state: &RewindUiState, view: &LibraryView) {
+fn empty_state(ui: &mut Ui, state: &RewarpUiState, view: &LibraryView) {
     let (title, body) = if !state.search_query.trim().is_empty() {
         ("No clips match your search", "Try a different word, or clear the search.")
     } else if state.clean.game_filter.is_some() {
@@ -109,7 +109,7 @@ fn empty_state(ui: &mut Ui, state: &RewindUiState, view: &LibraryView) {
         ui.label(RichText::new(tr_ui(body)).font(text::body()).color(color::TEXT_MUTED));
         if matches!(view, LibraryView::All) && state.search_query.trim().is_empty() && state.clean.game_filter.is_none() {
             ui.add_space(space::MD);
-            let key = rewind::win_ffi::hotkey_display_label(&state.snapshot.config.hotkey_save_clip);
+            let key = rewarp::win_ffi::hotkey_display_label(&state.snapshot.config.hotkey_save_clip);
             let w = widgets::keycap_width(ui, &key);
             let (r, _) = ui.allocate_exact_size(Vec2::new(w, 24.0), Sense::hover());
             widgets::keycap(ui, Pos2::new(r.left(), r.center().y), &key);
@@ -124,7 +124,7 @@ fn empty_state(ui: &mut Ui, state: &RewindUiState, view: &LibraryView) {
 /// `one_row` shows a single row with that many places (used on Home).
 pub(super) fn clip_grid(
     ui: &mut Ui,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     list: &[usize],
     src: Source,
     one_row: Option<usize>,

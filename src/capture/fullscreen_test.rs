@@ -3,7 +3,7 @@
 //!
 //! It covers a screen and takes the focus for some seconds, so it only runs
 //! when asked: `cargo test --release --lib fullscreen_test::ways -- --ignored --nocapture`
-//! `REWIND_TEST_SCREEN=1` picks another screen than the first.
+//! `REWARP_TEST_SCREEN=1` picks another screen than the first.
 
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
@@ -45,7 +45,7 @@ extern "system" fn on_message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRE
 #[test]
 #[ignore]
 fn game() {
-    let Ok(how) = std::env::var("REWIND_TEST_GAME") else { return };
+    let Ok(how) = std::env::var("REWARP_TEST_GAME") else { return };
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
     let (x, y, width, height) = (number("GX"), number("GY"), number("GW"), number("GH"));
     see_real_pixels();
@@ -54,14 +54,14 @@ fn game() {
         let class = WNDCLASSW {
             lpfnWndProc: Some(on_message),
             hInstance: module.into(),
-            lpszClassName: w!("RewindTestGame"),
+            lpszClassName: w!("RewarpTestGame"),
             ..Default::default()
         };
         RegisterClassW(&class);
         let window = CreateWindowExW(
             WS_EX_TOPMOST,
-            w!("RewindTestGame"),
-            w!("Rewind test game"),
+            w!("RewarpTestGame"),
+            w!("Rewarp test game"),
             WS_POPUP | WS_VISIBLE,
             x, y, width, height,
             None, None, module, None,
@@ -87,7 +87,7 @@ fn game() {
             BufferCount: 2,
             OutputWindow: window,
             Windowed: true.into(),
-            SwapEffect: if std::env::var_os("REWIND_TEST_FLIP").is_some() { DXGI_SWAP_EFFECT_FLIP_DISCARD } else { DXGI_SWAP_EFFECT_DISCARD },
+            SwapEffect: if std::env::var_os("REWARP_TEST_FLIP").is_some() { DXGI_SWAP_EFFECT_FLIP_DISCARD } else { DXGI_SWAP_EFFECT_DISCARD },
             Flags: 0,
         };
         let mut chain: Option<IDXGISwapChain> = None;
@@ -99,7 +99,7 @@ fn game() {
         }
         let start = Instant::now();
         let end = start + Duration::from_secs(if number("GS") > 0 { number("GS") as u64 } else { SECS });
-        let mut away = std::env::var_os("REWIND_TEST_AWAY").map(|_| false);
+        let mut away = std::env::var_os("REWARP_TEST_AWAY").map(|_| false);
         let (mut frame, mut msg, mut exclusive) = (0_u32, MSG::default(), 0);
         let (mut last, mut longest, mut slow) = (Instant::now(), 0, 0);
         while Instant::now() < end {
@@ -156,7 +156,7 @@ impl Drop for Game {
 fn start_game(mode: Mode, area: RECT) -> (Game, HWND) {
     let mut run = Command::new(std::env::current_exe().unwrap());
     run.args(["capture::fullscreen_test::game", "--exact", "--ignored", "--nocapture"])
-        .env("REWIND_TEST_GAME", format!("{mode:?}"))
+        .env("REWARP_TEST_GAME", format!("{mode:?}"))
         .env("GX", area.left.to_string())
         .env("GY", area.top.to_string())
         .env("GW", (area.right - area.left).to_string())
@@ -168,7 +168,7 @@ fn start_game(mode: Mode, area: RECT) -> (Game, HWND) {
     let game = Game(run.spawn().unwrap());
     for _ in 0..40 {
         std::thread::sleep(Duration::from_millis(50));
-        if let Ok(window) = unsafe { FindWindowW(w!("RewindTestGame"), None) } {
+        if let Ok(window) = unsafe { FindWindowW(w!("RewarpTestGame"), None) } {
             std::thread::sleep(Duration::from_millis(1500));
             return (game, window);
         }
@@ -218,7 +218,7 @@ fn watch(name: &str, mut one: impl FnMut(&mut Seen)) {
 }
 
 fn screen_to_test() -> RECT {
-    let n = std::env::var("REWIND_TEST_SCREEN").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let n = std::env::var("REWARP_TEST_SCREEN").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let screens = crate::win_ffi::monitors();
     crate::win_ffi::monitor_rect(HMONITOR(screens[n].handle as *mut _)).unwrap()
 }
@@ -230,7 +230,7 @@ fn ways() {
     unsafe {
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
         let (device, context) = gpu::create_device(None).unwrap();
-        for mode in if std::env::var_os("REWIND_TEST_ALL").is_some() { vec![Mode::Exclusive, Mode::Optimized, Mode::Borderless] } else { vec![Mode::Exclusive] } {
+        for mode in if std::env::var_os("REWARP_TEST_ALL").is_some() { vec![Mode::Exclusive, Mode::Optimized, Mode::Borderless] } else { vec![Mode::Exclusive] } {
             println!("{mode:?}");
             let (_game, window) = start_game(mode, screen_to_test());
             let state = SHQueryUserNotificationState();
@@ -354,7 +354,7 @@ fn every_kind_of_full_screen_is_recorded() {
 #[ignore]
 fn leaving_full_screen_shows_no_desktop() {
     see_real_pixels();
-    std::env::set_var("REWIND_TEST_AWAY", "1");
+    std::env::set_var("REWARP_TEST_AWAY", "1");
     unsafe {
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
         let (device, context) = gpu::create_device(None).unwrap();
@@ -385,11 +385,11 @@ fn leaving_full_screen_shows_no_desktop() {
     }
 }
 
-/// What is in a recording of the test game: `REWIND_TEST_CLIP=file`.
+/// What is in a recording of the test game: `REWARP_TEST_CLIP=file`.
 #[test]
 #[ignore]
 fn look_at_a_recording() {
-    let Ok(file) = std::env::var("REWIND_TEST_CLIP") else { return };
+    let Ok(file) = std::env::var("REWARP_TEST_CLIP") else { return };
     let mut black = 0;
     let mut colours = std::collections::HashSet::new();
     let mut line = String::new();
@@ -427,7 +427,7 @@ fn the_video_of_an_exclusive_game_is_not_black() {
     drop(pipe);
     let parts = ring.footage().parts(60);
     let f = parts[0].format;
-    let file = std::env::temp_dir().join(format!("rewind_fullscreen_{}.mp4", std::process::id()));
+    let file = std::env::temp_dir().join(format!("rewarp_fullscreen_{}.mp4", std::process::id()));
     crate::remuxer::mux_packets_to_mp4(&file, &parts[0].packets, f.width, f.height, f.fps, f.codec, false).unwrap();
     // The switch at the start may be black.
     let (mut black, mut all, mut still, mut last) = (0, 0, 0, None);

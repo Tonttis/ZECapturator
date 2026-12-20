@@ -44,7 +44,7 @@ unsafe extern "system" fn crashed(what: *const *const u32) -> i32 {
         // Last, and on another thread: the log may be in use by the one that crashed.
         let note = thread::spawn(move || {
             let then = if again { "starting again" } else { "too soon after starting to try again" };
-            rewind::log::error("daemon", &format!("CRASH {code:#010x}; {then}"));
+            rewarp::log::error("daemon", &format!("CRASH {code:#010x}; {then}"));
         });
         let end = Instant::now() + Duration::from_millis(300);
         while !note.is_finished() && Instant::now() < end {

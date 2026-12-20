@@ -77,17 +77,17 @@ fn check(what: &str, path: &Path, want: &[f64]) {
 }
 
 /// `cargo test --release --lib every_encoder_keeps_time -- --ignored --nocapture`,
-/// `REWIND_TEST_ENC=Nvenc_Hevc,Software_H264` for some of them only.
+/// `REWARP_TEST_ENC=Nvenc_Hevc,Software_H264` for some of them only.
 #[test]
 #[ignore]
 fn every_encoder_keeps_time() {
     let _mf = MediaFoundation::start().expect("mf");
-    let dir = std::env::temp_dir().join(format!("rewind_out_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rewarp_out_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
     let pcm = sound();
     let stride = W * 4 + 64;
     let mut px = vec![0; stride * H];
-    let only = std::env::var("REWIND_TEST_ENC").unwrap_or_default();
+    let only = std::env::var("REWARP_TEST_ENC").unwrap_or_default();
     let mut broken = Vec::new();
     let mut last = std::path::PathBuf::new();
     for (backend, codec) in attempts(VideoCodec::Av1) {
@@ -138,7 +138,7 @@ fn every_encoder_keeps_time() {
     let o = CompressOptions { max_mb: 1, height: 360, fps: 0, codec: CompressCodec::Auto };
     let r = compress_with(&src, &gone, o, None, 6.0, &Arc::new(AtomicU32::new(0)), &AtomicBool::new(true), None, Force::default());
     assert!(r.is_err() && !gone.exists());
-    if std::env::var("REWIND_TEST_KEEP").is_err() {
+    if std::env::var("REWARP_TEST_KEEP").is_err() {
         let _ = std::fs::remove_dir_all(&dir);
     }
     assert!(broken.is_empty(), "{broken:?}");

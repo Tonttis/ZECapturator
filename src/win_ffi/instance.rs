@@ -1,4 +1,4 @@
-//! The one Rewind window: whether it is open, bringing it to the front, and
+//! The one Rewarp window: whether it is open, bringing it to the front, and
 //! closing it.
 
 use windows::Win32::Foundation::{GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS};
@@ -12,12 +12,12 @@ use windows::core::w;
 use super::*;
 
 /// Held by the window as long as it is open.
-const WINDOW_OPEN: PCWSTR = w!("Local\\RewindUiSingleInstance");
+const WINDOW_OPEN: PCWSTR = w!("Local\\RewarpUiSingleInstance");
 /// Set when the whole app is to end.
-const QUIT: PCWSTR = w!("Local\\RewindUiQuit");
+const QUIT: PCWSTR = w!("Local\\RewarpUiQuit");
 
 /// Whether the window is open.
-pub fn is_rewind_ui_open() -> bool {
+pub fn is_rewarp_ui_open() -> bool {
     unsafe {
         match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, WINDOW_OPEN) {
             Ok(h) => CloseHandle(h).is_ok(),
@@ -42,8 +42,8 @@ pub fn become_the_window() -> bool {
             return true;
         }
         let _ = CloseHandle(held);
-        if let Ok(other) = FindWindowW(PCWSTR::null(), w!("Rewind")) {
-            if is_hwnd_process_exe(other, "rewind.exe") {
+        if let Ok(other) = FindWindowW(PCWSTR::null(), w!("Rewarp")) {
+            if is_hwnd_process_exe(other, "rewarp.exe") {
                 let _ = ShowWindow(other, SW_RESTORE);
                 let _ = SetForegroundWindow(other);
             }

@@ -1,10 +1,10 @@
 <div align="center">
 
-<p><img src="docs/images/banner.png" alt="Rewind: clip your games, cut them, share them" width="100%" /></p>
+<p><img src="docs/images/banner.png" alt="Rewarp: clip your games, cut them, share them" width="100%" /></p>
 
-<a href="https://github.com/reqonn/Rewind/releases/latest"><img src="https://img.shields.io/github/v/release/reqonn/Rewind?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
+<a href="https://github.com/reqonn/Rewarp/releases/latest"><img src="https://img.shields.io/github/v/release/reqonn/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
 <a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&labelColor=1c1c1f&logo=discord&logoColor=white" alt="Join the Discord" height="30" /></a>
-<a href="https://github.com/reqonn/Rewind"><img src="https://img.shields.io/github/stars/reqonn/Rewind?style=for-the-badge&labelColor=1c1c1f&label=Stars&color=3a3a40&logo=github&logoColor=white" alt="Stars on GitHub" height="30" /></a>
+<a href="https://github.com/reqonn/Rewarp"><img src="https://img.shields.io/github/stars/reqonn/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Stars&color=3a3a40&logo=github&logoColor=white" alt="Stars on GitHub" height="30" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-3a3a40?style=for-the-badge&labelColor=1c1c1f" alt="License: GPL v3" height="30" /></a>
 
 **A fast, lightweight game clipper for Windows, written in Rust.**<br />
@@ -37,13 +37,13 @@ Watch, trim and share.
 
 ## Install
 
-Download **[Rewind-Setup-x64.exe](https://github.com/reqonn/Rewind/releases/latest/download/Rewind-Setup-x64.exe)**
+Download **[Rewarp-Setup-x64.exe](https://github.com/reqonn/Rewarp/releases/latest/download/Rewarp-Setup-x64.exe)**
 and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 > [!NOTE]
-> Rewind is not signed yet, so Windows may show a warning: choose **More info**,
+> Rewarp is not signed yet, so Windows may show a warning: choose **More info**,
 > then **Run anyway**. It also asks for permission once, so that your hotkeys
-> work in every game. Every [release](https://github.com/reqonn/Rewind/releases/latest)
+> work in every game. Every [release](https://github.com/reqonn/Rewarp/releases/latest)
 > has a VirusTotal scan you can check.
 
 ## Keys
@@ -57,9 +57,9 @@ and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 All of them can be changed in the settings.
 
-## Rewind vs other clipping apps
+## Rewarp vs other clipping apps
 
-| | Rewind | Medal | Insights | Outplayed | NVIDIA App | OBS |
+| | Rewarp | Medal | Insights | Outplayed | NVIDIA App | OBS |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | No ads | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No paid plan | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
@@ -76,14 +76,14 @@ All of them can be changed in the settings.
 
 <img src="docs/images/rebuilt.png" alt="Rebuilt from the ground up: 87% of the code is new or rewritten, 13% is from the original" width="100%" />
 
-Rewind began as [BioBuch's Rewind](https://github.com/BioBuch/Rewind). Since
+Rewarp began as [BioBuch's Rewind](https://github.com/BioBuch/Rewind). Since
 then almost everything has been redesigned and rewritten.
 
 <div align="center">
 
 ## Comparison to Rewind V1 by BioBuch
 
-<img src="docs/images/v1-home.png" alt="Home page: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+<img src="docs/images/v1-home.png" alt="Home page: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
 
 <details>
 <summary><b>Show everything</b></summary>
@@ -91,21 +91,21 @@ then almost everything has been redesigned and rewritten.
 
 ### Library
 
-<img src="docs/images/v1-library.png" alt="Library: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+<img src="docs/images/v1-library.png" alt="Library: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
 
 ### Player
 
-<img src="docs/images/v1-player.png" alt="Clip player: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+<img src="docs/images/v1-player.png" alt="Clip player: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
 
 ### Editor
 
-<img src="docs/images/v1-editor.png" alt="Editor: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+<img src="docs/images/v1-editor.png" alt="Editor: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
 
 ### Settings
 
-<img src="docs/images/v1-settings.png" alt="Video settings: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+<img src="docs/images/v1-settings.png" alt="Video settings: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
 
-<img src="docs/images/v1-audio.png" alt="Audio settings: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+<img src="docs/images/v1-audio.png" alt="Audio settings: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
 
 ### New in ours
 
@@ -142,7 +142,7 @@ then almost everything has been redesigned and rewritten.
 <summary><b>Is it a good alternative to Medal, ShadowPlay or Outplayed?</b></summary>
 <br />
 
-Yes, if you want your clips on your own PC. Rewind is a free and open source
+Yes, if you want your clips on your own PC. Rewarp is a free and open source
 instant replay app for Windows 11. Medal is the better choice if you want a
 social feed and online hosting.
 
@@ -152,7 +152,7 @@ social feed and online hosting.
 <summary><b>Can I get banned for using it?</b></summary>
 <br />
 
-Rewind only records the picture Windows shows and never touches the game. Every
+Rewarp only records the picture Windows shows and never touches the game. Every
 anti-cheat makes its own decisions though, so nobody can promise it for every game.
 
 </details>
@@ -161,7 +161,7 @@ anti-cheat makes its own decisions though, so nobody can promise it for every ga
 <summary><b>Will it slow down my game?</b></summary>
 <br />
 
-Your graphics card has its own part for making videos, and Rewind uses that. When
+Your graphics card has its own part for making videos, and Rewarp uses that. When
 you close the window, only a small recorder keeps running.
 
 </details>
@@ -184,7 +184,7 @@ Yes, [here is how](CONTRIBUTING.md#build-it).
 
 ## Made with AI
 
-Rewind was made by [reqonn](https://github.com/reqonn) together with AI coding
+Rewarp was made by [reqonn](https://github.com/reqonn) together with AI coding
 tools. The ideas, the design choices and the testing in real games are human;
 much of the code was written by AI.
 

@@ -293,7 +293,7 @@ fn copy_tracks<'a>(
             continue;
         }
         let samples = copy_sound(copier, track, number.unwrap_or(0), segments, spec)?;
-        let name = if track.handler_name.is_empty() { "Rewind Audio" } else { &track.handler_name };
+        let name = if track.handler_name.is_empty() { "Rewarp Audio" } else { &track.handler_name };
         let kind = Kind::Sound { name, on: is_mix_track_name(name) };
         made.push(Made { kind, timescale: track.timescale, stsd: track.stsd_box.clone(), samples });
     }

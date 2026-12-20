@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn the_anti_cheat_logo_is_never_the_icon_of_a_game() {
-        let dir = std::env::temp_dir().join(format!("rewind-icons-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rewarp-icons-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let windir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()));
         let (game, guard, out) = (dir.join("Game-Shipping.exe"), dir.join("Game-Shipping_EAC_EOS.exe"), dir.join("game.png"));

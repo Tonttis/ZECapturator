@@ -39,7 +39,7 @@ fn remux_120fps_cfr_timestamps_produce_exact_750_tick_stts() {
         });
     }
     let dir = std::env::temp_dir().join(format!(
-        "rewind_remux_120_test_{}",
+        "rewarp_remux_120_test_{}",
         std::process::id()
     ));
     let _ = std::fs::create_dir_all(&dir);
@@ -85,7 +85,7 @@ fn volume_change_reaches_single_track_clips() {
             data: pcm.into(),
         });
     }
-    let dir = std::env::temp_dir().join(format!("rewind_volume_test_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rewarp_volume_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let (src, dst) = (dir.join("in.mp4"), dir.join("out.mp4"));
     mux_packets_to_mp4(&src, &pkts, 1280, 720, 30, VideoCodec::H264, false).expect("mux");
@@ -113,13 +113,13 @@ fn volume_change_reaches_single_track_clips() {
 }
 
 /// Rewrites a real clip as MKV and plays it back through Media Foundation:
-/// `REWIND_TEST_CLIP=<mp4> cargo test --lib mkv_round_trip -- --ignored --nocapture`
+/// `REWARP_TEST_CLIP=<mp4> cargo test --lib mkv_round_trip -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn mkv_round_trip() {
     use super::mp4_boxes::video_config_box;
     use super::mp4_parse::{iter_boxes, read_movie};
-    let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+    let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
     let path = std::path::Path::new(&path);
     let tracks = read_movie(path).expect("parse").tracks;
     let vid = tracks.iter().find(|t| t.is_video).expect("video");
@@ -164,7 +164,7 @@ fn mkv_round_trip() {
     let mut params = ParamSets::default();
     params.convert(VideoCodec::Hevc, &pkts[0].data.read().unwrap());
     assert_eq!(&video_config_box(VideoCodec::Hevc, &params)[8 + 22..], &hvcc[22..]);
-    let dir = std::env::temp_dir().join(format!("rewind_mkv_test_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rewarp_mkv_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let out = dir.join("t.mkv");
     super::mux_packets_to_file(&out, &pkts, meta.width, meta.height, meta.fps, VideoCodec::Hevc, crate::config::ContainerFormat::Mkv, false).expect("mkv");
@@ -234,7 +234,7 @@ fn pitch(pcm: &[u8]) -> f32 {
 fn mkv_clips_can_be_edited() {
     use crate::config::ContainerFormat;
     use super::mp4_parse::read_movie;
-    let dir = std::env::temp_dir().join(format!("rewind_mkv_edit_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rewarp_mkv_edit_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     for codec in [VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1] {
         let pkts = clip_packets(6, codec);
@@ -249,7 +249,7 @@ fn mkv_clips_can_be_edited() {
         assert!((meta.duration_secs - 6.0).abs() < 0.05, "{}", meta.duration_secs);
         let names = super::probe_mp4_audio_track_names(&mkv);
         assert_eq!(names, super::probe_mp4_audio_track_names(&mp4));
-        assert_eq!(names, ["Rewind Mix", "Game Audio", "Microphone"]);
+        assert_eq!(names, ["Rewarp Mix", "Game Audio", "Microphone"]);
 
         // Both files hold the same frames at the same times, and the same header.
         let (a, b) = (read_movie(&mkv).unwrap().tracks, read_movie(&mp4).unwrap().tracks);
@@ -282,7 +282,7 @@ fn mkv_clips_can_be_edited() {
 /// Muting one track of an MKV takes out that one, and leaves it out of the mix.
 #[test]
 fn muting_a_track_works_on_mkv() {
-    let dir = std::env::temp_dir().join(format!("rewind_mkv_mute_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rewarp_mkv_mute_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let (mkv, out) = (dir.join("a.mkv"), dir.join("out.mp4"));
     super::mux_packets_to_file(&mkv, &clip_packets(3, VideoCodec::H264), 640, 360, 30, VideoCodec::H264, crate::config::ContainerFormat::Mkv, true).unwrap();
@@ -323,7 +323,7 @@ fn foreign_mkv_files_are_read() {
     // Three AAC packets of 2, 3 and 1 bytes in one block (EBML lacing).
     f.extend(el(&[0xA3], &[0x82, 0, 0, 0x86, 2, 0x82, 0xC0, 7, 7, 8, 8, 8, 9]));
     f.extend_from_slice(&[0xA3, 0x90, 0x81, 0, 120]);
-    let path = std::env::temp_dir().join(format!("rewind_foreign_{}.mkv", std::process::id()));
+    let path = std::env::temp_dir().join(format!("rewarp_foreign_{}.mkv", std::process::id()));
     std::fs::write(&path, &f).unwrap();
     let tracks = read_movie(&path).map(|m| m.tracks);
     let frames = super::probe_mp4_frame_times(&path);

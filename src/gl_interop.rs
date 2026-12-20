@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use eframe::glow::{self, HasContext};
-use rewind::gpu::AMD;
-use rewind::player::ZeroCopyFrame;
+use rewarp::gpu::AMD;
+use rewarp::player::ZeroCopyFrame;
 
 const GL_TEXTURE_2D: u32 = 0x0DE1;
 const WGL_ACCESS_READ_ONLY_NV: u32 = 0x0000;
@@ -172,13 +172,13 @@ pub fn probe_support(gl: &glow::Context) -> bool {
     };
     let ok = is_vendor_allowlisted(&vendor, &renderer, None) && ext_ok && fns_ok;
     if ok {
-        rewind::log::info(
+        rewarp::log::info(
             "gl_interop",
             &format!("Zero-copy DX11/GL interop enabled (vendor={vendor}, renderer={renderer})"),
         );
     } else {
         INTEROP_DISABLED.store(true, Ordering::Release);
-        rewind::log::info(
+        rewarp::log::info(
             "gl_interop",
             &format!(
                 "Zero-copy DX11/GL interop disabled, using DXVA staging (vendor={vendor}, renderer={renderer}, ext_ok={ext_ok}, fns_ok={fns_ok})"
@@ -325,7 +325,7 @@ unsafe fn ensure_ring_ready(
         let vendor = gl.get_parameter_string(glow::VENDOR);
         let renderer = gl.get_parameter_string(glow::RENDERER);
         if !is_vendor_allowlisted(&vendor, &renderer, Some(frame.adapter_vendor_id)) {
-            rewind::log::info(
+            rewarp::log::info(
                 "gl_interop",
                 &format!(
                     "Zero-copy DX11/GL interop disabled due to adapter mismatch (gl_vendor={vendor}, dxgi_vendor=0x{:04X})",
@@ -336,7 +336,7 @@ unsafe fn ensure_ring_ready(
             INTEROP_DISABLED.store(true, Ordering::Release);
             return false;
         }
-        let _dx = rewind::player::dx_interop_lock();
+        let _dx = rewarp::player::dx_interop_lock();
         release_entries(gl, st);
         let h_dev = (st.fns.open_device)(frame.device_raw as *mut c_void);
         if h_dev == 0 {
@@ -348,7 +348,7 @@ unsafe fn ensure_ring_ready(
         st.h_dev = h_dev;
     }
     if st.ring_gen != frame.ring_gen {
-        let _dx = rewind::player::dx_interop_lock();
+        let _dx = rewarp::player::dx_interop_lock();
         release_ring_only(gl, st);
         st._keep_frame = Some(frame.clone());
         st.ring_gen = frame.ring_gen;
@@ -399,7 +399,7 @@ pub fn prewarm_ring(gl: &glow::Context, frame: &ZeroCopyFrame) -> bool {
 pub fn release_ring_keep_device(gl: &glow::Context) {
     if let Ok(mut guard) = state_mutex().lock() {
         if let Some(st) = guard.as_mut() {
-            let _dx = rewind::player::dx_interop_lock();
+            let _dx = rewarp::player::dx_interop_lock();
             unsafe {
                 release_ring_only(gl, st);
             }
@@ -430,7 +430,7 @@ pub fn paint_dx11_frame(
         };
 
         frame.mark_displayed();
-        let _dx = rewind::player::dx_interop_lock();
+        let _dx = rewarp::player::dx_interop_lock();
         let mut h_obj = st.entries[idx].h_obj;
         let gl_tex = st.entries[idx].gl_tex;
         if (st.fns.lock_objects)(st.h_dev, 1, &mut h_obj) == 0 {
@@ -489,7 +489,7 @@ pub fn paint_dx11_frame(
 pub fn cleanup(gl: &glow::Context) {
     if let Ok(mut guard) = state_mutex().lock() {
         if let Some(st) = guard.as_mut() {
-            let _dx = rewind::player::dx_interop_lock();
+            let _dx = rewarp::player::dx_interop_lock();
             unsafe {
                 release_entries(gl, st);
                 if let Some(p) = st.program.take() {

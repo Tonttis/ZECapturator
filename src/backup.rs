@@ -1,8 +1,8 @@
-//! Library backups: a small JSON file with everything Rewind knows about
+//! Library backups: a small JSON file with everything Rewarp knows about
 //! your clips that is not in the video files themselves (names, folders,
 //! favourites, the Trash's folders and a few library settings).
 //!
-//! Backups live inside the clips folder (`<clips>/.rewind/backups/`), so they
+//! Backups live inside the clips folder (`<clips>/.rewarp/backups/`), so they
 //! survive a Windows reinstall whenever the clips are on another drive, and
 //! travel with the clips if the folder is moved. The daemon writes an
 //! automatic one soon after every change and cleans up old ones; ones the user
@@ -27,17 +27,22 @@ const VERSION: u32 = 1;
 /// automatic ones).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// After changes, by Rewind; old ones are cleaned up.
+    /// After changes, by Rewarp; old ones are cleaned up.
     Automatic,
     /// "Back up now"; never cleaned up.
     Manual,
 }
 
 impl Kind {
+    /// Also when its name is from when this app was called Rewind.
+    fn names(self, file: &str) -> bool {
+        file.starts_with(self.prefix()) || file.strip_prefix("rewind").is_some_and(|rest| self.prefix().strip_prefix("rewarp").is_some_and(|p| rest.starts_with(p)))
+    }
+
     const fn prefix(self) -> &'static str {
         match self {
-            Self::Automatic => "rewind-backup-",
-            Self::Manual => "rewind-manual-",
+            Self::Automatic => "rewarp-backup-",
+            Self::Manual => "rewarp-manual-",
         }
     }
 }
@@ -79,7 +84,10 @@ pub struct BackupClip {
 }
 
 pub fn backup_dir(clips_root: &Path) -> PathBuf {
-    clips_root.join(".rewind").join("backups")
+    let (dir, old) = (clips_root.join(".rewarp"), clips_root.join(".rewind"));
+    // Its name when this app was called Rewind.
+    let still_old = !dir.exists() && old.exists() && fs::rename(&old, &dir).is_err();
+    if still_old { old } else { dir }.join("backups")
 }
 
 fn rel(clips_root: &Path, file: &str) -> String {
@@ -161,7 +169,7 @@ pub fn list_backups(clips_root: &Path) -> Vec<BackupFile> {
         .filter_map(|e| {
             let path = e.path();
             let name = path.file_name()?.to_string_lossy().into_owned();
-            let kind = [Kind::Automatic, Kind::Manual].into_iter().find(|k| name.starts_with(k.prefix()))?;
+            let kind = [Kind::Automatic, Kind::Manual].into_iter().find(|k| k.names(&name))?;
             if !name.ends_with(".json") {
                 return None;
             }
@@ -208,10 +216,10 @@ pub fn last_backup_unix(clips_root: &Path) -> Option<i64> {
 
 pub fn read_backup(path: &Path) -> Result<LibraryBackup, String> {
     let bytes = fs::read(path).map_err(|e| format!("read backup: {e}"))?;
-    serde_json::from_slice(&bytes).map_err(|_| "This file is not a Rewind backup".to_owned())
+    serde_json::from_slice(&bytes).map_err(|_| "This file is not a Rewarp backup".to_owned())
 }
 
-/// The clips folder a backup file sits in (`<clips>/.rewind/backups/x.json`).
+/// The clips folder a backup file sits in (`<clips>/.rewarp/backups/x.json`).
 pub fn clips_root_of(backup_file: &Path) -> Option<PathBuf> {
     let root = backup_file.parent()?.parent()?.parent()?;
     root.is_dir().then(|| root.to_path_buf())
@@ -317,7 +325,7 @@ mod tests {
 
     #[test]
     fn only_automatic_backups_are_cleaned_up() {
-        let root = std::env::temp_dir().join(format!("rewind_backup_kinds_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("rewarp_backup_kinds_{}", std::process::id()));
         let dir = backup_dir(&root);
         fs::create_dir_all(&dir).unwrap();
         for i in 0..KEEP_NEWEST + 3 {
@@ -373,5 +381,19 @@ mod tests {
         cfg.library_folders = vec!["Mine".into()];
         merge_config(&mut cfg, &back);
         assert_eq!(cfg.library_folders, vec!["Mine", "Aces", "Aces/Best"]);
+    }
+
+    #[test]
+    fn backups_from_before_the_new_name_still_count() {
+        let root = crate::test_dir::TestDir::new("old_backups");
+        let old = root.join(".rewind").join("backups");
+        fs::create_dir_all(&old).unwrap();
+        for name in ["rewind-backup-2026-12-20_10-00.json", "rewind-manual-2026-12-20_11-00.json", "other.json"] {
+            fs::write(old.join(name), "{}").unwrap();
+        }
+        let mut kinds: Vec<Kind> = list_backups(&root).into_iter().map(|b| b.kind).collect();
+        kinds.sort_by_key(|k| *k == Kind::Manual);
+        assert_eq!(kinds, [Kind::Automatic, Kind::Manual]);
+        assert!(root.join(".rewarp").join("backups").exists() && !old.exists());
     }
 }

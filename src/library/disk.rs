@@ -42,7 +42,7 @@ pub(super) fn each_file(dir: &Path, visit: &mut dyn FnMut(PathBuf, &Metadata)) {
     }
 }
 
-/// Removes files that were being written when Rewind or the PC crashed. Only
+/// Removes files that were being written when Rewarp or the PC crashed. Only
 /// those untouched for a while: another one may be in the works right now.
 pub fn remove_unfinished_files(dir: &Path) {
     each_file(dir, &mut |file, meta| {

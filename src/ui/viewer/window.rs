@@ -10,12 +10,12 @@ pub(super) struct WindowOutcome {
     pub(super) deleted: bool,
 }
 
-pub(super) fn render_windowed(state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout) -> WindowOutcome {
+pub(super) fn render_windowed(state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout) -> WindowOutcome {
     let ViewerFrame { ctx, now_secs, .. } = *f;
     let ModalLayout { screen, modal_t, header, video, dock, panel_h, .. } = *l;
     // As the frame started: a click that closes a menu must not close more.
     let covered = f.modal_blocked || menu_open(ctx, state) || state.clean.clip_menu.is_some();
-    let now_unix = rewind::win_ffi::unix_now_secs();
+    let now_unix = rewarp::win_ffi::unix_now_secs();
     let mut should_close = false;
     let mut deleted_in_modal = false;
 

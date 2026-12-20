@@ -5,7 +5,7 @@ use super::*;
 #[allow(clippy::too_many_arguments)]
 pub(in crate::ui) fn clip_card(
     ui: &mut Ui,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     clip: &ClipRecord,
     src: Source,
     card_w: f32,
@@ -50,7 +50,7 @@ pub(in crate::ui) fn clip_card(
     // along the bottom of the thumbnail scrubs while pressed or dragged.
     // Selection mode (Shift or Ctrl held, or anything selected): no previews; the
     // clips that are not selected are dimmed so the mode is obvious.
-    // Ctrl/Shift only count while Rewind is the focused window.
+    // Ctrl/Shift only count while Rewarp is the focused window.
     let focused = ui.input(|i| i.focused);
     let selection_mode = !trash && ((focused && (shift || ctrl)) || !state.selected_clips.is_empty());
     let can_preview = !trash
@@ -90,8 +90,8 @@ pub(in crate::ui) fn clip_card(
         }
         let big = s_resp.hovered() || pressing;
         let active = if big { 1.0 } else { 0.0 };
-        let y = thumb.bottom() - rewind::ui_kit::media::line_height(active) / 2.0;
-        rewind::ui_kit::progress_line(&p, thumb.left(), thumb.right(), y, frac, active);
+        let y = thumb.bottom() - rewarp::ui_kit::media::line_height(active) / 2.0;
+        rewarp::ui_kit::progress_line(&p, thumb.left(), thumb.right(), y, frac, active);
         if big {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
@@ -197,7 +197,7 @@ pub(in crate::ui) fn clip_card(
             }
         }
     }
-    let now_unix = rewind::win_ffi::unix_now_secs();
+    let now_unix = rewarp::win_ffi::unix_now_secs();
     let meta_y = thumb.bottom() + 47.0;
     let badge = Rect::from_center_size(Pos2::new(card.left() + pad + 8.0, meta_y), Vec2::splat(16.0));
     // Clips with no known game ("Imported") read "Unknown", with no icon.
@@ -348,8 +348,8 @@ pub(in crate::ui) fn clip_card(
 }
 
 /// Ctrl/tick toggles one clip; Shift selects a range from the last anchor.
-pub(in crate::ui) fn select_click(state: &mut RewindUiState, list: &[usize], pos: usize, toggle: bool, shift: bool) {
-    let id_at = |state: &RewindUiState, i: usize| list.get(i).and_then(|&ci| state.snapshot.clips.get(ci)).map(|c| c.id);
+pub(in crate::ui) fn select_click(state: &mut RewarpUiState, list: &[usize], pos: usize, toggle: bool, shift: bool) {
+    let id_at = |state: &RewarpUiState, i: usize| list.get(i).and_then(|&ci| state.snapshot.clips.get(ci)).map(|c| c.id);
     if shift {
         let anchor = state.clip_select_anchor.unwrap_or(pos).min(list.len().saturating_sub(1));
         let (a, b) = if anchor <= pos { (anchor, pos) } else { (pos, anchor) };
@@ -371,7 +371,7 @@ pub(in crate::ui) fn select_click(state: &mut RewindUiState, list: &[usize], pos
 /// drawn (no box, no shift), with a caret. Enter or clicking away saves, Esc
 /// cancels.
 /// Returns true when it handled a click (so the card does not also open).
-pub(in crate::ui) fn title_editor(ui: &mut Ui, state: &mut RewindUiState, clip: &ClipRecord, rect: Rect, now_secs: f64) -> bool {
+pub(in crate::ui) fn title_editor(ui: &mut Ui, state: &mut RewarpUiState, clip: &ClipRecord, rect: Rect, now_secs: f64) -> bool {
     let id = Id::new("clean_card_title_edit");
     let Some((_, buf)) = state.clean.title_edit.as_mut() else {
         return false;

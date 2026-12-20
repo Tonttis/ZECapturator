@@ -24,15 +24,15 @@ fn read(file: &Path, parse: impl Fn(&str) -> Result<AppConfig, String>) -> Resul
 }
 
 impl AppConfig {
-    /// Where Rewind keeps its settings and its list of clips.
+    /// Where Rewarp keeps its settings and its list of clips.
     pub fn app_data_dir() -> PathBuf {
         let own = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
         if let Some(own) = own.filter(|dir| dir.join("portable.flag").exists()) {
             return own.join("data");
         }
         match std::env::var_os("APPDATA") {
-            Some(appdata) => PathBuf::from(appdata).join("Rewind"),
-            None => PathBuf::from(".rewind"),
+            Some(appdata) => PathBuf::from(appdata).join("Rewarp"),
+            None => PathBuf::from(".rewarp"),
         }
     }
 

@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(in crate::ui) fn header(ui: &mut Ui, state: &mut RewindUiState, view: &LibraryView, count: usize) {
+pub(in crate::ui) fn header(ui: &mut Ui, state: &mut RewarpUiState, view: &LibraryView, count: usize) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
@@ -85,7 +85,7 @@ pub(in crate::ui) fn open_dropdown(ui: &Ui, id: &str) {
     ui.ctx().data_mut(|d| d.insert_temp(Id::new(id).with("open"), true));
 }
 
-pub(in crate::ui) fn game_filter_button(ui: &mut Ui, state: &mut RewindUiState) {
+pub(in crate::ui) fn game_filter_button(ui: &mut Ui, state: &mut RewarpUiState) {
     let label = state.clean.game_filter.clone().unwrap_or_else(|| tr_ui("All games").to_owned());
     let resp = filter_button(ui, &label, state.clean.game_filter.is_some());
     if resp.clicked() {
@@ -101,7 +101,7 @@ pub(in crate::ui) fn game_filter_button(ui: &mut Ui, state: &mut RewindUiState) 
     }
 }
 
-pub(in crate::ui) fn sort_button(ui: &mut Ui, state: &mut RewindUiState) {
+pub(in crate::ui) fn sort_button(ui: &mut Ui, state: &mut RewarpUiState) {
     let resp = filter_button(ui, tr_ui(state.sort_order.label()), false);
     if resp.clicked() {
         open_dropdown(ui, "clean_sort_menu");
@@ -116,7 +116,7 @@ pub(in crate::ui) fn sort_button(ui: &mut Ui, state: &mut RewindUiState) {
 }
 
 /// Large / compact card size.
-pub(in crate::ui) fn style_toggle(ui: &mut Ui, state: &mut RewindUiState) {
+pub(in crate::ui) fn style_toggle(ui: &mut Ui, state: &mut RewarpUiState) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(72.0, 32.0), Sense::hover());
     ui.painter().rect_filled(rect, Rounding::same(radius::MD), color::SURFACE);
     for (i, (icon, compact, tip)) in [(icons::GRID_LARGE, false, "Large cards"), (icons::GRID_SMALL, true, "Compact cards")]
@@ -138,7 +138,7 @@ pub(in crate::ui) fn style_toggle(ui: &mut Ui, state: &mut RewindUiState) {
 }
 
 /// Preview sound on or off; for every preview. True when pressed.
-pub(in crate::ui) fn sound_toggle(ui: &Ui, state: &mut RewindUiState, r: Rect, id: Id, now_secs: f64) -> bool {
+pub(in crate::ui) fn sound_toggle(ui: &Ui, state: &mut RewarpUiState, r: Rect, id: Id, now_secs: f64) -> bool {
     let resp = ui.interact(r, id, Sense::click());
     let on = state.snapshot.config.preview_sound;
     let icon = if on { icons::AUDIO } else { icons::MUTED };
@@ -157,7 +157,7 @@ pub(in crate::ui) fn sound_toggle(ui: &Ui, state: &mut RewindUiState, r: Rect, i
 /// "Library / Valorant / Aces": every part but the last opens that level,
 /// and clips dropped on a part move there ("Library" takes them out of
 /// folders).
-pub(in crate::ui) fn breadcrumbs(ui: &mut Ui, state: &mut RewindUiState, path: &str) {
+pub(in crate::ui) fn breadcrumbs(ui: &mut Ui, state: &mut RewarpUiState, path: &str) {
     let now_secs = ui.input(|i| i.time);
     let mut targets: Vec<(String, Option<String>)> = vec![(tr_ui("Library").to_owned(), None)];
     let mut acc = String::new();

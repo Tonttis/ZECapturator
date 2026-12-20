@@ -1,17 +1,17 @@
 //! Made-up input for scripted checks of a window, see `src/dev.rs` for the
 //! switches and `tools/shot.ps1` for how they are used.
 
-/// A switch; only in debug builds or with `REWIND_DEV` set.
+/// A switch; only in debug builds or with `REWARP_DEV` set.
 pub fn var(name: &str) -> Option<String> {
-    if !cfg!(debug_assertions) && std::env::var_os("REWIND_DEV").is_none() {
+    if !cfg!(debug_assertions) && std::env::var_os("REWARP_DEV").is_none() {
         return None;
     }
     std::env::var(name).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
 }
 
-/// Window position from `REWIND_DEV_POS`, if set.
+/// Window position from `REWARP_DEV_POS`, if set.
 pub fn window_pos() -> Option<[f32; 2]> {
-    let v = var("REWIND_DEV_POS")?;
+    let v = var("REWARP_DEV_POS")?;
     let (x, y) = v.split_once(',')?;
     Some([x.trim().parse().ok()?, y.trim().parse().ok()?])
 }
@@ -32,7 +32,7 @@ pub struct Script {
 impl Script {
     pub fn feed(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         use egui::{Event, Key, Modifiers, PointerButton, Vec2};
-        let steps = self.steps.get_or_insert_with(|| var("REWIND_DEV_INPUT").map(|s| s.split(';').map(|s| s.trim().to_owned()).collect()).unwrap_or_default());
+        let steps = self.steps.get_or_insert_with(|| var("REWARP_DEV_INPUT").map(|s| s.split(';').map(|s| s.trim().to_owned()).collect()).unwrap_or_default());
         for e in &raw.events {
             let Event::Screenshot { image, .. } = e else { continue };
             if let Some(path) = self.picture.take() {

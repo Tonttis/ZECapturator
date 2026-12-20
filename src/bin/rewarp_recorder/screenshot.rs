@@ -3,7 +3,7 @@
 use super::*;
 
 /// A screenshot waiting for the capture loop to read back its next frame.
-pub(super) static SCREENSHOT_PENDING: Mutex<Option<rewind::screenshot::FrameSender>> = Mutex::new(None);
+pub(super) static SCREENSHOT_PENDING: Mutex<Option<rewarp::screenshot::FrameSender>> = Mutex::new(None);
 pub(super) static SCREENSHOT_REQUESTED: AtomicBool = AtomicBool::new(false);
 pub(super) static SCREENSHOT_BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -55,13 +55,13 @@ pub(super) fn take_screenshot(core: &Arc<Mutex<DaemonCore>>) -> std::sync::mpsc:
         }
         let res = frame
             .map(Ok)
-            .unwrap_or_else(|| rewind::screenshot::capture_gdi(hwnd))
+            .unwrap_or_else(|| rewarp::screenshot::capture_gdi(hwnd))
             .and_then(|frame| {
                 let dir = PathBuf::from(&clips_folder).join("Screenshots");
                 let name =
-                    rewind::screenshot::screenshot_file_name(&game, rewind::screenshot::local_time_now());
-                let path = rewind::screenshot::unique_screenshot_path(&dir, &name);
-                rewind::screenshot::save_png(&path, frame)?;
+                    rewarp::screenshot::screenshot_file_name(&game, rewarp::screenshot::local_time_now());
+                let path = rewarp::screenshot::unique_screenshot_path(&dir, &name);
+                rewarp::screenshot::save_png(&path, frame)?;
                 Ok(path)
             });
         let reply = match res {
@@ -78,7 +78,7 @@ pub(super) fn take_screenshot(core: &Arc<Mutex<DaemonCore>>) -> std::sync::mpsc:
                 Ok(file_name)
             }
             Err(e) => {
-                rewind::log::warn("screenshot", &e);
+                rewarp::log::warn("screenshot", &e);
                 if let Ok(mut g) = core.lock() {
                     g.push_event(format!("Screenshot failed: {e}"));
                 }

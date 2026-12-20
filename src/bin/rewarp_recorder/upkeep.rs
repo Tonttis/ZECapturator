@@ -2,8 +2,8 @@
 //! in the clip files, backups after changes, what is due in the Trash. On a thread
 //! and a database connection of its own, so nothing here holds up recording.
 
-use rewind::backup::{self, Kind, LibraryBackup};
-use rewind::clip_tag::{self, ClipTag};
+use rewarp::backup::{self, Kind, LibraryBackup};
+use rewarp::clip_tag::{self, ClipTag};
 
 use super::*;
 
@@ -35,7 +35,7 @@ impl Every {
 }
 
 pub(super) fn run_upkeep(core: &Arc<Mutex<DaemonCore>>, stop: &AtomicBool) {
-    rewind::win_ffi::lower_thread_priority();
+    rewarp::win_ffi::lower_thread_priority();
     sync_library(core);
     restore_lost_library(core);
     let mut backups = Backups::default();
@@ -121,13 +121,13 @@ fn restore_lost_library(core: &Arc<Mutex<DaemonCore>>) {
     });
     match restored {
         Ok((n, _)) => {
-            rewind::log::info("backup", &format!("the library was damaged; {n} clips restored from the newest backup"));
+            rewarp::log::info("backup", &format!("the library was damaged; {n} clips restored from the newest backup"));
             if let Ok(mut g) = core.lock() {
                 g.clips_dirty = true;
                 g.push_event("Your library was damaged and has been restored".to_owned());
             }
         }
-        Err(e) => rewind::log::warn("backup", &format!("the damaged library could not be restored: {e}")),
+        Err(e) => rewarp::log::warn("backup", &format!("the damaged library could not be restored: {e}")),
     }
 }
 
@@ -159,7 +159,7 @@ impl Backups {
                         written = Some(changed.created_unix);
                         self.saved = Some(changed);
                     }
-                    Err(e) => rewind::log::warn_once("backup", &e),
+                    Err(e) => rewarp::log::warn_once("backup", &e),
                 }
             }
         }

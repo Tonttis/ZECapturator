@@ -16,7 +16,7 @@ pub(super) fn shortcut_chip(ui: &mut Ui, room: Room, combo: &str, label: &str, o
 }
 
 /// "[F8] Clip 30s": opens the clip pop-out.
-pub(super) fn clip_shortcut(ui: &mut Ui, state: &mut RewindUiState, room: Room) -> Rect {
+pub(super) fn clip_shortcut(ui: &mut Ui, state: &mut RewarpUiState, room: Room) -> Rect {
     let combo = state.snapshot.config.hotkey_save_clip.clone();
     // A game with its own clip length shows that one while it runs.
     let snap = &state.snapshot;
@@ -34,7 +34,7 @@ pub(super) fn clip_shortcut(ui: &mut Ui, state: &mut RewindUiState, room: Room) 
 }
 
 /// "[F10] Record": starts / stops a full recording.
-pub(super) fn record_shortcut(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64, room: Room) -> Rect {
+pub(super) fn record_shortcut(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64, room: Room) -> Rect {
     let combo = state.snapshot.config.hotkey_toggle_recording.clone();
     let active = state.snapshot.recording_active;
     let (label, fg) = if active {
@@ -58,7 +58,7 @@ pub(super) fn record_shortcut(ui: &mut Ui, state: &mut RewindUiState, now_secs: 
     rect
 }
 
-pub(super) fn clips_popout(ctx: &egui::Context, state: &mut RewindUiState, anchor: Rect, now_secs: f64) {
+pub(super) fn clips_popout(ctx: &egui::Context, state: &mut RewarpUiState, anchor: Rect, now_secs: f64) {
     let id = Id::new("clean_clips_popout");
     let mut manage = false;
     let close = widgets::popout(ctx, id, anchor, 400.0, |ui| {
@@ -145,7 +145,7 @@ pub(super) fn clips_popout(ctx: &egui::Context, state: &mut RewindUiState, ancho
 
 /// Recording: its hotkey, quick options, and a solid Start / Stop button at
 /// the bottom.
-pub(super) fn record_popout(ctx: &egui::Context, state: &mut RewindUiState, anchor: Rect, now_secs: f64) {
+pub(super) fn record_popout(ctx: &egui::Context, state: &mut RewarpUiState, anchor: Rect, now_secs: f64) {
     let id = Id::new("clean_record_popout");
     let mut go_settings = false;
     let close = widgets::popout(ctx, id, anchor, 360.0, |ui| {
@@ -207,7 +207,7 @@ pub(super) fn record_popout(ctx: &egui::Context, state: &mut RewindUiState, anch
 }
 
 /// "1080p 60fps ▾": recording quality, adjustable right from the bar.
-pub(super) fn quality_chip(ui: &mut Ui, state: &mut RewindUiState) -> Rect {
+pub(super) fn quality_chip(ui: &mut Ui, state: &mut RewarpUiState) -> Rect {
     let label = state.snapshot.config.top_bar_quality_label();
     let g = ui.painter().layout_no_wrap(label, text::nav(), color::TEXT);
     let (rect, resp) = chip(ui, g.size().x + 40.0, state.clean.quality_open);
@@ -222,7 +222,7 @@ pub(super) fn quality_chip(ui: &mut Ui, state: &mut RewindUiState) -> Rect {
 }
 
 /// One selectable line with a ✓ when chosen (resolution list).
-pub(super) fn quality_popout(ctx: &egui::Context, state: &mut RewindUiState, anchor: Rect, now_secs: f64) {
+pub(super) fn quality_popout(ctx: &egui::Context, state: &mut RewarpUiState, anchor: Rect, now_secs: f64) {
     let id = Id::new("clean_quality_popout");
     let mut more = false;
     let close = widgets::popout(ctx, id, anchor, 300.0, |ui| {
@@ -275,7 +275,7 @@ pub(super) fn quality_popout(ctx: &egui::Context, state: &mut RewindUiState, anc
 /// Solid Start / Stop recording button at the bottom of the Record pop-out.
 /// Idle: a solid grey button (white text, small red record dot). Recording: red, with
 /// a stop square and the elapsed time.
-pub(super) fn record_button(ui: &mut Ui, state: &mut RewindUiState, active: bool, now_secs: f64) {
+pub(super) fn record_button(ui: &mut Ui, state: &mut RewarpUiState, active: bool, now_secs: f64) {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
     let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.10);
     let fill = if active { widgets::lerp(color::RECORD, color::RECORD_HOVER, hov) } else { widgets::lerp(color::GREY_BUTTON, color::GREY_BUTTON_HOVER, hov) };

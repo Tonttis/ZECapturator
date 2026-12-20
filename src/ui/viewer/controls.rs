@@ -2,8 +2,8 @@
 //! frame preview on hover (see `scrub`), play, mute, volume, time, speed and fullscreen.
 
 use super::*;
-use rewind::ui_kit::theme::{radius, text};
-use rewind::ui_kit::{icon_button, icons, level_slider, progress_line};
+use rewarp::ui_kit::theme::{radius, text};
+use rewarp::ui_kit::{icon_button, icons, level_slider, progress_line};
 
 /// Height of the see-through strip behind the controls.
 const BAR_H: f32 = 48.0;
@@ -16,7 +16,7 @@ const LINE_HIT_H: f32 = 16.0;
 
 pub(super) fn render_player_controls_overlay(
     ui: &mut Ui,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     f: &ViewerFrame,
     click_rect: Rect,
     ctrl_bounds: Rect,
@@ -67,7 +67,7 @@ pub(super) fn render_player_controls_overlay(
 
 /// Plays or pauses. The volume goes first: it may have been muted while
 /// paused, and must not be heard for a moment.
-pub(super) fn toggle_play(state: &mut RewindUiState) {
+pub(super) fn toggle_play(state: &mut RewarpUiState) {
     state.player.playing = !state.player.playing;
     send_volume(state);
     if let Some(dec) = &state.player.decoder {
@@ -75,7 +75,7 @@ pub(super) fn toggle_play(state: &mut RewindUiState) {
     }
 }
 
-fn send_volume(state: &RewindUiState) {
+fn send_volume(state: &RewarpUiState) {
     if let Some(dec) = &state.player.decoder {
         dec.set_audio_gain(if state.player.muted { 0.0 } else { state.player.volume });
     }
@@ -83,14 +83,14 @@ fn send_volume(state: &RewindUiState) {
 
 /// What the player line covers: the part that stays after trimming, so its
 /// left end is where the result starts.
-fn line_range(state: &RewindUiState, dur: f32) -> (f32, f32) {
+fn line_range(state: &RewarpUiState, dur: f32) -> (f32, f32) {
     let from = state.trim_start_secs.clamp(0.0, dur);
     (from, state.trim_end_secs.clamp((from + 0.1).min(dur), dur))
 }
 
 /// The progress line on the top edge of the strip, with a small mark at each
 /// bookmark. Click or drag to seek; a click near a bookmark lands on it.
-fn scrub_line(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, bar: Rect) {
+fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect) {
     let dur = f.dur;
     let marks = state.open_clip_bookmarks();
     let y = bar.top();
@@ -130,7 +130,7 @@ fn scrub_line(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, bar: Rect
     }
 }
 
-fn buttons(ui: &mut Ui, state: &mut RewindUiState, dur: f32, speed: f32) {
+fn buttons(ui: &mut Ui, state: &mut RewarpUiState, dur: f32, speed: f32) {
     let hover = Color32::from_white_alpha(28);
     ui.spacing_mut().item_spacing.x = 6.0;
     let play = if state.player.playing { icons::PAUSE } else { icons::PLAY };
@@ -185,7 +185,7 @@ fn buttons(ui: &mut Ui, state: &mut RewindUiState, dur: f32, speed: f32) {
 fn speed_button(ui: &mut Ui, speed: f32, hover: Color32) -> Response {
     let normal = (speed - 1.0).abs() < 0.001;
     let label = if normal { "1x".to_owned() } else { speed_label(speed) };
-    let fg = if normal { Color32::WHITE } else { rewind::ui_kit::theme::color::ACCENT_DEFAULT };
+    let fg = if normal { Color32::WHITE } else { rewarp::ui_kit::theme::color::ACCENT_DEFAULT };
     let g = ui.painter().layout_no_wrap(label, text::title(), fg);
     let (r, resp) = ui.allocate_exact_size(Vec2::new((g.size().x + 14.0).max(ICON_BTN + 6.0), ICON_BTN), Sense::click());
     if resp.hovered() {
@@ -195,7 +195,7 @@ fn speed_button(ui: &mut Ui, speed: f32, hover: Color32) -> Response {
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-fn volume_slider(ui: &mut Ui, state: &mut RewindUiState) {
+fn volume_slider(ui: &mut Ui, state: &mut RewarpUiState) {
     let mut vol = if state.player.muted { 0.0 } else { state.player.volume };
     if level_slider(ui, &mut vol, Vec2::new(78.0, 20.0)) {
         state.player.volume = vol;
@@ -217,7 +217,7 @@ fn speed_label(s: f32) -> String {
 }
 
 /// The playback speed menu above its button.
-fn render_speed_menu(ctx: &egui::Context, state: &mut RewindUiState) {
+fn render_speed_menu(ctx: &egui::Context, state: &mut RewarpUiState) {
     use crate::ui::clean::widgets::{menu_heading, menu_item, popup_menu, ItemKind};
     let open_id = Id::new(SPEED_MENU);
     let Some(anchor) = ctx.data(|d| d.get_temp::<Pos2>(open_id)) else {

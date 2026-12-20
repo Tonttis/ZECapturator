@@ -3,8 +3,8 @@
 //! capacity alert. Dialogs use `ui_kit::modal`, so they share one look.
 
 use super::*;
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{modal, Button, Toggle};
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{modal, Button, Toggle};
 
 /// Two buttons on the right: secondary (left), primary (right).
 /// Returns (primary clicked, secondary clicked).
@@ -29,7 +29,7 @@ fn dialog_body(ui: &mut Ui, body: &str) {
 
 pub(in crate::ui) fn render_daemon_connecting_overlay(
     ctx: &egui::Context,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     now_secs: f64,
 ) {
     let connecting = !state.snapshot_loaded;
@@ -81,7 +81,7 @@ pub(in crate::ui) fn render_daemon_connecting_overlay(
                         );
                         ui.add_space(space::MD);
                     }
-                    ui.label(RichText::new(tr_ui("Starting Rewind")).font(text::label()).color(color::TEXT));
+                    ui.label(RichText::new(tr_ui("Starting Rewarp")).font(text::label()).color(color::TEXT));
                     ui.add_space(space::XS);
                     let (sub_rect, _) = ui.allocate_exact_size(Vec2::new(260.0, 32.0), Sense::hover());
                     ui.allocate_new_ui(egui::UiBuilder::new().max_rect(sub_rect), |ui| {
@@ -108,7 +108,7 @@ pub(in crate::ui) fn render_daemon_connecting_overlay(
     }
 }
 
-pub(in crate::ui) fn render_encoder_capacity_alert(ctx: &egui::Context, state: &mut RewindUiState) {
+pub(in crate::ui) fn render_encoder_capacity_alert(ctx: &egui::Context, state: &mut RewarpUiState) {
     const ALERT_SECS: f32 = 6.5;
     let alert_id = Id::new("encoder_capacity_alert");
     let seen_id = Id::new("encoder_capacity_alert_seen");
@@ -196,14 +196,14 @@ pub(in crate::ui) fn render_encoder_capacity_alert(ctx: &egui::Context, state: &
     }
 }
 
-pub(in crate::ui) fn render_close_notice_modal(ctx: &egui::Context, state: &mut RewindUiState) {
+pub(in crate::ui) fn render_close_notice_modal(ctx: &egui::Context, state: &mut RewarpUiState) {
     if !state.show_close_recording_notice {
         return;
     }
     let (title, body) = if state.snapshot.recording_active {
-        ("Rewind is still recording", "Closing the window keeps the recording going in the tray. Stop it with your hotkey or from the tray icon.")
+        ("Rewarp is still recording", "Closing the window keeps the recording going in the tray. Stop it with your hotkey or from the tray icon.")
     } else {
-        ("Rewind keeps running", "Closing the window keeps Rewind in the tray, so your hotkeys still work. Open it again from the tray icon.")
+        ("Rewarp keeps running", "Closing the window keeps Rewarp in the tray, so your hotkeys still work. Open it again from the tray icon.")
     };
     let chk_id = Id::new("dont_remind_close_chk");
     let mut dont_remind = ctx.data(|d| d.get_temp::<bool>(chk_id).unwrap_or(false));
@@ -234,14 +234,14 @@ pub(in crate::ui) fn render_close_notice_modal(ctx: &egui::Context, state: &mut 
     }
 }
 
-pub(in crate::ui) fn render_rename_clip_modal(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn render_rename_clip_modal(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     let Some((clip_id, mut buf)) = state.rename_modal_clip.take() else {
         return;
     };
     let field_id = Id::new("rename_clip_field");
     let just_opened = std::mem::take(&mut state.rename_modal_just_opened);
     let game = state.snapshot.clips.iter().find(|c| c.id == clip_id).map(|c| c.game.as_str()).unwrap_or("");
-    if just_opened && rewind::library::is_auto_title(&buf, game) {
+    if just_opened && rewarp::library::is_auto_title(&buf, game) {
         // A made-up name: start from empty instead of making the user delete it.
         buf.clear();
     }

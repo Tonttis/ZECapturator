@@ -9,7 +9,7 @@ to sign them for free, as it does for other open source projects.
 - **Who may change the code:** [reqonn](https://github.com/reqonn). Pull requests
   from others are reviewed before they are merged.
 - **Who approves a release:** [reqonn](https://github.com/reqonn).
-- **Privacy:** [what Rewind does and does not send](PRIVACY.md).
+- **Privacy:** [what Rewarp does and does not send](PRIVACY.md).
 
 Each release has a SHA-256 checksum and a VirusTotal scan, so you can check that
 your download is the published file.

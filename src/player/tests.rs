@@ -14,7 +14,7 @@ fn live_playback_concurrent_with_1080p120_capture() {
     let user_profile = std::env::var("USERPROFILE").expect("USERPROFILE unset");
     let desktop_dir = std::path::PathBuf::from(user_profile)
         .join("Videos")
-        .join("Rewind")
+        .join("Rewarp")
         .join("Desktop");
     let preferred = desktop_dir.join("Desktop_1797273500_527_1.mp4");
     let clip_path = if preferred.exists() {

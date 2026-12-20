@@ -4,13 +4,13 @@
 //! scrolls.
 
 use egui::{Align, Align2, Color32, CursorIcon, FontId, Id, Layout, Pos2, Rect, RichText, Rounding, Sense, Ui, Vec2};
-use rewind::ipc::IpcRequest;
-use rewind::library::ClipRecord;
-use rewind::ui_kit::theme::{color, radius, semibold, space, text};
-use rewind::ui_kit::{icons, Button, Toggle};
+use rewarp::ipc::IpcRequest;
+use rewarp::library::ClipRecord;
+use rewarp::ui_kit::theme::{color, radius, semibold, space, text};
+use rewarp::ui_kit::{icons, Button, Toggle};
 
 use super::{library, stills, widgets, LibraryView};
-use crate::state::{NavTab, RewindUiState, SettingsCategory};
+use crate::state::{NavTab, RewarpUiState, SettingsCategory};
 use crate::ui::{paint_game_badge, tr_ui};
 
 const GAP: f32 = space::LG;
@@ -25,7 +25,7 @@ const OVERLAP: f32 = 84.0;
 /// Height of the page title; the zoom notice sits level with it.
 pub(in crate::ui) const TITLE_H: f32 = 28.0;
 
-pub(super) fn render(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+pub(super) fn render(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     // The whole page: the picture goes to its edges.
     let view = ui.clip_rect();
     let left = ui.max_rect().left();
@@ -47,7 +47,7 @@ fn row_size(width: f32, clips: usize) -> (usize, f32) {
     (cols, (w * 9.0 / 16.0).round() + library::INFO_H)
 }
 
-fn content(ui: &mut Ui, state: &mut RewindUiState, page: Rect, (left, right): (f32, f32), now_secs: f64) {
+fn content(ui: &mut Ui, state: &mut RewarpUiState, page: Rect, (left, right): (f32, f32), now_secs: f64) {
     let row = |top: f32, h: f32| Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, top + h));
     let gap = space::XXL;
     let cards_h = cards_height(right - left);
@@ -90,7 +90,7 @@ fn heading(ui: &Ui, r: Rect, title: &str) -> bool {
 }
 
 /// Shows the library, filtered to one game or with everything.
-pub(super) fn open_library(state: &mut RewindUiState, game: Option<String>) {
+pub(super) fn open_library(state: &mut RewarpUiState, game: Option<String>) {
     state.clean.view = LibraryView::All;
     state.clean.game_filter = game;
     state.navigate(NavTab::AllClips);
@@ -110,7 +110,7 @@ fn cards_height(width: f32) -> f32 {
 
 /// Four separate cards in one row: instant replay, your most played game,
 /// your clips and storage.
-fn status_cards(ui: &mut Ui, state: &mut RewindUiState, area: Rect, now_secs: f64) {
+fn status_cards(ui: &mut Ui, state: &mut RewarpUiState, area: Rect, now_secs: f64) {
     let cols = card_columns(area.width());
     let w = (area.width() - GAP * (cols - 1) as f32) / cols as f32;
     let cell = |i: usize| Rect::from_min_size(area.min + Vec2::new((w + GAP) * (i % cols) as f32, (CARD_H + GAP) * (i / cols) as f32), Vec2::new(w, CARD_H));
@@ -144,7 +144,7 @@ fn card_control(ui: &mut Ui, cell: Rect, width: f32) -> Ui {
     ui.new_child(egui::UiBuilder::new().max_rect(r).layout(Layout::right_to_left(Align::Center)))
 }
 
-fn replay_card(ui: &mut Ui, state: &mut RewindUiState, cell: Rect, now_secs: f64) {
+fn replay_card(ui: &mut Ui, state: &mut RewarpUiState, cell: Rect, now_secs: f64) {
     let on = state.snapshot.replay_on;
     let line = if on {
         format!("{} {}", tr_ui("Keeping the last"), tr_ui(state.snapshot.config.clip_length.settings_label()))
@@ -161,7 +161,7 @@ fn replay_card(ui: &mut Ui, state: &mut RewindUiState, cell: Rect, now_secs: f64
 
 /// The game with the most clips: its icon, name and clip count. A click
 /// opens the library filtered to it.
-fn most_played_card(ui: &mut Ui, state: &mut RewindUiState, cell: Rect) {
+fn most_played_card(ui: &mut Ui, state: &mut RewarpUiState, cell: Rect) {
     // Desktop recordings are not a game.
     let top = library::game_list(state)
         .into_iter()
@@ -186,7 +186,7 @@ fn most_played_card(ui: &mut Ui, state: &mut RewindUiState, cell: Rect) {
     }
 }
 
-fn storage_card(ui: &mut Ui, state: &mut RewindUiState, cell: Rect) {
+fn storage_card(ui: &mut Ui, state: &mut RewarpUiState, cell: Rect) {
     let used = state.used_storage_gb();
     let cap = state.snapshot.config.max_storage_gb as f32;
     let line = if cap > 0.0 {
@@ -212,8 +212,8 @@ fn storage_card(ui: &mut Ui, state: &mut RewindUiState, cell: Rect) {
 }
 
 /// Total clips, with this week's count and time recorded underneath.
-fn clips_card(ui: &mut Ui, state: &RewindUiState, cell: Rect) {
-    let now = rewind::win_ffi::unix_now_secs();
+fn clips_card(ui: &mut Ui, state: &RewarpUiState, cell: Rect) {
+    let now = rewarp::win_ffi::unix_now_secs();
     let clips = &state.snapshot.clips;
     let week = clips.iter().filter(|c| now - c.created_at_unix < 7 * 86_400).count();
     let mins = (clips.iter().map(|c| c.duration_secs).sum::<f32>() / 60.0).round() as u32;
@@ -236,7 +236,7 @@ fn clip_name(clip: &ClipRecord) -> (String, bool) {
 }
 
 /// Click opens the clip, right click its menu.
-fn clip_click(ui: &Ui, state: &mut RewindUiState, resp: egui::Response, clip: &ClipRecord, now_secs: f64) {
+fn clip_click(ui: &Ui, state: &mut RewarpUiState, resp: egui::Response, clip: &ClipRecord, now_secs: f64) {
     if resp.secondary_clicked() {
         if let Some(at) = resp.interact_pointer_pos() {
             library::open_clip_menu(ui.ctx(), state, clip.id, at);
@@ -248,7 +248,7 @@ fn clip_click(ui: &Ui, state: &mut RewindUiState, resp: egui::Response, clip: &C
 
 /// A sharp picture of the clip filling `rect`; it plays while `over`. Gives
 /// how far it has played.
-fn clip_picture(ui: &Ui, state: &mut RewindUiState, rect: Rect, round: Rounding, clip: &ClipRecord, over: bool) -> f32 {
+fn clip_picture(ui: &Ui, state: &mut RewarpUiState, rect: Rect, round: Rounding, clip: &ClipRecord, over: bool) -> f32 {
     let ctx = ui.ctx();
     let want_w = ((rect.height() * 16.0 / 9.0).max(rect.width()) * ctx.pixels_per_point()).ceil().clamp(320.0, 1920.0) as u32;
     let mut at = 0.0;
@@ -265,7 +265,7 @@ fn clip_picture(ui: &Ui, state: &mut RewindUiState, rect: Rect, round: Rounding,
 }
 
 /// The latest clip over the whole width. Its name and buttons end at `at`.
-fn latest(ui: &mut Ui, state: &mut RewindUiState, rect: Rect, at: Pos2, clip: &ClipRecord, now_secs: f64) {
+fn latest(ui: &mut Ui, state: &mut RewarpUiState, rect: Rect, at: Pos2, clip: &ClipRecord, now_secs: f64) {
     let shown = rect.with_max_y(at.y + space::SM);
     let resp = ui.interact(shown, Id::new("clean_home_latest"), Sense::click());
     let over = ui.rect_contains_pointer(shown);
@@ -286,13 +286,13 @@ fn latest(ui: &mut Ui, state: &mut RewindUiState, rect: Rect, at: Pos2, clip: &C
         let sound = Rect::from_center_size(Pos2::new(row.right() - 10.0, row.center().y), Vec2::splat(28.0));
         pressed = library::sound_toggle(ui, state, sound, Id::new("clean_home_latest_sound"), now_secs);
         let end = sound.left() - space::SM;
-        rewind::ui_kit::progress_line(ui.painter(), end - 180.0_f32.min(rect.width() * 0.2), end, row.center().y, played, 0.0);
+        rewarp::ui_kit::progress_line(ui.painter(), end - 180.0_f32.min(rect.width() * 0.2), end, row.center().y, played, 0.0);
     }
 
     let room = rect.width() * 0.6;
     let big = if rect.height() > 420.0 { 32.0 } else { 24.0 };
     let font = FontId::new(big, semibold());
-    let ago = clip.relative_time(rewind::win_ffi::unix_now_secs());
+    let ago = clip.relative_time(rewarp::win_ffi::unix_now_secs());
     let size = crate::ui::format_file_size(clip.size_bytes);
     let line = format!("{}  \u{b7}  {}  \u{b7}  {}  \u{b7}  {size}", library::game_label(&clip.game), tr_ui(&ago), clip.duration_str());
     let y = row.top() - space::LG - 9.0;
@@ -348,7 +348,7 @@ fn shade(ctx: &egui::Context) -> egui::TextureHandle {
 }
 
 /// First run: nothing saved yet.
-fn empty_hero(ui: &mut Ui, state: &mut RewindUiState, rect: Rect) {
+fn empty_hero(ui: &mut Ui, state: &mut RewarpUiState, rect: Rect) {
     let p = ui.painter();
     icons::paint(p, rect.center() - Vec2::new(0.0, 44.0), icons::CLIPS, 36.0, color::TEXT_DIM);
     p.text(rect.center(), Align2::CENTER_CENTER, tr_ui("Your clips will show up here"), text::title(), color::TEXT);

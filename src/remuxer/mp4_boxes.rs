@@ -81,7 +81,7 @@ impl Track<'_> {
         let media = join(*b"minf", &[&media_head, &box_bytes(*b"dinf", &here), &samples]);
 
         let (handler, name) = match self.kind {
-            Kind::Video { .. } => (b"vide", "Rewind Video"),
+            Kind::Video { .. } => (b"vide", "Rewarp Video"),
             Kind::Sound { name, .. } => (b"soun", name),
         };
         let handler = join(*b"hdlr", &[&[0; 8], handler, &[0; 12], name.as_bytes(), &[0]]);

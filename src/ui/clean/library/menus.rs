@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(in crate::ui) fn page_menus(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn page_menus(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     if let Some(pos) = state.clean.panel_menu {
         let id = Id::new("clean_panel_menu");
         let mut chosen = false;
@@ -51,19 +51,19 @@ pub(in crate::ui) fn page_menus(ctx: &egui::Context, state: &mut RewindUiState, 
 // Clip right-click menu
 
 /// Opens the right-click menu of a clip.
-pub(in crate::ui) fn open_clip_menu(ctx: &egui::Context, state: &mut RewindUiState, clip: i64, at: Pos2) {
+pub(in crate::ui) fn open_clip_menu(ctx: &egui::Context, state: &mut RewarpUiState, clip: i64, at: Pos2) {
     widgets::forget_menu(ctx, Id::new("clean_clip_menu"));
     state.clean.clip_menu = Some((clip, at));
 }
 
 /// Puts the clip's file on the clipboard and says so.
-pub(in crate::ui) fn copy_clip(state: &mut RewindUiState, clip: &ClipRecord, now_secs: f64) {
-    let ok = rewind::win_ffi::copy_file_to_clipboard(&clip.file_path);
+pub(in crate::ui) fn copy_clip(state: &mut RewarpUiState, clip: &ClipRecord, now_secs: f64) {
+    let ok = rewarp::win_ffi::copy_file_to_clipboard(&clip.file_path);
     let msg = if ok { "Clip copied. Paste it anywhere with Ctrl+V" } else { "Couldn't copy the clip" };
     state.status_banner = Some((tr_ui(msg).to_owned(), now_secs));
 }
 
-pub(in crate::ui) fn render_clip_menu(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+pub(in crate::ui) fn render_clip_menu(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     crate::ui::clean::trash::confirm(ctx, state, now_secs);
     let Some((clip_id, pos)) = state.clean.clip_menu else {
         return;

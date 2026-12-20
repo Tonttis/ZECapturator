@@ -191,7 +191,7 @@ impl Nvenc {
             rc.flags |= api::RC_FLAG_LOOKAHEAD;
             rc.lookahead_depth = t.lookahead;
         }
-        // Colours: BT.709, TV range, as every Rewind clip.
+        // Colours: BT.709, TV range, as every Rewarp clip.
         let vui = |codec: &mut [u32], at: usize| {
             codec[at + 2] = 1; // signal type present
             codec[at + 3] = 5; // unspecified source format

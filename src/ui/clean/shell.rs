@@ -3,11 +3,11 @@
 //! with a rounded top-left corner that runs to the window edges.
 
 use egui::{Align, Layout, Margin, Pos2, Rect, Rounding};
-use rewind::ui_kit::theme::{color, radius, space};
-use rewind::ui_kit::icons;
+use rewarp::ui_kit::theme::{color, radius, space};
+use rewarp::ui_kit::icons;
 
 use super::{folders, library, topbar, widgets, LibraryView};
-use crate::state::{NavTab, RewindUiState, SettingsCategory};
+use crate::state::{NavTab, RewarpUiState, SettingsCategory};
 
 const RAIL_W: f32 = 64.0;
 
@@ -15,7 +15,7 @@ const RAIL_W: f32 = 64.0;
 /// dialogs, toasts), which `render_app` draws on top.
 pub(in crate::ui) fn render_shell(
     ctx: &egui::Context,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     now_secs: f64,
     modal_blocking: bool,
 ) {
@@ -104,7 +104,7 @@ pub(in crate::ui) fn render_shell(
     // Warm the GPU video decoder once, so the first hover preview or clip
     // opened starts instantly (a no-op after the first call).
     if let Some(c) = state.snapshot.clips.last() {
-        rewind::player::prewarm_video(std::path::Path::new(&c.file_path));
+        rewarp::player::prewarm_video(std::path::Path::new(&c.file_path));
     }
     // The viewer shows its own.
     if state.selected_clip_id.is_none() {
@@ -121,7 +121,7 @@ pub(in crate::ui) fn title_line(ctx: &egui::Context) -> Pos2 {
     Pos2::new(x, screen.top() + topbar::BAR_H + space::XL + super::home::TITLE_H / 2.0)
 }
 
-fn render_rail(ctx: &egui::Context, state: &mut RewindUiState) {
+fn render_rail(ctx: &egui::Context, state: &mut RewarpUiState) {
     egui::SidePanel::left("clean_rail")
         .exact_width(RAIL_W)
         .resizable(false)
@@ -182,7 +182,7 @@ fn render_rail(ctx: &egui::Context, state: &mut RewindUiState) {
         });
 }
 
-fn open(state: &mut RewindUiState, view: LibraryView) {
+fn open(state: &mut RewarpUiState, view: LibraryView) {
     if state.clean.view != view {
         state.clear_clip_selection();
     }

@@ -14,19 +14,19 @@ use super::video_reader::VideoReader;
 #[cfg(test)]
 mod frame_dump {
     use super::*;
-    /// Dev aid: `REWIND_DUMP_CLIP=<mp4> REWIND_DUMP_DIR=<dir> cargo test --lib
-    /// dump_frames -- --ignored` writes a frame every `REWIND_DUMP_STEP` s
-    /// (`REWIND_DUMP_FROM`, `_TO` in seconds, `_SIZE` in pixels).
+    /// Dev aid: `REWARP_DUMP_CLIP=<mp4> REWARP_DUMP_DIR=<dir> cargo test --lib
+    /// dump_frames -- --ignored` writes a frame every `REWARP_DUMP_STEP` s
+    /// (`REWARP_DUMP_FROM`, `_TO` in seconds, `_SIZE` in pixels).
     #[test]
     #[ignore]
     fn dump_frames() {
-        let (Ok(clip), Ok(dir)) = (std::env::var("REWIND_DUMP_CLIP"), std::env::var("REWIND_DUMP_DIR")) else { return };
-        let step: f32 = std::env::var("REWIND_DUMP_STEP").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
+        let (Ok(clip), Ok(dir)) = (std::env::var("REWARP_DUMP_CLIP"), std::env::var("REWARP_DUMP_DIR")) else { return };
+        let step: f32 = std::env::var("REWARP_DUMP_STEP").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
         let mut r = VideoReader::open_cpu(Path::new(&clip)).expect("open");
         let num = |name: &str| std::env::var(name).ok().and_then(|s| s.parse::<f32>().ok());
-        let side = num("REWIND_DUMP_SIZE").unwrap_or(960.0) as u32;
+        let side = num("REWARP_DUMP_SIZE").unwrap_or(960.0) as u32;
         r.set_target_dims(side, side);
-        let (from, to) = (num("REWIND_DUMP_FROM").unwrap_or(0.0), num("REWIND_DUMP_TO").unwrap_or(f32::INFINITY));
+        let (from, to) = (num("REWARP_DUMP_FROM").unwrap_or(0.0), num("REWARP_DUMP_TO").unwrap_or(f32::INFINITY));
         println!("size {:?}", r.size());
         let (pool, go_on) = (FrameBufferPool::new(), AtomicBool::new(false));
         let mut next = from;
@@ -50,11 +50,11 @@ mod frame_dump {
 mod viewer_bench {
     use super::*;
     /// Measures the clip viewer's decoder on a real clip:
-    /// `REWIND_TEST_CLIP=<mp4> cargo test --release --lib viewer_playback_bench -- --ignored --nocapture`
+    /// `REWARP_TEST_CLIP=<mp4> cargo test --release --lib viewer_playback_bench -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn viewer_playback_bench() {
-        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
         let t0 = Instant::now();
         let d = VideoDecoder::open_with_ctx(Path::new(&path), 30.0, None, false).expect("open");
         d.set_target_dims(1190, 670);
@@ -119,7 +119,7 @@ mod open_cost {
     #[test]
     #[ignore]
     fn hw_open_cost() {
-        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
         for round in 0..3 {
             let t = Instant::now();
             let b = Blitter::new();
@@ -146,15 +146,15 @@ mod export_checks {
     use super::*;
 
     /// A size-capped export of a clip with a part cut out, with and without
-    /// sound: `REWIND_TEST_CLIP=<mp4 of 10 s or more> cargo test --release --lib
+    /// sound: `REWARP_TEST_CLIP=<mp4 of 10 s or more> cargo test --release --lib
     /// cut_parts_stay_out_of_exports -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn cut_parts_stay_out_of_exports() {
-        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
         let src = Path::new(&path);
         let full = crate::remuxer::probe_mp4_metadata(src).expect("probe").duration_secs;
-        let dir = std::env::temp_dir().join(format!("rewind_cut_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rewarp_cut_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         for muted in [&[][..], &[0, 1, 2, 3, 4][..]] {
             let (tmp, out) = (dir.join("cut.mp4"), dir.join("out.mp4"));
@@ -338,17 +338,17 @@ mod quality_checks {
     }
 
     /// How close compressed clips come to the original, and how long it takes.
-    /// `REWIND_TEST_CLIP` is a list of clips split by `;`, `REWIND_TEST_MB` of
-    /// `options` and `REWIND_TEST_ENC` of `force` split by `,`:
-    /// `REWIND_TEST_CLIP=<mp4> REWIND_TEST_MB=10,20:720 cargo test --release
+    /// `REWARP_TEST_CLIP` is a list of clips split by `;`, `REWARP_TEST_MB` of
+    /// `options` and `REWARP_TEST_ENC` of `force` split by `,`:
+    /// `REWARP_TEST_CLIP=<mp4> REWARP_TEST_MB=10,20:720 cargo test --release
     /// --lib compress_quality -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn compress_quality() {
-        let Ok(paths) = std::env::var("REWIND_TEST_CLIP") else { return };
-        let sizes = std::env::var("REWIND_TEST_MB").unwrap_or_else(|_| "10,20".into());
-        let encoders = std::env::var("REWIND_TEST_ENC").unwrap_or_default();
-        let keep = std::env::var("REWIND_TEST_KEEP").is_ok();
+        let Ok(paths) = std::env::var("REWARP_TEST_CLIP") else { return };
+        let sizes = std::env::var("REWARP_TEST_MB").unwrap_or_else(|_| "10,20".into());
+        let encoders = std::env::var("REWARP_TEST_ENC").unwrap_or_default();
+        let keep = std::env::var("REWARP_TEST_KEEP").is_ok();
         let _mf = MediaFoundation::start().expect("mf");
         for path in paths.split(';') {
             let src = Path::new(path);
@@ -366,7 +366,7 @@ mod quality_checks {
 
     fn measure(src: &Path, what: &str, enc: &str, total: usize, secs: f32, keep: bool) {
         let o = options(what);
-        let out = std::env::temp_dir().join(format!("rewind_q_{}_{}.mp4", what.replace(':', "_"), enc.replace([' ', '='], "_")));
+        let out = std::env::temp_dir().join(format!("rewarp_q_{}_{}.mp4", what.replace(':', "_"), enc.replace([' ', '='], "_")));
         let t = Instant::now();
         let progress = Arc::new(AtomicU32::new(0));
         let made = crate::transcoder::compress_with(src, &out, o, None, secs, &progress, &AtomicBool::new(false), None, force(enc));
@@ -426,11 +426,11 @@ mod sound_level {
     use super::*;
 
     /// Prints how loud each sound track of a clip is, second by second:
-    /// `REWIND_TEST_CLIP=<mp4> cargo test --release --lib clip_sound_level -- --ignored --nocapture`
+    /// `REWARP_TEST_CLIP=<mp4> cargo test --release --lib clip_sound_level -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn clip_sound_level() {
-        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
         for (name, pcm) in crate::player::decode_audio_tracks_for_export(Path::new(&path), 600.0) {
             let peaks: Vec<u16> = pcm
                 .chunks(192_000)
@@ -445,12 +445,12 @@ mod sound_level {
 mod shrink {
     use super::*;
     /// Compares ways to shrink a picture to the window:
-    /// `REWIND_TEST_CLIP=<mp4> REWIND_DUMP_DIR=<dir> REWIND_DUMP_FROM=<s> cargo test --lib shrink_compare -- --ignored --nocapture`
+    /// `REWARP_TEST_CLIP=<mp4> REWARP_DUMP_DIR=<dir> REWARP_DUMP_FROM=<s> cargo test --lib shrink_compare -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn shrink_compare() {
-        let (Ok(clip), Ok(dir)) = (std::env::var("REWIND_TEST_CLIP"), std::env::var("REWIND_DUMP_DIR")) else { return };
-        let at: f32 = std::env::var("REWIND_DUMP_FROM").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+        let (Ok(clip), Ok(dir)) = (std::env::var("REWARP_TEST_CLIP"), std::env::var("REWARP_DUMP_DIR")) else { return };
+        let at: f32 = std::env::var("REWARP_DUMP_FROM").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let shot = |w: u32, h: u32| {
             let mut r = VideoReader::open(Path::new(&clip), false).expect("open");
             r.set_target_dims(w, h);

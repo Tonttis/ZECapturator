@@ -4,12 +4,12 @@
 //! between the tracks.
 
 use egui::{Color32, CursorIcon, Id, Mesh, Pos2, Rect, Response, Rounding, Sense, Stroke, Ui, Vec2};
-use rewind::editor::media::PEAKS_PER_SEC;
-use rewind::editor::model::MIN_LEN;
-use rewind::editor::{Part, Project};
-use rewind::ui_kit::icons;
-use rewind::ui_kit::theme::track::{self, Tint};
-use rewind::ui_kit::theme::{color, radius, text};
+use rewarp::editor::media::PEAKS_PER_SEC;
+use rewarp::editor::model::MIN_LEN;
+use rewarp::editor::{Part, Project};
+use rewarp::ui_kit::icons;
+use rewarp::ui_kit::theme::track::{self, Tint};
+use rewarp::ui_kit::theme::{color, radius, text};
 
 use super::timeline::{Axis, Drag, GAP};
 use super::Editor;
@@ -569,7 +569,7 @@ pub(super) fn items(ui: &mut Ui, e: &mut Editor, a: &Axis, y: f32, titles: bool)
             let heard = m.volume > 0.0;
             sound_block(ui, r, tint, if heard { 1.0 } else { 0.35 }, &peaks, false, |x| {
                 let t = f64::from(x) / a.pps;
-                let level = rewind::editor::model::fade_level(t, m.secs, m.fade_in, m.fade_out);
+                let level = rewarp::editor::model::fade_level(t, m.secs, m.fade_in, m.fade_out);
                 (m.source_at(t), if heard { m.volume.max(0.35) * level } else { 1.0 })
             });
             let painter = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));

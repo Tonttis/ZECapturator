@@ -61,7 +61,7 @@ pub fn sanitize_filename(name: &str) -> String {
         name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
     let clean = clean.trim().trim_matches('.');
     if clean.is_empty() {
-        return "Rewind_Clip".to_owned();
+        return "Rewarp_Clip".to_owned();
     }
     // Names of devices, with or without an ending: "CON", "com1.txt".
     let stem = clean.split('.').next().unwrap_or("").trim().to_ascii_uppercase();
@@ -124,7 +124,7 @@ pub fn remove_empty_dirs(dir: &Path, clips_root: &Path) {
     }
 }
 
-/// True for names Rewind made up ("Valorant Clip", "Desktop Recording
+/// True for names Rewarp made up ("Valorant Clip", "Desktop Recording
 /// 1797599276_749_2", empty...), shown as "Untitled" until renamed.
 pub fn is_auto_title(title: &str, game: &str) -> bool {
     let t = title.trim();
@@ -142,7 +142,7 @@ pub fn is_auto_title(title: &str, game: &str) -> bool {
     })
 }
 
-/// A clip whose game Rewind could not tell (imported from another app).
+/// A clip whose game Rewarp could not tell (imported from another app).
 pub fn is_unknown_game(game: &str) -> bool {
     let g = game.trim();
     g.is_empty() || g.eq_ignore_ascii_case("Imported") || g.eq_ignore_ascii_case("Unknown")

@@ -1,8 +1,8 @@
 //! The bar between picture and timeline: undo, cutting, playing, zoom.
 
 use egui::{Align, Align2, Layout, Pos2, Rect, Ui, Vec2};
-use rewind::ui_kit::theme::{color, space, text};
-use rewind::ui_kit::{icons, level_slider};
+use rewarp::ui_kit::theme::{color, space, text};
+use rewarp::ui_kit::{icons, level_slider};
 
 use super::{clock, parts, Editor};
 

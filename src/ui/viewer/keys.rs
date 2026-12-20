@@ -5,7 +5,7 @@ use super::*;
 
 /// Handles the viewer's shortcuts. Returns true when the viewer must stop
 /// drawing this frame (it was closed, or moved to another clip).
-pub(super) fn handle_keys(state: &mut RewindUiState, f: &ViewerFrame) -> bool {
+pub(super) fn handle_keys(state: &mut RewarpUiState, f: &ViewerFrame) -> bool {
     let ViewerFrame { ctx, clip, now_secs, prev_clip_id, next_clip_id, has_unsaved_edits, modal_blocked, .. } = *f;
     let wants_kb = ctx.wants_keyboard_input();
     if ctx.input(|i| i.key_pressed(Key::Escape)) {

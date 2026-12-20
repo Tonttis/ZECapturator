@@ -3,8 +3,8 @@
 //! the best one as a texture.
 
 use egui::{Context, TextureFilter, TextureHandle, TextureOptions};
-use rewind::library::ClipRecord;
-use rewind::player::Scrubber;
+use rewarp::library::ClipRecord;
+use rewarp::player::Scrubber;
 
 /// Mipmaps keep the small hover card crisp: it shows the full-size picture.
 const PICTURE: TextureOptions = TextureOptions { mipmap_mode: Some(TextureFilter::Linear), ..TextureOptions::LINEAR };

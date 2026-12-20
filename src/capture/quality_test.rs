@@ -1,7 +1,7 @@
 //! How close a recording comes to the real picture, and how large it gets,
 //! measured on real frames
 //! (written by `dump_frames`):
-//! `REWIND_FRAMES=<dir of 1080p png> cargo test --lib encoder_listens -- --ignored --nocapture`
+//! `REWARP_FRAMES=<dir of 1080p png> cargo test --lib encoder_listens -- --ignored --nocapture`
 
 use super::worker::{EncodeJob, EncodeThread, Quality};
 use super::*;
@@ -11,7 +11,7 @@ use windows::Win32::Graphics::Direct3D11::*;
 #[test]
 #[ignore]
 fn encoder_listens() {
-    let Ok(dir) = std::env::var("REWIND_FRAMES") else { return };
+    let Ok(dir) = std::env::var("REWARP_FRAMES") else { return };
     let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
     files.sort();
     unsafe {
@@ -90,7 +90,7 @@ fn encoder_listens() {
             }
             std::thread::sleep(std::time::Duration::from_millis(150));
             count(&th);
-            let path = std::env::temp_dir().join("rewind-quality.mp4");
+            let path = std::env::temp_dir().join("rewarp-quality.mp4");
             crate::remuxer::mux_packets_to_file(&path, &all, 1920, 1080, 60, *codec, crate::config::ContainerFormat::Mp4, false).unwrap();
             let info = probe(&path, 1.0).unwrap();
             let mut src = Reader::open(&path, &info, None, 0.0).unwrap();

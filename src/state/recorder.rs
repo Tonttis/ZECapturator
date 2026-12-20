@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl RewindUiState {
+impl RewarpUiState {
     pub(super) fn apply_snapshot(&mut self, mut snap: DaemonSnapshot) {
         let omitted = snap.clips_omitted;
         if omitted {
@@ -113,7 +113,7 @@ impl RewindUiState {
         while let Ok(ok) = self.reveal_rx.try_recv() {
             if !ok {
                 self.status_banner = Some((
-                    rewind::i18n::tr_dyn(
+                    rewarp::i18n::tr_dyn(
                         self.snapshot.config.language,
                         "Couldn't open the folder — the file may have been moved",
                     )
@@ -305,7 +305,7 @@ impl RewindUiState {
                 match res {
                     Ok((path, bytes)) => {
                         let copied =
-                            rewind::win_ffi::copy_file_to_clipboard(&path.to_string_lossy());
+                            rewarp::win_ffi::copy_file_to_clipboard(&path.to_string_lossy());
                         let mb = (bytes as f64) / 1_048_576.0;
                         let msg = if copied {
                             format!("Ready: {mb:.1} MB, copied. Paste it with Ctrl+V")

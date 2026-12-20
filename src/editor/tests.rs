@@ -250,7 +250,7 @@ fn parts_go_up_to_other_tracks_and_back() {
     assert_eq!(p.sounds_of(&p.parts[1]), vec![(0, 0.5)]);
 }
 
-/// All text styles and fonts as one picture: `REWIND_TITLES=<png>`.
+/// All text styles and fonts as one picture: `REWARP_TITLES=<png>`.
 #[test]
 #[ignore]
 fn title_sheet() {
@@ -264,19 +264,19 @@ fn title_sheet() {
         let img = image::RgbaImage::from_raw(d.width, d.height, d.rgba).unwrap();
         image::imageops::overlay(&mut sheet, &img, 10 + (i as i64 % 3) * 490, 5 + (i as i64 / 3) * 165);
     }
-    sheet.save(std::env::var("REWIND_TITLES").unwrap()).unwrap();
+    sheet.save(std::env::var("REWARP_TITLES").unwrap()).unwrap();
 }
 
-/// How big an untouched clip gets when saved: `REWIND_EDIT_CLIP=<mp4> cargo
+/// How big an untouched clip gets when saved: `REWARP_EDIT_CLIP=<mp4> cargo
 /// test editor_sizes -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn editor_sizes() {
     use std::sync::atomic::{AtomicBool, AtomicU32};
-    let path = std::path::PathBuf::from(std::env::var("REWIND_EDIT_CLIP").expect("REWIND_EDIT_CLIP"));
+    let path = std::path::PathBuf::from(std::env::var("REWARP_EDIT_CLIP").expect("REWARP_EDIT_CLIP"));
     println!("original: {:.1} MB", std::fs::metadata(&path).unwrap().len() as f64 / 1e6);
     let p = Project::new(super::media::video(&path, "clip").unwrap());
-    let out = std::env::temp_dir().join("rewind-edit-size.mp4");
+    let out = std::env::temp_dir().join("rewarp-edit-size.mp4");
     for codec in [VideoCodec::H264, VideoCodec::Hevc] {
         for quality in [18, 20, 22, 24] {
             let o = super::render::Options { codec, quality, ..Default::default() };
@@ -287,12 +287,12 @@ fn editor_sizes() {
     let _ = std::fs::remove_file(out);
 }
 
-/// Renders a real edit: `REWIND_EDIT_CLIP=<mp4> cargo test editor_renders -- --ignored`.
+/// Renders a real edit: `REWARP_EDIT_CLIP=<mp4> cargo test editor_renders -- --ignored`.
 #[test]
 #[ignore]
 fn editor_renders() {
     use std::sync::atomic::{AtomicBool, AtomicU32};
-    let path = std::path::PathBuf::from(std::env::var("REWIND_EDIT_CLIP").expect("REWIND_EDIT_CLIP"));
+    let path = std::path::PathBuf::from(std::env::var("REWARP_EDIT_CLIP").expect("REWARP_EDIT_CLIP"));
     let m = super::media::video(&path, "clip").unwrap();
     println!("{m:?}");
     let secs = m.secs;
@@ -305,7 +305,7 @@ fn editor_renders() {
     p.add_title("Nice one", 0.5);
     p.add_title("Turned", 0.2);
     (p.titles[1].turn, p.titles[1].pos) = (-30.0, (0.2, 0.2));
-    if let Ok(pic) = std::env::var("REWIND_EDIT_PICTURE") {
+    if let Ok(pic) = std::env::var("REWARP_EDIT_PICTURE") {
         let over = p.add_layer(m.clone(), 1.0, 1);
         let l = p.any_mut(over).unwrap();
         (l.zoom, l.pos, l.end, l.fade_in, l.look.color) = (0.35, (0.8, 0.25), 6.0, 1.0, -1.0);
@@ -322,7 +322,7 @@ fn editor_renders() {
         } else {
             p.parts[0].reset_picture();
         }
-        let out = std::env::temp_dir().join(format!("rewind-edit-{name}.mp4"));
+        let out = std::env::temp_dir().join(format!("rewarp-edit-{name}.mp4"));
         let began = std::time::Instant::now();
         let bytes = super::render::render(&p, &out, Default::default(), &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
         let took = began.elapsed().as_secs_f32();

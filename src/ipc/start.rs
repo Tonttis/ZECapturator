@@ -13,7 +13,7 @@ use super::{send_request, DaemonSnapshot, IpcRequest};
 /// Whether a recorder runs, even if it does not answer yet.
 pub fn is_recorder_running() -> bool {
     unsafe {
-        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\RewindCaptureDaemonSingleton")) {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\RewarpCaptureDaemonSingleton")) {
             Ok(held) => CloseHandle(held).is_ok(),
             // It runs with more rights than we do.
             Err(_) => GetLastError() == ERROR_ACCESS_DENIED,

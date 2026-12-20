@@ -31,9 +31,9 @@ pub struct ExternalClipSource {
 }
 
 /// Folders that say nothing about the game.
-const GENERIC_FOLDERS: [&str; 17] = [
+const GENERIC_FOLDERS: [&str; 19] = [
     "videos", "clips", "captures", "recordings", "nvidia", "medal", "outplayed", "steelseries", "obs", "obs studio",
-    "rewind", "rewindclips", "games", "temp", "export", "exports", "imported",
+    "rewarp", "rewarpclips", "rewind", "rewindclips", "games", "temp", "export", "exports", "imported",
 ];
 
 fn names_a_game(folder: &str) -> bool {
@@ -115,7 +115,7 @@ fn real_path(p: &Path) -> PathBuf {
 }
 
 /// Looks for clips of other recorders where those keep them.
-pub fn scan_external_clip_sources(rewind_clips_root: &Path) -> Vec<ExternalClipSource> {
+pub fn scan_external_clip_sources(rewarp_clips_root: &Path) -> Vec<ExternalClipSource> {
     let mut places: Vec<(&str, PathBuf)> = Vec::new();
     if let Some(profile) = std::env::var_os("USERPROFILE") {
         let videos = PathBuf::from(profile).join("Videos");
@@ -133,7 +133,7 @@ pub fn scan_external_clip_sources(rewind_clips_root: &Path) -> Vec<ExternalClipS
     places.extend(read_shadowplay_folder().map(|p| ("NVIDIA ShadowPlay", p)));
     places.extend(read_obs_record_folders().into_iter().map(|p| ("OBS Studio", p)));
 
-    let mut seen = HashSet::from([real_path(rewind_clips_root)]);
+    let mut seen = HashSet::from([real_path(rewarp_clips_root)]);
     places.retain(|(_, folder)| seen.insert(real_path(folder)));
     places.iter().filter_map(|(app, folder)| inspect_clip_folder(app, folder)).collect()
 }

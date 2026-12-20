@@ -11,7 +11,7 @@ pub(super) enum RecState {
     Recording,
 }
 
-pub(super) fn recorder_status(state: &RewindUiState) -> (String, RecState) {
+pub(super) fn recorder_status(state: &RewarpUiState) -> (String, RecState) {
     let snap = &state.snapshot;
     if !state.daemon_connected {
         (tr_ui("Starting…").to_owned(), RecState::Connecting)
@@ -29,7 +29,7 @@ pub(super) fn recorder_status(state: &RewindUiState) -> (String, RecState) {
     }
 }
 
-pub(super) fn recorder_button(ui: &mut Ui, state: &mut RewindUiState, room: Room) -> Rect {
+pub(super) fn recorder_button(ui: &mut Ui, state: &mut RewarpUiState, room: Room) -> Rect {
     let (label, st) = recorder_status(state);
     let label = if room == Room::Tight { String::new() } else { widgets::fit(ui, &label, text::nav(), GAME_W) };
     let fg = if st == RecState::Recording { color::DANGER } else { color::TEXT };
@@ -64,7 +64,7 @@ pub(super) fn recorder_button(ui: &mut Ui, state: &mut RewindUiState, room: Room
     rect
 }
 
-pub(super) fn recorder_popout(ctx: &egui::Context, state: &mut RewindUiState, anchor: Rect, now_secs: f64) {
+pub(super) fn recorder_popout(ctx: &egui::Context, state: &mut RewarpUiState, anchor: Rect, now_secs: f64) {
     let id = Id::new("clean_recorder_popout");
     let mut go_settings: Option<SettingsCategory> = None;
     let close = widgets::popout(ctx, id, anchor, 340.0, |ui| {
@@ -153,7 +153,7 @@ pub(super) fn recorder_popout(ctx: &egui::Context, state: &mut RewindUiState, an
 
 /// "Game to record" choice in the recorder pop-out. Shown only when there is
 /// something to choose: two or more games running, or a game already pinned.
-pub(super) fn game_picker(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
+pub(super) fn game_picker(ui: &mut Ui, state: &mut RewarpUiState, now_secs: f64) {
     let pinned = state.snapshot.preferred_game.clone();
     if state.snapshot.running_games.len() < 2 && pinned.is_none() {
         return;
@@ -188,7 +188,7 @@ pub(super) fn game_picker(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64)
 }
 
 /// One row of the game picker; `game: None` is the "Automatic" row.
-pub(super) fn game_pick_row(ui: &mut Ui, state: &mut RewindUiState, id: Id, game: Option<&str>, selected: bool) -> bool {
+pub(super) fn game_pick_row(ui: &mut Ui, state: &mut RewarpUiState, id: Id, game: Option<&str>, selected: bool) -> bool {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
     let resp = ui.interact(rect, id, Sense::click());
     let t = ui.ctx().animate_bool_with_time(id, resp.hovered() || selected, 0.10);

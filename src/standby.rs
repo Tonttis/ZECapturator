@@ -1,7 +1,7 @@
 //! A window that is made ready before it is asked for. Creating it takes a few
 //! hundred milliseconds, nearly all of it Windows and the graphics driver, so
 //! the tray icon starts one as soon as the pointer reaches it
-//! (`rewind.exe --ready`). It stays hidden until [`wake`] is called, and goes
+//! (`rewarp.exe --ready`). It stays hidden until [`wake`] is called, and goes
 //! away by itself when nobody does.
 
 use std::time::{Duration, Instant};
@@ -22,7 +22,7 @@ pub const PATIENCE: Duration = Duration::from_secs(20);
 
 fn event_name() -> Vec<u16> {
     // Tests must not wake a real window.
-    if cfg!(test) { "Local\\RewindUiShowTest\0" } else { "Local\\RewindUiShow\0" }.encode_utf16().collect()
+    if cfg!(test) { "Local\\RewarpUiShowTest\0" } else { "Local\\RewarpUiShow\0" }.encode_utf16().collect()
 }
 
 /// Shows the waiting window. False when there is none.

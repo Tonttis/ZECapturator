@@ -33,13 +33,13 @@ pub(super) struct ModalLayout {
     pub(super) hud_alpha: f32,
     /// The clip is loaded.
     pub(super) ready: bool,
-    pub(super) audio_tracks: std::sync::Arc<Vec<rewind::player::AudioTrackInfo>>,
+    pub(super) audio_tracks: std::sync::Arc<Vec<rewarp::player::AudioTrackInfo>>,
     pub(super) modal_thumb: Option<egui::TextureHandle>,
 }
 
 impl ModalLayout {
     pub(super) fn compute(
-        state: &mut RewindUiState,
+        state: &mut RewarpUiState,
         f: &ViewerFrame,
         screen: Rect,
         modal_thumb: Option<egui::TextureHandle>,
@@ -111,7 +111,7 @@ impl ModalLayout {
         }
     }
 
-    pub(super) fn audio_tracks(&self) -> &[rewind::player::AudioTrackInfo] {
+    pub(super) fn audio_tracks(&self) -> &[rewarp::player::AudioTrackInfo] {
         &self.audio_tracks
     }
 }
@@ -119,7 +119,7 @@ impl ModalLayout {
 /// Fade of the player controls: shown while paused or dragging, and while
 /// playing only shortly after the pointer moved over the video.
 fn player_hud_alpha(
-    state: &RewindUiState,
+    state: &RewarpUiState,
     f: &ViewerFrame,
     screen: Rect,
     video_rect: Rect,

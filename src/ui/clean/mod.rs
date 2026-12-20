@@ -86,7 +86,7 @@ pub struct CleanState {
     /// Clip name being edited on its card: (clip id, text).
     pub title_edit: Option<(i64, String)>,
     /// Running "Test microphone" meter, if any.
-    pub mic_test: Option<rewind::mic_meter::MicMeter>,
+    pub mic_test: Option<rewarp::mic_meter::MicMeter>,
     /// Free and total bytes of the drive with the clips, looked up in the
     /// background when the storage page opens.
     pub drive: Option<std::sync::Arc<std::sync::OnceLock<Option<(u64, u64)>>>>,

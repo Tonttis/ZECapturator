@@ -3,9 +3,9 @@
 //! text has a box around it to move, size and turn it with the mouse.
 
 use egui::{Color32, ColorImage, CursorIcon, Id, Mesh, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, TextureHandle, TextureOptions, Ui, Vec2};
-use rewind::editor::model::ZOOM;
-use rewind::editor::{soften, titles, Edges, Part, Project, Title, BLUR_CALM, BLUR_LIGHT, BLUR_MOST, BLUR_W, MAIN};
-use rewind::ui_kit::theme::color;
+use rewarp::editor::model::ZOOM;
+use rewarp::editor::{soften, titles, Edges, Part, Project, Title, BLUR_CALM, BLUR_LIGHT, BLUR_MOST, BLUR_W, MAIN};
+use rewarp::ui_kit::theme::color;
 
 use super::Editor;
 
@@ -232,7 +232,7 @@ fn paint(ui: &mut Ui, e: &mut Editor, canvas: Rect, room: Vec2, shape: f32) {
     }
     if project.is_empty() {
         let words = crate::ui::tr_ui("Drag a clip onto the timeline");
-        p.text(canvas.center(), egui::Align2::CENTER_CENTER, words, rewind::ui_kit::theme::text::title(), color::TEXT_DIM);
+        p.text(canvas.center(), egui::Align2::CENTER_CENTER, words, rewarp::ui_kit::theme::text::title(), color::TEXT_DIM);
     }
     let bottom = project.bottom_at(t);
     if let Some((part, at)) = bottom {

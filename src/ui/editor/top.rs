@@ -1,17 +1,17 @@
 //! The editor's bar: back, the name of the edit, and saving.
 
 use egui::{Align, Align2, Layout, Margin, Pos2, Rect, RichText, TextEdit, Ui, Vec2};
-use rewind::ui_kit::theme::{color, space, text};
-use rewind::ui_kit::{icons, Button};
+use rewarp::ui_kit::theme::{color, space, text};
+use rewarp::ui_kit::{icons, Button};
 
 use super::{drag_window, parts, save, Editor};
-use crate::state::RewindUiState;
+use crate::state::RewarpUiState;
 use crate::ui::{clean, tr_ui};
 
 /// Room for minimise, maximise and close.
 const WINDOW_W: f32 = clean::WINDOW_CONTROLS_W;
 
-pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState, r: Rect) -> bool {
+pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewarpUiState, r: Rect) -> bool {
     let inner = r.shrink2(Vec2::new(space::LG, 0.0));
     let mut left = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::left_to_right(Align::Center)));
     left.spacing_mut().item_spacing.x = space::XS;

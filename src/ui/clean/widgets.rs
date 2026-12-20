@@ -1,12 +1,12 @@
 //! Small widgets used only by the Clean screens. Anything generic enough for
-//! the installer too belongs in `rewind::ui_kit` instead.
+//! the installer too belongs in `rewarp::ui_kit` instead.
 
 use egui::{
     Align2, Color32, CursorIcon, FontFamily, FontId, Id, Margin, Order, Pos2, Rect, Response,
     RichText, Rounding, Sense, Stroke, Ui, Vec2,
 };
-use rewind::ui_kit::icons;
-use rewind::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::icons;
+use rewarp::ui_kit::theme::{color, radius, space, text};
 
 use crate::ui::tr_ui;
 
@@ -56,7 +56,7 @@ pub(super) fn rail_storage(ui: &mut Ui, used: f32, cap: f32, active: bool) -> Re
     }
     let gb = |v: f32| if v >= 1000.0 { format!("{:.1} TB", v / 1000.0) } else if v < 10.0 && v.fract() > 0.05 { format!("{v:.1} GB") } else { format!("{v:.0} GB") };
     let fg = if active || hovered { color::TEXT } else { color::TEXT_MUTED };
-    let small = FontId::new(10.5, rewind::ui_kit::theme::semibold());
+    let small = FontId::new(10.5, rewarp::ui_kit::theme::semibold());
     p.text(Pos2::new(c.x, rect.top() + 41.0), Align2::CENTER_CENTER, gb(used), small.clone(), fg);
     p.text(Pos2::new(c.x, rect.top() + 54.0), Align2::CENTER_CENTER, gb(cap), small, color::TEXT_DIM);
     resp.on_hover_text(tr_ui("Storage")).on_hover_cursor(CursorIcon::PointingHand)
@@ -68,7 +68,7 @@ pub(in crate::ui) fn fit(ui: &Ui, s: &str, font: FontId, max_w: f32) -> String {
 }
 
 fn keycap_font() -> FontId {
-    FontId::new(12.5, FontFamily::Name(rewind::ui_kit::theme::SEMIBOLD.into()))
+    FontId::new(12.5, FontFamily::Name(rewarp::ui_kit::theme::SEMIBOLD.into()))
 }
 
 const CAP_H: f32 = 26.0;
@@ -530,7 +530,7 @@ pub(super) fn dropdown(ui: &mut Ui, id: Id, size: Vec2, current: &str, options: 
     picked
 }
 
-/// Small uppercase heading at the top of a pop-out ("RECORD WITH REWIND").
+/// Small uppercase heading at the top of a pop-out ("RECORD WITH REWARP").
 pub(super) fn popout_heading(ui: &mut Ui, label: &str) {
     ui.label(
         RichText::new(tr_ui(label).to_uppercase())
@@ -697,7 +697,7 @@ pub(crate) fn typed_stepper(ui: &mut Ui, id: Id, rect: Rect, value: &str, hint: 
 /// Stepper for a custom clip length (5 s .. 30 min). Returns the new length.
 /// The value can be typed too ("90", "1:30", "2m").
 pub(super) fn length_stepper(ui: &mut Ui, id: Id, secs: u32, size: Vec2) -> Option<u32> {
-    use rewind::config::ClipLength;
+    use rewarp::config::ClipLength;
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let label = tr_ui(ClipLength::Custom(secs).settings_label());
     match typed_stepper(ui, id, rect, label, "e.g. 1:30", secs > ClipLength::CUSTOM_MIN, secs < ClipLength::CUSTOM_MAX)? {

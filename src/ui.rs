@@ -26,16 +26,16 @@ pub(crate) use viewer::full_motion::{sync_window, FullMotion};
 pub(crate) use viewer::compress::{saved_options as compress_options, size_now_mb, SIZES as COMPRESS_SIZES};
 
 use crate::art::{paint_empty_thumb_surface, paint_game_badge_initial, paint_rounded_image};
-use crate::state::{RebindTarget, RewindUiState};
+use crate::state::{RebindTarget, RewarpUiState};
 use egui::{
     Align, Color32, CursorIcon, FontId, Id, Key, Layout, Margin, Order, Pos2, Rect, Response,
     RichText, Rounding, Sense, Shadow, Stroke, TextEdit, TextureOptions, Ui, Vec2,
     ViewportCommand,
 };
-use rewind::ipc::IpcRequest;
-use rewind::library::ClipRecord;
-use rewind::ui_kit::theme::color;
-use rewind::win_ffi::{copy_file_to_clipboard};
+use rewarp::ipc::IpcRequest;
+use rewarp::library::ClipRecord;
+use rewarp::ui_kit::theme::color;
+use rewarp::win_ffi::{copy_file_to_clipboard};
 
 /// White at the given alpha, premultiplied. egui's unmultiplied constructor
 /// blends in linear space, which makes low alphas far brighter than written;
@@ -45,15 +45,15 @@ fn white_a(alpha: u8) -> Color32 {
 }
 
 thread_local! {
-    static UI_LANG: std::cell::Cell<rewind::config::AppLanguage> =
-        const { std::cell::Cell::new(rewind::config::AppLanguage::English) };
+    static UI_LANG: std::cell::Cell<rewarp::config::AppLanguage> =
+        const { std::cell::Cell::new(rewarp::config::AppLanguage::English) };
 }
 
-fn set_ui_lang(lang: rewind::config::AppLanguage) {
+fn set_ui_lang(lang: rewarp::config::AppLanguage) {
     UI_LANG.with(|cell| cell.set(lang));
 }
 
-fn ui_lang() -> rewind::config::AppLanguage {
+fn ui_lang() -> rewarp::config::AppLanguage {
     UI_LANG.with(|cell| cell.get())
 }
 
@@ -71,19 +71,19 @@ fn friendly_clip_title(raw: &str, game: &str) -> String {
 }
 
 fn tr_ui(s: &str) -> &str {
-    rewind::i18n::tr_dyn(ui_lang(), s)
+    rewarp::i18n::tr_dyn(ui_lang(), s)
 }
 
-fn reveal_clip_with_toast(state: &mut RewindUiState, file_path: &str, _now_secs: f64) {
+fn reveal_clip_with_toast(state: &mut RewarpUiState, file_path: &str, _now_secs: f64) {
     let path = file_path.to_owned();
     let tx = state.reveal_tx.clone();
     std::thread::spawn(move || {
-        let ok = rewind::win_ffi::reveal_in_explorer(&path);
+        let ok = rewarp::win_ffi::reveal_in_explorer(&path);
         let _ = tx.send(ok);
     });
 }
 
-pub fn render_app(ctx: &egui::Context, state: &mut RewindUiState) {
+pub fn render_app(ctx: &egui::Context, state: &mut RewarpUiState) {
     set_ui_lang(state.snapshot.config.language);
     let now_secs = ctx.input(|i| i.time);
     state.poll_background_ipc(ctx, now_secs);
@@ -194,12 +194,12 @@ fn apply_apple_rounding(ctx: &egui::Context) {
     ctx.style_mut(|s| {
         s.visuals.window_rounding = Rounding::same(16.0);
         // A thin caret, like the rest of the UI (egui's default is 2 px).
-        s.visuals.text_cursor.stroke = Stroke::new(1.0_f32, rewind::ui_kit::theme::color::TEXT);
+        s.visuals.text_cursor.stroke = Stroke::new(1.0_f32, rewarp::ui_kit::theme::color::TEXT);
         // Tooltips: a small dark rounded card, no border, soft shadow.
-        s.visuals.window_fill = rewind::ui_kit::theme::color::POPOVER;
+        s.visuals.window_fill = rewarp::ui_kit::theme::color::POPOVER;
         s.visuals.window_stroke = Stroke::NONE;
         s.visuals.popup_shadow = Shadow { offset: Vec2::new(0.0, 6.0), blur: 16.0, spread: 0.0, color: Color32::from_black_alpha(130) };
-        s.visuals.widgets.noninteractive.fg_stroke.color = rewind::ui_kit::theme::color::TEXT;
+        s.visuals.widgets.noninteractive.fg_stroke.color = rewarp::ui_kit::theme::color::TEXT;
         s.spacing.tooltip_width = 280.0;
         s.interaction.tooltip_delay = 0.35;
         s.visuals.menu_rounding = Rounding::same(14.0);
@@ -216,12 +216,12 @@ fn ease_out_cubic(t: f32) -> f32 {
     1.0 - inv * inv * inv
 }
 
-fn handle_ui_key_rebind(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
+fn handle_ui_key_rebind(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64) {
     if state.rebind_target == RebindTarget::None {
         return;
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(16));
-    if let Some(combo) = rewind::win_ffi::poll_pressed_hotkey_combo() {
+    if let Some(combo) = rewarp::win_ffi::poll_pressed_hotkey_combo() {
         state.apply_rebind(combo, now_secs);
         return;
     }
@@ -377,7 +377,7 @@ fn window_ctrl_button(ui: &mut Ui, kind: WindowButton) -> Response {
     let close = kind == WindowButton::Close;
     if resp.hovered() {
         let bg = if close { Color32::from_rgb(196, 43, 28) } else { color::HOVER };
-        ui.painter().rect_filled(rect, Rounding::same(rewind::ui_kit::theme::radius::MD), bg);
+        ui.painter().rect_filled(rect, Rounding::same(rewarp::ui_kit::theme::radius::MD), bg);
     }
     let fg = if resp.hovered() { color::TEXT_BRIGHT } else { color::TEXT_MUTED };
     let ppp = ui.ctx().pixels_per_point();
@@ -479,7 +479,7 @@ fn paint_desktop_badge(painter: &egui::Painter, rect: Rect, color: Color32) {
 
 fn paint_game_badge(
     ui: &mut Ui,
-    state: &mut RewindUiState,
+    state: &mut RewarpUiState,
     rect: Rect,
     game_name: &str,
     accent: Color32,
@@ -488,7 +488,7 @@ fn paint_game_badge(
         paint_desktop_badge(ui.painter(), rect, Color32::from_rgb(186, 196, 214));
         return;
     }
-    if game_name.eq_ignore_ascii_case("Rewind") {
+    if game_name.eq_ignore_ascii_case("Rewarp") {
         if let Some(tex) = &state.app_icon_texture {
             paint_rounded_image(
                 ui.painter(),

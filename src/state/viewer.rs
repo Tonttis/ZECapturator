@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl RewindUiState {
+impl RewarpUiState {
     pub fn effective_muted_tracks(&self, track_count: usize) -> Vec<usize> {
         self.edit_muted_tracks.iter().copied().filter(|i| *i < track_count).collect()
     }
@@ -21,7 +21,7 @@ impl RewindUiState {
             return;
         }
         let src_path = PathBuf::from(&clip.file_path);
-        let out_path = rewind::transcoder::compress_path(&clip.title, clip.id, o);
+        let out_path = rewarp::transcoder::compress_path(&clip.title, clip.id, o);
         let dur_hint = clip.duration_secs;
         let track_cnt = self
             .player.decoder
@@ -55,10 +55,10 @@ impl RewindUiState {
 
             thread::spawn(move || {
                 let encode = |src: &Path, range, dur, gains: Option<&[(usize, f32)]>| {
-                    rewind::transcoder::compress(src, &out_path, o, range, dur, &prog_w, &cancel_w, gains)
+                    rewarp::transcoder::compress(src, &out_path, o, range, dur, &prog_w, &cancel_w, gains)
                 };
                 let res = if cut_first {
-                    let spec = rewind::remuxer::ClipEditSpec {
+                    let spec = rewarp::remuxer::ClipEditSpec {
                         start_secs,
                         end_secs,
                         cut_ranges: &[],
@@ -68,7 +68,7 @@ impl RewindUiState {
                         cancel: Some(&cancel_w),
                     };
                     let tmp = out_path.with_extension("cut.mp4");
-                    let res = rewind::remuxer::edit_mp4_lossless(&src_path, &tmp, &spec)
+                    let res = rewarp::remuxer::edit_mp4_lossless(&src_path, &tmp, &spec)
                         .and_then(|meta| encode(&tmp, None, meta.duration_secs, None));
                     let _ = std::fs::remove_file(&tmp);
                     res
@@ -114,7 +114,7 @@ impl RewindUiState {
 
     /// Audio tracks of the open clip. Copies the track list (with waveform
     /// peaks) out of the decoder only when it changes, not every frame.
-    pub fn audio_tracks_cached(&mut self, clip_id: i64) -> Arc<Vec<rewind::player::AudioTrackInfo>> {
+    pub fn audio_tracks_cached(&mut self, clip_id: i64) -> Arc<Vec<rewarp::player::AudioTrackInfo>> {
         let Some(d) = &self.player.decoder else {
             return Arc::default();
         };
@@ -139,7 +139,7 @@ impl RewindUiState {
         self.modal_fullscreen = false;
         self.modal_blur_tex = None;
         self.modal_blur_requested_at = None;
-        rewind::win_ffi::trim_working_set();
+        rewarp::win_ffi::trim_working_set();
     }
 
     /// Bookmarks of the open clip, in seconds.

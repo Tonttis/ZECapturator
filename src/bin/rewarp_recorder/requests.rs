@@ -14,7 +14,7 @@ type Core = Arc<Mutex<DaemonCore>>;
 type Answer = Result<IpcResponse, String>;
 
 fn lock(core: &Core) -> Result<std::sync::MutexGuard<'_, DaemonCore>, String> {
-    core.lock().map_err(|_| "The recorder has a problem. Restart Rewind.".to_owned())
+    core.lock().map_err(|_| "The recorder has a problem. Restart Rewarp.".to_owned())
 }
 
 /// The new state, with a message if there is something to say.
@@ -131,14 +131,14 @@ fn answer(req: IpcRequest, core: &Core, stop: &Arc<AtomicBool>) -> Answer {
         IpcRequest::ImportExternalClips { folders, move_files } => clips::import(core, folders, move_files),
         IpcRequest::BackupNow => {
             let mut g = lock(core)?;
-            rewind::backup::write_backup(&g.library, &g.config, rewind::backup::Kind::Manual, unix_now_secs())?;
+            rewarp::backup::write_backup(&g.library, &g.config, rewarp::backup::Kind::Manual, unix_now_secs())?;
             g.backups_rev += 1;
             done(&mut g, "Backup saved".to_owned())
         }
         IpcRequest::RestoreBackup { path, real_folders } => clips::restore(core, Path::new(&path), real_folders),
 
         IpcRequest::ShutdownDaemon => {
-            rewind::log::info("daemon", "exit: shutdown requested over IPC");
+            rewarp::log::info("daemon", "exit: shutdown requested over IPC");
             if core.lock().is_ok_and(|g| g.recording_active.load(Ordering::Acquire)) {
                 return Err("Cannot shut down while a recording is in progress".to_owned());
             }

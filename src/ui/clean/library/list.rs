@@ -10,7 +10,7 @@ pub(in crate::ui) enum Source {
     Trash,
 }
 
-pub(in crate::ui) fn clips_of(state: &RewindUiState, src: Source) -> &[ClipRecord] {
+pub(in crate::ui) fn clips_of(state: &RewarpUiState, src: Source) -> &[ClipRecord] {
     match src {
         Source::Library => &state.snapshot.clips,
         Source::Trash => &state.snapshot.trashed_clips,
@@ -30,7 +30,7 @@ pub(in crate::ui) struct ClipListCache {
 
 /// Indices into the clip list for the current view, game filter, search and
 /// sort. Rebuilt only when one of those changes, not every frame.
-pub(in crate::ui) fn visible_clips(state: &mut RewindUiState) -> Rc<[usize]> {
+pub(in crate::ui) fn visible_clips(state: &mut RewarpUiState) -> Rc<[usize]> {
     let query = state.search_query.trim().to_lowercase();
     let key: ListKey = (
         state.clips_rev,
@@ -47,7 +47,7 @@ pub(in crate::ui) fn visible_clips(state: &mut RewindUiState) -> Rc<[usize]> {
     indices
 }
 
-pub(in crate::ui) fn build_list(state: &RewindUiState, key: &ListKey) -> Rc<[usize]> {
+pub(in crate::ui) fn build_list(state: &RewarpUiState, key: &ListKey) -> Rc<[usize]> {
     let (_, view, game, query, sort) = key;
     let src = if *view == LibraryView::Trash { Source::Trash } else { Source::Library };
     let clips = clips_of(state, src);
@@ -83,7 +83,7 @@ pub(in crate::ui) fn build_list(state: &RewindUiState, key: &ListKey) -> Rc<[usi
 }
 
 /// Newest clips for Home, cached on the clip revision.
-pub(in crate::ui) fn recent_clips(state: &mut RewindUiState) -> Rc<[usize]> {
+pub(in crate::ui) fn recent_clips(state: &mut RewarpUiState) -> Rc<[usize]> {
     let key: ListKey = (state.clips_rev, LibraryView::All, None, String::new(), SortOrder::Newest);
     if state.clean.home_cache.key.as_ref() == Some(&key) {
         return state.clean.home_cache.indices.clone();
@@ -98,7 +98,7 @@ pub(in crate::ui) fn recent_clips(state: &mut RewindUiState) -> Rc<[usize]> {
 }
 
 /// Games with clip counts, most clips first (newest activity breaks ties).
-pub(in crate::ui) fn game_list(state: &RewindUiState) -> Vec<(String, usize)> {
+pub(in crate::ui) fn game_list(state: &RewarpUiState) -> Vec<(String, usize)> {
     // Cached until the clips change (asked several times per frame).
     thread_local! {
         static CACHE: std::cell::RefCell<(u64, Vec<(String, usize)>)> = const { std::cell::RefCell::new((u64::MAX, Vec::new())) };
@@ -112,7 +112,7 @@ pub(in crate::ui) fn game_list(state: &RewindUiState) -> Vec<(String, usize)> {
     })
 }
 
-pub(in crate::ui) fn build_game_list(state: &RewindUiState) -> Vec<(String, usize)> {
+pub(in crate::ui) fn build_game_list(state: &RewarpUiState) -> Vec<(String, usize)> {
     let mut map: std::collections::HashMap<&str, (usize, i64)> = Default::default();
     for c in &state.snapshot.clips {
         let e = map.entry(c.game.as_str()).or_insert((0, c.created_at_unix));

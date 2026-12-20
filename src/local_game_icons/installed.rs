@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn launcher_display_icon_loses_to_game_exe() {
-        let root = std::env::temp_dir().join(format!("rewind_icon_test_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("rewarp_icon_test_{}", std::process::id()));
         let live = root.join("VALORANT").join("live");
         std::fs::create_dir_all(live.join("ShooterGame")).unwrap();
         std::fs::write(live.join("VALORANT.exe"), b"").unwrap();

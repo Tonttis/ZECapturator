@@ -5,7 +5,7 @@ use super::*;
 
 /// Captures the blurred backdrop on the first frames after opening.
 /// Returns true while waiting for the screenshot (nothing is drawn then).
-pub(super) fn capture_blur_backdrop(state: &mut RewindUiState, f: &ViewerFrame) -> bool {
+pub(super) fn capture_blur_backdrop(state: &mut RewarpUiState, f: &ViewerFrame) -> bool {
     let ViewerFrame { ctx, now_secs, .. } = *f;
     if state.modal_fullscreen || state.modal_blur_tex.is_some() || state.is_eco_active() {
         return false;
@@ -46,7 +46,7 @@ fn blurred(shot: &egui::ColorImage) -> Option<egui::ColorImage> {
 }
 
 /// Paints the blurred screenshot (or a plain dim when there is none).
-pub(super) fn paint_backdrop(ui: &mut Ui, state: &RewindUiState, l: &ModalLayout) {
+pub(super) fn paint_backdrop(ui: &mut Ui, state: &RewarpUiState, l: &ModalLayout) {
     let ModalLayout { screen, modal_t, .. } = *l;
     if let Some(blur_tex) = &state.modal_blur_tex {
         ui.painter().image(

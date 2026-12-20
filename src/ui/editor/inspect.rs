@@ -2,10 +2,10 @@
 //! the playhead, on tabs at the very edge.
 
 use egui::{Id, Margin, Rect, Rounding, TextEdit, Ui, Vec2};
-use rewind::editor::model::ZOOM;
-use rewind::editor::{Lettering, Look, Music, Part, Title};
-use rewind::ui_kit::theme::{color, radius, space, text};
-use rewind::ui_kit::{icons, Button};
+use rewarp::editor::model::ZOOM;
+use rewarp::editor::{Lettering, Look, Music, Part, Title};
+use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::{icons, Button};
 
 use super::{clock, panels, parts, Editor};
 use crate::ui::clean::widgets;

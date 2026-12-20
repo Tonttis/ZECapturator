@@ -2,13 +2,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
-use rewind::config::{normalize_loaded_config, AppConfig, ClipLength, ContainerFormat, VideoCodec};
-use rewind::library::{import_external_clips, ClipLibrary};
-use rewind::remuxer::{
+use rewarp::config::{normalize_loaded_config, AppConfig, ClipLength, ContainerFormat, VideoCodec};
+use rewarp::library::{import_external_clips, ClipLibrary};
+use rewarp::remuxer::{
     edit_mp4_lossless, is_mix_track_name, mux_packets_to_file, mux_packets_to_mp4,
     probe_mp4_audio_track_names, probe_mp4_metadata, ClipEditSpec, Mp4Metadata, MIX_TRACK_NAME,
 };
-use rewind::ring_buffer::{CompressedRingBuffer, EncodedPacket, PacketTrack};
+use rewarp::ring_buffer::{CompressedRingBuffer, EncodedPacket, PacketTrack};
 
 #[path = "../src/test_dir.rs"]
 mod test_dir;
@@ -252,7 +252,7 @@ fn long_path_over_260_and_worker_catch_unwind() {
     let pkt2 = make_h264_packet(1, false, 333_333, 333_333);
     mux_packets_to_file(&out, &[pkt, pkt2], 640, 360, 30, VideoCodec::H264, ContainerFormat::Mp4, false)
         .expect("mux to >280 char path");
-    let v_out = rewind::win_ffi::verbatim_path(&out);
+    let v_out = rewarp::win_ffi::verbatim_path(&out);
     assert!(v_out.exists());
 
     let caught = std::panic::catch_unwind(|| {
@@ -260,7 +260,7 @@ fn long_path_over_260_and_worker_catch_unwind() {
     });
     assert!(caught.is_err(), "panic=unwind must allow catch_unwind to catch");
 
-    let _ = fs::remove_dir_all(rewind::win_ffi::verbatim_path(&base));
+    let _ = fs::remove_dir_all(rewarp::win_ffi::verbatim_path(&base));
 }
 
 fn inspect_audio_tkhd_flags_and_groups(mp4_bytes: &[u8]) -> Vec<(String, u8, u16)> {
@@ -316,7 +316,7 @@ fn inspect_audio_tkhd_flags_and_groups(mp4_bytes: &[u8]) -> Vec<(String, u8, u16
 fn multitrack_mix_name_and_trim_keeps_stems_disabled() {
     assert!(is_mix_track_name("Master Mix"));
     assert!(is_mix_track_name(MIX_TRACK_NAME));
-    assert!(is_mix_track_name("rewind mix"));
+    assert!(is_mix_track_name("rewarp mix"));
     assert!(!is_mix_track_name("Game Audio"));
 
     let dir = TestDir::new("multitrack");
@@ -349,7 +349,7 @@ fn multitrack_mix_name_and_trim_keeps_stems_disabled() {
     let single_path = dir.join("single.mp4");
     mux_packets_to_mp4(&single_path, &packets, 640, 360, fps, VideoCodec::H264, false)
         .expect("mux single");
-    assert_eq!(probe_mp4_audio_track_names(&single_path), vec!["Rewind Mix"]);
+    assert_eq!(probe_mp4_audio_track_names(&single_path), vec!["Rewarp Mix"]);
     let single_trimmed = dir.join("single_trim.mp4");
     edit_mp4_lossless(
         &single_path,
@@ -409,7 +409,7 @@ fn import_compares_contents_not_names() {
     assert_eq!(import_external_clips(&[a, b], &root, false).unwrap(), (0, 2));
 }
 
-/// Rewind writes its info into a clip; that must not make it look new.
+/// Rewarp writes its info into a clip; that must not make it look new.
 #[test]
 fn import_knows_a_clip_that_was_tagged() {
     let dir = TestDir::new("import_tagged");
@@ -418,8 +418,8 @@ fn import_knows_a_clip_that_was_tagged() {
     build_two_second_fixture(&src);
     assert_eq!(import_external_clips(std::slice::from_ref(&src), &root, false).unwrap(), (1, 0));
     let here = root.join("src").join("fixture_2s.mp4");
-    let tag = rewind::clip_tag::ClipTag { game: "Game".into(), title: "Ace".into(), ..Default::default() };
-    rewind::clip_tag::write(&here, &tag).expect("tag");
+    let tag = rewarp::clip_tag::ClipTag { game: "Game".into(), title: "Ace".into(), ..Default::default() };
+    rewarp::clip_tag::write(&here, &tag).expect("tag");
     fs::rename(&here, root.join("src").join("Ace.mp4")).unwrap();
     assert_eq!(import_external_clips(&[src], &root, false).unwrap(), (0, 1));
 }

@@ -1,4 +1,4 @@
-//! Shared UI building blocks for every Rewind window (app and installer).
+//! Shared UI building blocks for every Rewarp window (app and installer).
 //!
 //! Screens compose these widgets instead of painting their own buttons,
 //! dialogs or colours. Every colour, radius, gap and font size lives in

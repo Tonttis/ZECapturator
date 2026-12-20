@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn unique_path_adds_suffix() {
-        let dir = std::env::temp_dir().join(format!("rewind_ss_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rewarp_ss_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let name = "Game 2026-01-01 00-00-00.png";
         assert_eq!(unique_screenshot_path(&dir, name), dir.join(name));
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn save_png_round_trip() {
-        let dir = std::env::temp_dir().join(format!("rewind_ss_png_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rewarp_ss_png_{}", std::process::id()));
         let path = dir.join("shot.png");
         let frame = RawFrame {
             width: 2,

@@ -99,8 +99,14 @@ pub(in crate::ui) fn snap_secs_to_playhead(t: f32, playhead: f32, px_per_sec: f3
     }
 }
 
-/// Corner radius of the video in the windowed viewer.
-const VIDEO_RADIUS: f32 = 10.0;
+/// Corner radius of the card in the windowed viewer: the title on top, the
+/// video right below it.
+const VIDEO_RADIUS: f32 = rewarp::ui_kit::theme::radius::MD;
+
+/// The video is the lower part of the card, so only round at the bottom.
+fn video_rounding(radius: f32) -> Rounding {
+    Rounding { nw: 0.0, ne: 0.0, sw: radius, se: radius }
+}
 
 /// Values every part of the viewer reads this frame: the open clip, its
 /// neighbours in the list and a few flags. All fields are cheap copies.
@@ -241,7 +247,7 @@ const LOADING_AFTER_SECS: f64 = 0.4;
 /// "Loading", or why there is no picture.
 fn paint_player_status(p: &egui::Painter, state: &RewarpUiState, rect: Rect, ready: bool) {
     if state.player.decoder.as_ref().is_none_or(|d| d.open_failed()) {
-        p.rect_filled(rect, Rounding::same(VIDEO_RADIUS), color::SCRIM);
+        p.rect_filled(rect, video_rounding(VIDEO_RADIUS), color::SCRIM);
         let font = rewarp::ui_kit::theme::text::title();
         p.text(rect.center(), egui::Align2::CENTER_CENTER, tr_ui("This clip could not be opened"), font, color::TEXT);
     } else if !ready && p.ctx().input(|i| i.time) - state.clip_opened_at > LOADING_AFTER_SECS {
@@ -256,7 +262,7 @@ fn paint_loading(painter: &egui::Painter, rect: Rect) {
     const WIDTH: f32 = 3.5;
     let time = painter.ctx().input(|i| i.time);
     painter.ctx().request_repaint_after(std::time::Duration::from_millis(16));
-    painter.rect_filled(rect, Rounding::same(VIDEO_RADIUS), color::SCRIM.gamma_multiply(0.6));
+    painter.rect_filled(rect, video_rounding(VIDEO_RADIUS), color::SCRIM.gamma_multiply(0.6));
 
     let center = rect.center() - Vec2::new(0.0, 12.0);
     painter.circle_stroke(center, RADIUS, Stroke::new(WIDTH, white_a(20)));

@@ -1,4 +1,4 @@
-//! Header of the clip viewer, a box of its own: the title (click to rename) over one line of
+//! Header of the clip viewer, the top of the card: the title (click to rename) over one line of
 //! clip details, and the favorite, more and close buttons.
 
 use super::*;
@@ -16,12 +16,14 @@ pub(super) const MORE_MENU: &str = "viewer_more_open";
 const TITLE_H: f32 = 22.0;
 const BTN: f32 = 32.0;
 
-/// The box behind everything. It stays while one clip makes way for another.
-pub(super) fn paint_box(ui: &Ui, rect: Rect) {
-    let round = Rounding::same(VIDEO_RADIUS);
-    let shadow = Shadow { offset: Vec2::new(0.0, 6.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(110) };
-    ui.painter().add(shadow.as_shape(rect, round));
-    ui.painter().rect_filled(rect, round, color::SURFACE);
+/// The card behind title and video. It stays while one clip makes way for
+/// another. Narrow videos have black at their sides, like in the library.
+pub(super) fn paint_card(ui: &Ui, header: Rect, card: Rect) {
+    let round = VIDEO_RADIUS;
+    let shadow = Shadow { offset: Vec2::new(0.0, 12.0), blur: 48.0, spread: 0.0, color: Color32::from_black_alpha(170) };
+    ui.painter().add(shadow.as_shape(card, Rounding::same(round)));
+    ui.painter().rect_filled(card, Rounding::same(round), Color32::BLACK);
+    ui.painter().rect_filled(header, Rounding { nw: round, ne: round, sw: 0.0, se: 0.0 }, color::SURFACE);
 }
 
 pub(super) fn render_header(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, rect: Rect, now_unix: i64) -> HeaderAction {

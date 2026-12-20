@@ -51,7 +51,7 @@ pub(super) fn render_player_controls_overlay(
     let corner = if state.modal_fullscreen { 0.0 } else { VIDEO_RADIUS };
     ui.painter().rect_filled(
         bar,
-        Rounding { nw: 0.0, ne: 0.0, sw: corner, se: corner },
+        video_rounding(corner),
         Color32::from_black_alpha(BAR_ALPHA),
     );
     ui.scope(|ui| {

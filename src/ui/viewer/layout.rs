@@ -1,11 +1,11 @@
 //! Size and animation of the clip viewer for this frame: the video floats as
-//! large as it can over the dimmed app, its title in a box above it, and the
+//! large as it can over the dimmed app, its title attached above it, and the
 //! dock with the trim strip and buttons sits along the bottom edge.
 
 use super::*;
 
-/// The box with the title, floating above the video.
-pub(super) const HEADER_H: f32 = 56.0;
+/// The part of the card with the title, right above the video.
+pub(super) const HEADER_H: f32 = 52.0;
 pub(super) const GAP: f32 = 12.0;
 /// Space around the header and video, and room for the arrows at the sides.
 const TOP: f32 = 12.0;
@@ -74,7 +74,7 @@ impl ModalLayout {
         // In a tiny or strongly zoomed window the video shrinks further before
         // the dock would cover it.
         const TINY_VIDEO_H: f32 = 48.0;
-        let above = TOP + HEADER_H + GAP * 2.0;
+        let above = TOP + HEADER_H + GAP;
         // Nothing to trim in the Trash.
         let panel_h = if f.trashed { 0.0 } else { trim::PANEL_H + GAP };
         let dock_h = panel_h + DOCK_CHROME_H;
@@ -91,7 +91,7 @@ impl ModalLayout {
         let size = native_pts * scale;
         // Header and video together, centred in the space above the dock.
         let top = screen.top() + TOP + ((room.y - size.y) / 2.0).max(0.0);
-        let video = Rect::from_min_size(Pos2::new(screen.center().x - size.x / 2.0, top + HEADER_H + GAP), size);
+        let video = Rect::from_min_size(Pos2::new(screen.center().x - size.x / 2.0, top + HEADER_H), size);
         // Portrait clips are narrow; the title needs more room than that.
         let head_w = size.x.max(520.0_f32.min(room.x));
         let header = Rect::from_min_size(Pos2::new(screen.center().x - head_w / 2.0, top), Vec2::new(head_w, HEADER_H));

@@ -13,6 +13,7 @@ pub(super) struct WindowOutcome {
 pub(super) fn render_windowed(state: &mut RewarpUiState, f: &ViewerFrame, l: &ModalLayout) -> WindowOutcome {
     let ViewerFrame { ctx, now_secs, .. } = *f;
     let ModalLayout { screen, modal_t, header, video, dock, panel_h, .. } = *l;
+    let card = header.union(video);
     // As the frame started: a click that closes a menu must not close more.
     let covered = f.modal_blocked || menu_open(ctx, state) || state.clean.clip_menu.is_some();
     let now_unix = rewarp::win_ffi::unix_now_secs();
@@ -28,20 +29,28 @@ pub(super) fn render_windowed(state: &mut RewarpUiState, f: &ViewerFrame, l: &Mo
             ui.set_opacity(modal_t);
             backdrop::paint_backdrop(ui, state, l);
             actions::nav_chevrons(ui, state, f, screen, 1.0);
-            let (shift, shown) = swap::step(ui, state, video, now_secs);
-            let (video, settled) = full_motion::step(ctx, state, video.translate(shift), now_secs);
+            let (video, settled) = full_motion::step(ctx, state, video, now_secs);
             ui.scope(|ui| {
                 ui.multiply_opacity(settled);
-                header::paint_box(ui, header);
-                ui.multiply_opacity(shown);
+                header::paint_card(ui, header, card);
+            });
+            // Clips that come and go stay inside the card.
+            let whole = ui.clip_rect();
+            if state.swap.is_some() && settled >= 1.0 {
+                ui.set_clip_rect(card);
+            }
+            let (shift, shown) = swap::step(ui, state, l.video, now_secs);
+            let video = video.translate(shift);
+            ui.scope(|ui| {
+                ui.multiply_opacity(shown * settled);
                 let act = header::render_header(ui, state, f, header, now_unix);
                 should_close |= act.close;
-                paint_shadow(ui, video);
             });
             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(video), |ui| {
                 ui.multiply_opacity(shown);
                 video::render_video(ui, state, f, l, video);
             });
+            ui.set_clip_rect(whole);
 
             ui.multiply_opacity(settled);
             paint_dock(ui, dock);
@@ -67,7 +76,7 @@ pub(super) fn render_windowed(state: &mut RewarpUiState, f: &ViewerFrame, l: &Mo
             }
             // A click beside everything closes the viewer, but not the one
             // that opened it.
-            let parts = [video, header, dock].into_iter().chain(actions::chevron_rects(screen));
+            let parts = [card, dock].into_iter().chain(actions::chevron_rects(screen));
             let clicked = ctx.input(|i| i.pointer.interact_pos().filter(|_| i.pointer.primary_clicked()));
             let beside = clicked.is_some_and(|at| !parts.into_iter().any(|part| part.contains(at)));
             should_close |= beside && !covered && now_secs - state.modal_opened_at > 0.20;
@@ -78,12 +87,6 @@ pub(super) fn render_windowed(state: &mut RewarpUiState, f: &ViewerFrame, l: &Mo
         should_close,
         deleted: deleted_in_modal,
     }
-}
-
-/// Lifts the video off the dimmed app.
-fn paint_shadow(ui: &mut Ui, video: Rect) {
-    let shadow = Shadow { offset: Vec2::new(0.0, 12.0), blur: 48.0, spread: 0.0, color: Color32::from_black_alpha(170) };
-    ui.painter().add(shadow.as_shape(video, Rounding::same(VIDEO_RADIUS)));
 }
 
 /// Fill and top edge of the dock.

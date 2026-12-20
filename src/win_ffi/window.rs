@@ -72,9 +72,19 @@ pub fn apply_win11_rounded_corners_to_active_window() -> bool {
         // restoring. The new size is drawn right away (see `sync_window`).
         let off: u32 = 0;
         DwmSetWindowAttribute(hwnd.0 as isize, 3, &off, 4);
-        let pref: u32 = 2;
-        DwmSetWindowAttribute(hwnd.0 as isize, 33, &pref, 4) == 0
+        frame_like_a_window(hwnd, true)
     }
+}
+
+/// Windows 11 gives a window round corners and a thin edge. In fullscreen they
+/// would let through what is behind.
+unsafe fn frame_like_a_window(hwnd: HWND, on: bool) -> bool {
+    const CORNERS: u32 = 33;
+    const EDGE_COLOUR: u32 = 34;
+    // Round or square; the usual colour or none.
+    let (corners, edge): (u32, u32) = if on { (2, 0xFFFF_FFFF) } else { (1, 0xFFFF_FFFE) };
+    DwmSetWindowAttribute(hwnd.0 as isize, EDGE_COLOUR, &edge, 4);
+    DwmSetWindowAttribute(hwnd.0 as isize, CORNERS, &corners, 4) == 0
 }
 
 /// Brings this program's window to the front.
@@ -183,6 +193,7 @@ pub fn set_active_window_borderless_fullscreen(fullscreen: bool) -> bool {
         let Some(hwnd) = find_own_main_hwnd() else {
             return false;
         };
+        frame_like_a_window(hwnd, !fullscreen);
         if fullscreen {
             if let Ok(mut guard) = SAVED_FS_RECT.lock() {
                 if guard.is_none() {

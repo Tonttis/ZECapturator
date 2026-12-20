@@ -68,6 +68,18 @@ impl Player {
         on_card.or_else(|| self.texture.as_ref().map(|t| t.size()))
     }
 
+    /// The clip's own size, for the shape on screen: pictures come smaller, so
+    /// their shape is a little off. They are believed when the library is wrong.
+    pub fn shape(&self, clip: &ClipRecord) -> Option<[usize; 2]> {
+        let known = [clip.width as usize, clip.height as usize];
+        let ratio = |[w, h]: [usize; 2]| w as f32 / h.max(1) as f32;
+        match self.picture_size() {
+            Some(size) if known.contains(&0) || (ratio(size) / ratio(known) - 1.0).abs() > 0.02 => Some(size),
+            Some(_) => Some(known),
+            None => None,
+        }
+    }
+
     /// Opens a clip in place of the one before.
     pub fn open(&mut self, clip: &ClipRecord, play: bool, ctx: &egui::Context) {
         self.close();

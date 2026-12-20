@@ -86,7 +86,12 @@ pub(super) fn render(ui: &mut Ui, e: &mut Editor, r: Rect) {
     let (cw, ch) = e.h.now().canvas();
     let shape = cw as f32 / ch as f32;
     let size = if area.width() / area.height() > shape { Vec2::new(area.height() * shape, area.height()) } else { Vec2::new(area.width(), area.width() / shape) };
-    let canvas = Rect::from_center_size(area.center(), size);
+    // On whole pixels, or the picture is smeared over two.
+    let ppp = ui.ctx().pixels_per_point();
+    let whole = |v: f32| (v * ppp).round() / ppp;
+    let size = Vec2::new(whole(size.x), whole(size.y));
+    let corner = area.center() - size / 2.0;
+    let canvas = Rect::from_min_size(Pos2::new(whole(corner.x), whole(corner.y)), size);
     let back = ui.interact(r, Id::new("editor_stage"), Sense::click_and_drag());
     if !ui.input(|i| i.pointer.any_down()) {
         e.grab = None;
@@ -206,13 +211,24 @@ fn paint(ui: &mut Ui, e: &mut Editor, canvas: Rect, room: Vec2, shape: f32) {
     let t = e.preview.pos();
     let project = e.h.now().clone();
     // Decode at what fills the room, whatever the frame's shape is: changing
-    // it then needs no new pictures. In few steps, so that nothing starts over
-    // when a panel opens.
+    // it then needs no new pictures. Exactly that size, or small text looks
+    // soft; while something moves or plays the old pictures will do.
     let zoom = project.all_parts().map(|q| q.zoom).fold(1.0, f32::max);
     let whole = room * zoom * ppp;
-    let round = |v: f32| ((v / 320.0).ceil() * 320.0).clamp(320.0, 1920.0) as u32;
-    if ui.input(|i| !i.pointer.any_down()) {
-        e.preview.set_size((round(whole.x), round(whole.y)));
+    let size = [whole.x, whole.y].map(|v| v.round().clamp(320.0, 1920.0) as u32);
+    let now = ui.input(|i| i.time);
+    let since = ui.data_mut(|d| {
+        let last = d.get_temp_mut_or(Id::new("editor_stage_size"), (size, now));
+        if last.0 != size {
+            *last = (size, now);
+        }
+        now - last.1
+    });
+    let (rests, held) = (since >= 0.15, ui.input(|i| i.pointer.any_down()));
+    if !rests {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+    } else if !held && !e.preview.playing() {
+        e.preview.set_size((size[0], size[1]));
     }
     if project.is_empty() {
         let words = crate::ui::tr_ui("Drag a clip onto the timeline");

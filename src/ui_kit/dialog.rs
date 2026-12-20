@@ -70,6 +70,8 @@ pub enum DialogOutcome {
     /// Still open; nothing chosen this frame.
     Open,
     Confirmed,
+    /// The second action, only in dialogs that have one.
+    Other,
     Cancelled,
 }
 
@@ -79,6 +81,7 @@ pub struct ConfirmDialog<'a> {
     title: &'a str,
     message: &'a str,
     confirm: &'a str,
+    other: Option<&'a str>,
     cancel: &'a str,
     destructive: bool,
 }
@@ -90,6 +93,7 @@ impl<'a> ConfirmDialog<'a> {
             title,
             message,
             confirm: "Confirm",
+            other: None,
             cancel: "Cancel",
             destructive: false,
         }
@@ -97,6 +101,11 @@ impl<'a> ConfirmDialog<'a> {
     /// Label of the main action.
     pub fn confirm(mut self, label: &'a str) -> Self {
         self.confirm = label;
+        self
+    }
+    /// A second action that loses more: a Danger button below the main one.
+    pub fn or_danger(mut self, label: &'a str) -> Self {
+        self.other = Some(label);
         self
     }
     /// Label of the safe action.
@@ -123,6 +132,12 @@ impl<'a> ConfirmDialog<'a> {
                 outcome = DialogOutcome::Confirmed;
             }
             ui.add_space(space::SM);
+            if let Some(other) = self.other {
+                if ui.add(Button::new(other, ButtonKind::Danger).full_width()).clicked() {
+                    outcome = DialogOutcome::Other;
+                }
+                ui.add_space(space::SM);
+            }
             if ui.add(Button::secondary(self.cancel).full_width()).clicked() {
                 outcome = DialogOutcome::Cancelled;
             }

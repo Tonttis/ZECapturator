@@ -73,6 +73,11 @@ fn current(ctx: &egui::Context, state: &mut RewindUiState, now: f64) -> Option<T
 
 const HIDDEN_UNDO: &str = "toast_hidden_undo";
 
+/// No Undo for this clip: it was deleted as one of many.
+pub(in crate::ui) fn hide_undo(ctx: &egui::Context, id: i64) {
+    ctx.data_mut(|d| d.insert_temp(Id::new(HIDDEN_UNDO), id));
+}
+
 pub(in crate::ui) fn render_toast(ctx: &egui::Context, state: &mut RewindUiState, now: f64, modal_blocking: bool) {
     let last_id = Id::new("toast_last");
     let live = current(ctx, state, now);

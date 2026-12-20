@@ -60,7 +60,7 @@ impl ScrubPictures {
 
     /// Shown at another size (window resized, fullscreen).
     pub(crate) fn set_size(&mut self, size: (u32, u32)) {
-        if size.0.abs_diff(self.size.0) >= 32 || size.1.abs_diff(self.size.1) >= 32 {
+        if size != self.size {
             self.size = size;
             self.engine.resize(size);
         }

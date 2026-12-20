@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BIND_UNORDERED_ACCESS,
     D3D11_BUFFER_DESC, D3D11_SUBRESOURCE_DATA, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_IMMUTABLE,
 };
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
 
 /// What both programs get: the size of the picture and one number.
 const HEAD: &str = r#"
@@ -79,15 +79,20 @@ pub struct GpuEffect {
 impl GpuEffect {
     /// `strength` from 0 to 1; `None` at 0, when there is nothing to do.
     pub fn sharpen(device: &ID3D11Device, size: (u32, u32), strength: f32) -> Option<Self> {
-        if strength > 0.0 { Self::new(device, SHARPEN, size, strength) } else { None }
+        Self::sharpen_as(device, size, strength, DXGI_FORMAT_B8G8R8A8_UNORM)
+    }
+
+    /// The same, with its picture in `format`.
+    pub fn sharpen_as(device: &ID3D11Device, size: (u32, u32), strength: f32, format: DXGI_FORMAT) -> Option<Self> {
+        if strength > 0.0 { Self::new(device, SHARPEN, size, strength, format) } else { None }
     }
 
     pub fn tone_map(device: &ID3D11Device, size: (u32, u32)) -> Option<Self> {
         // Ordinary white is 200 nits.
-        Self::new(device, TONE_MAP, size, 1.0 / 2.5)
+        Self::new(device, TONE_MAP, size, 1.0 / 2.5, DXGI_FORMAT_B8G8R8A8_UNORM)
     }
 
-    fn new(device: &ID3D11Device, code: &str, size: (u32, u32), amount: f32) -> Option<Self> {
+    fn new(device: &ID3D11Device, code: &str, size: (u32, u32), amount: f32, format: DXGI_FORMAT) -> Option<Self> {
         if size.0 < 2 || size.1 < 2 {
             return None;
         }
@@ -113,7 +118,7 @@ impl GpuEffect {
                 Height: size.1,
                 MipLevels: 1,
                 ArraySize: 1,
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                Format: format,
                 SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
                 Usage: D3D11_USAGE_DEFAULT,
                 BindFlags: uses as u32,

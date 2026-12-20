@@ -41,9 +41,8 @@ impl ScrubView {
     }
 
     /// The video is drawn this large now.
-    pub(super) fn set_size(&mut self, rect: Rect, ppp: f32) {
-        let px = |v: f32| ((v * ppp).round() as u32).max(64);
-        self.size = (px(rect.width()), px(rect.height()));
+    pub(super) fn set_size(&mut self, size: (u32, u32)) {
+        self.size = size;
         if let Some(p) = &mut self.pics {
             p.set_size(self.size);
         }

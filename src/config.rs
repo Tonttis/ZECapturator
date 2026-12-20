@@ -32,6 +32,9 @@ pub struct TrashedFolder {
     pub deleted_at_unix: i64,
     /// Folders that were inside it (paths relative to it) and their clips.
     pub subfolders: Vec<TrashedSubfolder>,
+    /// The clips were deleted along with it and come back with it.
+    #[serde(default)]
+    pub with_clips: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

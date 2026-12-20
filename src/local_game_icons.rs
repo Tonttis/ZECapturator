@@ -115,19 +115,21 @@ pub fn queue_exe_icon(game: &DetectedGame) {
     if game.hwnd == 0 || !is_fetchable_game(&game.display_name) {
         return;
     }
-    static SEEN: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+    // Per window: some games open another program's window first.
+    static SEEN: OnceLock<Mutex<HashMap<(String, isize), Instant>>> = OnceLock::new();
     {
         let mut seen = SEEN
             .get_or_init(|| Mutex::new(HashMap::new()))
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if seen
-            .get(&game.display_name)
+            .get(&(game.display_name.clone(), game.hwnd))
             .is_some_and(|t| t.elapsed() < REQUEUE_AFTER)
         {
             return;
         }
-        seen.insert(game.display_name.clone(), Instant::now());
+        seen.retain(|_, t| t.elapsed() < REQUEUE_AFTER);
+        seen.insert((game.display_name.clone(), game.hwnd), Instant::now());
     }
     static JOBS: OnceLock<Mutex<mpsc::Sender<(String, isize)>>> = OnceLock::new();
     let tx = JOBS.get_or_init(|| {
@@ -139,15 +141,8 @@ pub fn queue_exe_icon(game: &DetectedGame) {
                     let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
                 }
                 while let Ok((name, hwnd)) = rx.recv() {
-                    let out = local_icon_path_for_game(&name);
-                    if out.exists() {
-                        continue;
-                    }
-                    let Some(exe) = exe_path_for_hwnd(hwnd) else {
-                        continue;
-                    };
-                    if let Some(img) = extract_exe_icon(&exe, EXE_ICON_PX) {
-                        let _ = save_png(&img, &out);
+                    if let Some(exe) = exe_path_for_hwnd(hwnd) {
+                        save_icon_of(&exe, &local_icon_path_for_game(&name));
                     }
                 }
             });
@@ -156,6 +151,51 @@ pub fn queue_exe_icon(game: &DetectedGame) {
     if let Ok(tx) = tx.lock() {
         let _ = tx.send((game.display_name.clone(), game.hwnd));
     }
+}
+
+/// Saves the icon of the game `exe` belongs to, unless there is one already.
+/// An anti-cheat program that starts the game has its own logo: it is never
+/// saved, and replaced where an older version saved it.
+fn save_icon_of(exe: &Path, out: &Path) {
+    let guard = if is_anti_cheat(exe) { Some(exe.to_path_buf()) } else { neighbours(exe).into_iter().find(|p| is_anti_cheat(p)) };
+    if out.exists() {
+        let logo = guard.as_ref().and_then(|g| extract_exe_icon(g, EXE_ICON_PX));
+        let saved = logo.is_some().then(|| image::open(out).ok()).flatten().map(|i| i.to_rgba8());
+        if logo.is_none() || saved != logo {
+            return;
+        }
+        let _ = std::fs::remove_file(out);
+    }
+    let game = if is_anti_cheat(exe) { protected_game(exe) } else { Some(exe.to_path_buf()) };
+    if let Some(img) = game.and_then(|g| extract_exe_icon(&g, EXE_ICON_PX)) {
+        let _ = save_png(&img, out);
+    }
+}
+
+fn stem_of(exe: &Path) -> String {
+    exe.file_stem().map(|s| s.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
+}
+
+const GUARD_ENDINGS: [&str; 4] = ["_eac_eos", "_eac", "_be", "_battleye"];
+
+fn is_anti_cheat(exe: &Path) -> bool {
+    let stem = stem_of(exe);
+    GUARD_ENDINGS.iter().any(|e| stem.ends_with(e))
+        || ["easyanticheat", "start_protected_game", "beservice", "belauncher"].iter().any(|n| stem.starts_with(n))
+}
+
+/// The other programs in the same folder.
+fn neighbours(exe: &Path) -> Vec<PathBuf> {
+    let files = exe.parent().and_then(|dir| std::fs::read_dir(dir).ok());
+    let paths = files.into_iter().flatten().flatten().take(500).map(|f| f.path());
+    paths.filter(|p| p != exe && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))).collect()
+}
+
+/// "Game_EAC.exe" starts "Game.exe" next to it.
+fn protected_game(guard: &Path) -> Option<PathBuf> {
+    let stem = stem_of(guard);
+    let game = GUARD_ENDINGS.iter().find_map(|e| stem.strip_suffix(e))?;
+    neighbours(guard).into_iter().find(|p| stem_of(p) == game)
 }
 
 /// UI worker side: the local icon for `game_name`, if there is one. Checks the
@@ -542,6 +582,26 @@ mod tests {
         assert_eq!(normalize_game_name("Counter-Strike 2"), "counterstrike2");
         assert_eq!(normalize_game_name("  ELDEN RING™ "), "eldenring");
         assert_eq!(normalize_game_name("Baldur's Gate 3"), "baldursgate3");
+    }
+
+    #[test]
+    fn the_anti_cheat_logo_is_never_the_icon_of_a_game() {
+        let dir = std::env::temp_dir().join(format!("rewind-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let windir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()));
+        let (game, guard, out) = (dir.join("Game-Shipping.exe"), dir.join("Game-Shipping_EAC_EOS.exe"), dir.join("game.png"));
+        std::fs::copy(windir.join("explorer.exe"), &game).unwrap();
+        std::fs::copy(windir.join("regedit.exe"), &guard).unwrap();
+        let icon = |exe: &Path| extract_exe_icon(exe, EXE_ICON_PX).unwrap();
+        let saved = || image::open(&out).unwrap().to_rgba8();
+        assert!(is_anti_cheat(&guard) && !is_anti_cheat(&game));
+
+        save_icon_of(&guard, &out);
+        assert!(saved() == icon(&game), "started by the anti-cheat");
+        save_png(&icon(&guard), &out).unwrap();
+        save_icon_of(&game, &out);
+        assert!(saved() == icon(&game), "a wrong one is replaced");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

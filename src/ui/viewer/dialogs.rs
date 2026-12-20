@@ -22,7 +22,7 @@ pub(super) fn render_trim_replace_confirm(state: &mut RewindUiState, f: &ViewerF
             action_row::save_edits(state, f, l, true);
         }
         rewind::ui_kit::DialogOutcome::Cancelled => state.trim_replace_confirm = None,
-        rewind::ui_kit::DialogOutcome::Open => {}
+        rewind::ui_kit::DialogOutcome::Open | rewind::ui_kit::DialogOutcome::Other => {}
     }
 }
 
@@ -49,7 +49,7 @@ pub(super) fn render_discard_prompt(state: &mut RewindUiState, f: &ViewerFrame) 
                 }
             }
             rewind::ui_kit::DialogOutcome::Cancelled => state.edit_discard_prompt_open = false,
-            rewind::ui_kit::DialogOutcome::Open => {}
+            rewind::ui_kit::DialogOutcome::Open | rewind::ui_kit::DialogOutcome::Other => {}
         }
     }
 }

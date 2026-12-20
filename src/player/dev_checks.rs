@@ -440,3 +440,38 @@ mod sound_level {
         }
     }
 }
+
+#[cfg(test)]
+mod shrink {
+    use super::*;
+    /// Compares ways to shrink a picture to the window:
+    /// `REWIND_TEST_CLIP=<mp4> REWIND_DUMP_DIR=<dir> REWIND_DUMP_FROM=<s> cargo test --lib shrink_compare -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn shrink_compare() {
+        let (Ok(clip), Ok(dir)) = (std::env::var("REWIND_TEST_CLIP"), std::env::var("REWIND_DUMP_DIR")) else { return };
+        let at: f32 = std::env::var("REWIND_DUMP_FROM").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+        let shot = |w: u32, h: u32| {
+            let mut r = VideoReader::open(Path::new(&clip), false).expect("open");
+            r.set_target_dims(w, h);
+            let pool = FrameBufferPool::new();
+            r.seek(at);
+            let t = Instant::now();
+            let Some((pts, Picture::Image(f))) = r.next_frame_at(at, &pool, &AtomicBool::new(false)) else { panic!("no frame") };
+            println!("{w}x{h}: {:?} at {pts}, {:?}", f.size, t.elapsed());
+            let t = Instant::now();
+            let mut n = 0;
+            while n < 120 && r.next_frame_at(0.0, &pool, &AtomicBool::new(false)).is_some() {
+                n += 1;
+            }
+            println!("  {:.2} ms a frame", t.elapsed().as_secs_f32() * 1000.0 / n.max(1) as f32);
+            image::RgbaImage::from_raw(f.size[0] as u32, f.size[1] as u32, f.as_raw().to_vec()).expect("img")
+        };
+        let full = shot(3840, 2160);
+        full.save(format!("{dir}/full.png")).unwrap();
+        shot(984, 554).save(format!("{dir}/exact.png")).unwrap();
+        let steps = shot(1024, 576);
+        image::imageops::resize(&steps, 984, 554, image::imageops::FilterType::Triangle).save(format!("{dir}/steps.png")).unwrap();
+        image::imageops::resize(&full, 984, 554, image::imageops::FilterType::CatmullRom).save(format!("{dir}/ideal.png")).unwrap();
+    }
+}

@@ -109,7 +109,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut RewindUiState, now_secs: f64) {
                 }
             }
             DialogOutcome::Cancelled => state.clean.confirm_empty_trash = false,
-            DialogOutcome::Open => {}
+            DialogOutcome::Open | DialogOutcome::Other => {}
         }
     }
 }
@@ -258,8 +258,10 @@ pub(in crate::ui) fn restore(ctx: &egui::Context, state: &mut RewindUiState, id:
 /// Asks before something goes for good.
 pub(super) fn confirm(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
     let Some(what) = state.clean.forever.clone() else { return };
+    let with_clips = |name: &str| state.snapshot.config.trashed_folders.iter().any(|t| t.name == name && t.with_clips);
     let (title, text) = match &what {
         Forever::Clip(_) => ("Delete this clip forever?", "It is removed from your PC. This can't be undone."),
+        Forever::Folder(name) if with_clips(name) => ("Delete this folder forever?", "Its clips stay in the Trash."),
         Forever::Folder(_) => ("Delete this folder forever?", "Its clips stay in your library."),
     };
     let ask = ConfirmDialog::new("delete_forever", tr_ui(title), tr_ui(text))
@@ -280,6 +282,16 @@ pub(super) fn confirm(ctx: &egui::Context, state: &mut RewindUiState, now_secs: 
             take(state, id);
             state.dispatch_ipc(IpcRequest::DeleteForever { id }, now_secs);
             move_on(ctx, state, id, next, now_secs);
+        }
+    }
+}
+
+/// Puts the clips that were deleted along with a folder back in the library.
+pub(super) fn restore_clips(state: &mut RewindUiState, ids: &[i64], now_secs: f64) {
+    for &id in ids {
+        if let Some(clip) = take(state, id) {
+            state.snapshot.clips.push(clip);
+            state.dispatch_ipc(IpcRequest::UndoDelete { id }, now_secs);
         }
     }
 }

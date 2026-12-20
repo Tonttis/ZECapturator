@@ -238,7 +238,12 @@ impl Worker {
             PlayerCmd::SetPlaying(_) => {}
             PlayerCmd::Seek(t) => self.seek = Some(t),
             PlayerCmd::SetTargetDims(w, h) => {
+                let before = self.video.effective_out_dims();
                 self.video.set_target_dims(w, h);
+                // The picture that stands still is made again in the new size.
+                if !self.playing && self.seek.is_none() && self.video.effective_out_dims() != before {
+                    self.seek = Some(self.position());
+                }
                 if !self.video.zero_copy {
                     let (w, h) = self.video.effective_out_dims();
                     self.queue_max = buffer_capacity_for_dims(w, h);

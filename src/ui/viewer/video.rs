@@ -8,13 +8,13 @@ use super::*;
 /// The video with the player controls on top, as large as fits into `area`.
 pub(super) fn render_video(ui: &mut Ui, state: &mut RewindUiState, f: &ViewerFrame, l: &ModalLayout, area: Rect) {
     ui.allocate_rect(area, Sense::hover());
-    let size = state.player.picture_size().or_else(|| l.modal_thumb.as_ref().map(|t| t.size()));
+    let size = state.player.shape(f.clip).or_else(|| l.modal_thumb.as_ref().map(|t| t.size()));
     let (rect, nearest) = match size {
         Some(size) => fit(state, area, size, l.ppp),
         None => (area, false),
     };
     if size.is_some() {
-        prepare(state, rect, nearest, l.ppp);
+        prepare(ui.ctx(), state, rect, nearest, l.ppp);
     }
     paint_picture(ui, state, l, rect, VIDEO_RADIUS, nearest);
     let mut over = ui.new_child(egui::UiBuilder::new().max_rect(rect));
@@ -64,20 +64,35 @@ pub(super) fn texture_filter(nearest: bool) -> TextureOptions {
     if nearest { TextureOptions::NEAREST } else { TextureOptions::LINEAR }
 }
 
-/// Asks the decoder for pictures of the size shown, in steps of 64 pixels, and
-/// has the one on screen drawn with the right filter.
-pub(super) fn prepare(state: &mut RewindUiState, rect: Rect, nearest: bool, ppp: f32) {
+/// A window being resized asks for new pictures once it rests this long.
+const REST_SECS: f64 = 0.12;
+
+/// Asks the decoder for pictures of exactly the size shown, so they are never
+/// stretched, and has the one on screen drawn with the right filter.
+pub(super) fn prepare(ctx: &egui::Context, state: &mut RewindUiState, rect: Rect, nearest: bool, ppp: f32) {
     if state.full_motion.is_none() {
-        state.scrub.set_size(rect, ppp);
         let most = if state.is_eco_active() { 1920 } else { 3840 };
-        let steps = |points: f32, least: u32| ((points * ppp).ceil() as u32).next_multiple_of(64).clamp(least, most);
-        let target = (steps(rect.width(), 256), steps(rect.height(), 144));
-        let player = &mut state.player;
-        let differs = target.0.abs_diff(player.target.0) >= 64 || target.1.abs_diff(player.target.1) >= 64;
-        // Zero-copy pictures always have their full size.
-        if let Some(decoder) = player.decoder.as_ref().filter(|_| differs && !player.is_zero_copy()) {
-            decoder.set_target_dims(target.0, target.1);
-            player.target = target;
+        let px = |points: f32| ((points * ppp).round() as u32).clamp(64, most);
+        let target = (px(rect.width()), px(rect.height()));
+        let now = ctx.input(|i| i.time);
+        let since = ctx.data_mut(|d| {
+            let last = d.get_temp_mut_or(Id::new("video_size"), (target, now));
+            if last.0 != target {
+                *last = (target, now);
+            }
+            now - last.1
+        });
+        let first = state.player.target == (0, 0);
+        if first || since >= REST_SECS {
+            state.scrub.set_size(target);
+            let player = &mut state.player;
+            // Zero-copy pictures always have their full size.
+            if let Some(decoder) = player.decoder.as_ref().filter(|_| target != player.target && !player.is_zero_copy()) {
+                decoder.set_target_dims(target.0, target.1);
+                player.target = target;
+            }
+        } else if state.player.target != target {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(REST_SECS));
         }
     }
     let player = &mut state.player;

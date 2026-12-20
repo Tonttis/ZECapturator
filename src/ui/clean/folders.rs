@@ -242,8 +242,9 @@ pub(super) fn rename(state: &mut RewindUiState, old: &str, new_leaf: &str, now_s
 }
 
 /// Moves the folder and everything inside it to the Trash as one item. Its
-/// clips stay in the library, unfiled, and go back if it is restored.
-pub(super) fn delete(state: &mut RewindUiState, path: &str, now_secs: f64) {
+/// clips stay in the library, unfiled, or go to the Trash too (`with_clips`);
+/// either way they go back into it if it is restored. Returns the clips.
+pub(super) fn delete(state: &mut RewindUiState, path: &str, with_clips: bool, now_secs: f64) -> Vec<i64> {
     let ids_in = |p: &str| -> Vec<i64> {
         state.snapshot.clips.iter().filter(|c| c.collection.as_deref() == Some(p)).map(|c| c.id).collect()
     };
@@ -268,10 +269,19 @@ pub(super) fn delete(state: &mut RewindUiState, path: &str, now_secs: f64) {
     cfg.trashed_folders.retain(|t| t.name != path && now_unix - t.deleted_at_unix < keep);
     cfg.trashed_folders.insert(
         0,
-        TrashedFolder { name: path.to_owned(), clip_ids: own, deleted_at_unix: now_unix, subfolders },
+        TrashedFolder { name: path.to_owned(), clip_ids: own, deleted_at_unix: now_unix, subfolders, with_clips },
     );
     state.push_config_update(now_secs);
     move_clips_quiet(state, &all_ids, None, now_secs);
+    if with_clips {
+        for &id in &all_ids {
+            if let Some(c) = state.snapshot.clips.iter().find(|c| c.id == id).cloned() {
+                state.snapshot.trashed_clips.insert(0, c);
+            }
+            state.dispatch_ipc(IpcRequest::DeleteClip { id }, now_secs);
+        }
+        state.selected_clips.retain(|id| !all_ids.contains(id));
+    }
     announce(state, "Folder moved to Trash", now_secs);
     if let LibraryView::Folder(v) = &state.clean.view {
         if is_within(v, path) {
@@ -281,6 +291,7 @@ pub(super) fn delete(state: &mut RewindUiState, path: &str, now_secs: f64) {
             };
         }
     }
+    all_ids
 }
 
 /// Brings a folder (and its subfolders) back from the Trash and files their
@@ -304,6 +315,11 @@ pub(super) fn restore(state: &mut RewindUiState, name: &str, now_secs: f64) {
             folders.push(p.clone());
         }
         files.push((p, s.clip_ids.clone()));
+    }
+    if t.with_clips {
+        for (_, ids) in &files {
+            super::trash::restore_clips(state, ids, now_secs);
+        }
     }
     disk_folders(state, files.iter().map(|(p, _)| p.clone()).collect(), Vec::new());
     state.snapshot.config.library_folders = folders;
@@ -364,35 +380,34 @@ pub(super) fn move_clips(state: &mut RewindUiState, ids: &[i64], folder: Option<
     }
 }
 
-/// Confirmation for deleting a folder.
+/// Confirmation for deleting a folder. With clips inside it asks what should
+/// happen to them.
 pub(super) fn render_dialogs(ctx: &egui::Context, state: &mut RewindUiState, now_secs: f64) {
     let Some(name) = state.clean.delete_folder.clone() else {
         return;
     };
     let n: usize = folder_list(state).iter().filter(|f| is_within(f, &name)).map(|f| clip_count_in(state, f)).sum();
-    let subs = folder_list(state).iter().filter(|f| *f != &name && is_within(f, &name)).count();
-    let message = if subs > 0 {
-        format!("{} {subs} {}", tr_ui("It moves to the Trash with the"), tr_ui(if subs == 1 { "folder inside it. Clips stay in your library." } else { "folders inside it. Clips stay in your library." }))
-    } else if n == 0 {
-        tr_ui("It moves to the Trash, where you can restore it.").to_owned()
-    } else if n == 1 {
-        tr_ui("It moves to the Trash. The clip inside stays in your library.").to_owned()
-    } else {
-        format!("{} {} {}", tr_ui("It moves to the Trash. The"), n, tr_ui("clips inside stay in your library."))
-    };
     let title = format!("{} \u{201c}{}\u{201d} {}", tr_ui("Move"), leaf(&name), tr_ui("to the Trash?"));
-    let outcome = ConfirmDialog::new(("clean_delete_folder", &name), &title, &message)
-        .confirm(tr_ui("Delete"))
-        .cancel(tr_ui("Cancel"))
-        .destructive()
-        .show(ctx);
-    match outcome {
-        DialogOutcome::Confirmed => {
-            state.clean.delete_folder = None;
-            delete(state, &name, now_secs);
-        }
-        DialogOutcome::Cancelled => state.clean.delete_folder = None,
-        DialogOutcome::Open => {}
+    let inside = format!("{}: {n}. {}", tr_ui("Clips inside"), tr_ui("Keep them in your library, or move them to the Trash too?"));
+    let mut ask = ConfirmDialog::new(
+        ("clean_delete_folder", &name),
+        &title,
+        if n == 0 { tr_ui("It moves to the Trash, where you can restore it.") } else { &inside },
+    )
+    .cancel(tr_ui("Cancel"));
+    ask = if n == 0 { ask.confirm(tr_ui("Delete")).destructive() } else { ask.confirm(tr_ui("Keep the clips")).or_danger(tr_ui("Delete the clips too")) };
+    let outcome = ask.show(ctx);
+    if outcome == DialogOutcome::Open {
+        return;
+    }
+    state.clean.delete_folder = None;
+    if outcome == DialogOutcome::Cancelled {
+        return;
+    }
+    let with_clips = outcome == DialogOutcome::Other;
+    let ids = delete(state, &name, with_clips, now_secs);
+    if let Some(last) = ids.last().filter(|_| with_clips) {
+        crate::ui::toast::hide_undo(ctx, *last);
     }
 }
 

@@ -96,8 +96,7 @@ impl VideoReader {
         if self.blitter.is_none() {
             return if scale <= 0.5 { (w / 2, h / 2) } else { (w, h) };
         }
-        let scaled = |v: u32| (((f64::from(v) * scale).round() as u32).max(64) & !1).min(v);
-        (scaled(w), scaled(h))
+        fit_exactly((w, h), (tw, th), scale)
     }
 
     /// Goes to the key frame before `secs`.
@@ -255,6 +254,17 @@ impl VideoReader {
     }
 }
 
+/// The size of a picture made smaller by `scale`. Where the wanted size is
+/// rounded a little differently it wins: a picture one pixel off would be
+/// stretched on screen and look soft.
+fn fit_exactly((w, h): (u32, u32), (tw, th): (u32, u32), scale: f64) -> (u32, u32) {
+    let scaled = |v: u32, wanted: u32| {
+        let size = ((f64::from(v) * scale).round() as u32).max(64);
+        if size.abs_diff(wanted) <= 2 { wanted } else { size }.min(v)
+    };
+    (scaled(w, tw), scaled(h, th))
+}
+
 /// Opens the pictures of a clip, as NV12 or, with `converted`, as BGRA that
 /// Windows converts for us.
 fn source(path: &Path, gpu: Option<&IMFDXGIDeviceManager>, converted: bool) -> Result<IMFSourceReader, String> {
@@ -319,5 +329,24 @@ fn read_format(reader: &IMFSourceReader) -> Option<Format> {
             full_range: t.GetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE).is_ok_and(|r| r == MFNominalRange_0_255.0 as u32),
             nv12,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_exactly;
+
+    #[test]
+    fn pictures_get_the_very_size_asked_for() {
+        let fit = |of: (u32, u32), to: (u32, u32)| {
+            let scale = (f64::from(to.0) / f64::from(of.0)).min(f64::from(to.1) / f64::from(of.1)).min(1.0);
+            fit_exactly(of, to, scale)
+        };
+        for to in [(984, 553), (984, 554), (983, 553), (1001, 563)] {
+            assert_eq!(fit((1920, 1080), to), to);
+        }
+        // Never larger than it is, and never out of shape.
+        assert_eq!(fit((1920, 1080), (2560, 1440)), (1920, 1080));
+        assert_eq!(fit((1080, 1920), (960, 960)), (540, 960));
     }
 }

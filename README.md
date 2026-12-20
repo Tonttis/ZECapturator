@@ -16,6 +16,7 @@ No account. No ads. No uploads.
 
 - **Instant clips:** save the last 15 seconds to 30 minutes, or record a whole session
 - **Any game:** full screen, borderless or windowed
+- **Light:** about 50 MB of memory while you play. Your graphics card does the recording
 - **Library:** sorted by game, with folders, favorites and search
 - **Separate sound tracks:** game, microphone and other apps
 - **Small files:** choose a size and the clip fits
@@ -56,19 +57,21 @@ and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 All of them can be changed in the settings.
 
-## How it compares
+## Rewind vs Medal, NVIDIA App and OBS
 
 | | Rewind | Medal | NVIDIA App | OBS |
 | --- | :---: | :---: | :---: | :---: |
-| Saves the last moments | Yes | Yes | Yes | Yes |
-| Works without an account | Yes | No | Yes | Yes |
-| No ads | Yes | No | Yes | Yes |
-| Any graphics card | Yes | Yes | No | Yes |
-| Clip library | Yes | Yes | Yes | No |
-| Editor with several tracks | Yes | Yes | No | No |
-| Open source | Yes | No | No | Yes |
+| Completely free, no ads | ✅ | ❌ | ✅ | ✅ |
+| Works without an account | ✅ | ❌ | ✅ | ✅ |
+| No watermark on shared clips | ✅ | ❌ | ✅ | ✅ |
+| Open source | ✅ | ❌ | ❌ | ✅ |
+| Any graphics card | ✅ | ✅ | ❌ | ✅ |
+| Clip library | ✅ | ✅ | ✅ | ❌ |
+| Editor with several tracks | ✅ | ✅ | ❌ | ❌ |
+| Puts nothing inside your game | ✅ | ⚠️ | ⚠️ | ⚠️ |
+| Longest instant clip | 30 min | 20 min | 20 min | Any |
 
-<sub>The free versions, as of December 2026.</sub>
+<sub>The free versions, as of December 2026. ⚠️ depends on the recording method and overlay.</sub>
 
 ## Rebuilt from the ground up
 
@@ -82,14 +85,25 @@ then almost everything has been redesigned and rewritten.
 | **Editor** | Basic cuts | Full video editor |
 | **Clip length** | 5 minutes | 30 minutes |
 | **Deleted clips** | 8 seconds to undo | Trash |
-| **Backups** | No | Automatic |
-| **Noise reduction** | No | Yes |
-| **Push to talk** | No | Yes |
-| **Settings for each game** | No | Yes |
+| **Backups** | ❌ | ✅ Automatic |
+| **Noise reduction** | ❌ | ✅ |
+| **Push to talk** | ❌ | ✅ |
+| **Settings for each game** | ❌ | ✅ |
 
 <sub>Compared with version 1.6.1.</sub>
 
 ## Questions
+
+<details>
+<summary><b>Is Rewind a good alternative to Medal, ShadowPlay or Outplayed?</b></summary>
+<br />
+
+Yes, if you want your clips on your own PC. Rewind is a free and open source
+instant replay app for Windows 11 that works with NVIDIA, AMD and Intel graphics
+cards. It has a clip library and a full video editor, with no account and no ads.
+Medal is the better choice if you want a social feed and online hosting.
+
+</details>
 
 <details>
 <summary><b>Can I get banned for using it?</b></summary>

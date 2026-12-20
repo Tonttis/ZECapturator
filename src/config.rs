@@ -253,7 +253,9 @@ impl Default for AppConfig {
 /// What Discord takes without Nitro.
 pub const DEFAULT_COMPRESS_MB: u32 = 20;
 
-pub const DEFAULT_DISCORD_APP_ID: &str = "1574498981218746409";
+pub const DEFAULT_DISCORD_APP_ID: &str = "1584129210803298368";
+/// The original Rewind's own, which older versions saved.
+const OLD_DISCORD_APP_ID: &str = "1574498981218746409";
 
 /// Puts right what is missing in old files or was typed in by hand.
 pub fn normalize_loaded_config(mut cfg: AppConfig) -> AppConfig {
@@ -261,6 +263,9 @@ pub fn normalize_loaded_config(mut cfg: AppConfig) -> AppConfig {
     if !cfg.audio_tracks_v2_migrated {
         cfg.separate_audio_tracks = false;
         cfg.audio_tracks_v2_migrated = true;
+    }
+    if cfg.discord_app_id.trim() == OLD_DISCORD_APP_ID {
+        cfg.discord_app_id.clear();
     }
     let names = [
         (&mut cfg.discord_app_id, usual.discord_app_id),

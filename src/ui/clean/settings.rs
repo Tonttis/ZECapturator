@@ -5,6 +5,7 @@
 //! Discrete changes are sent at once with `push_config_update`; sliders and
 //! text fields are debounced through `pending_config_update`.
 
+mod about;
 mod app;
 mod audio;
 mod backups;
@@ -43,7 +44,7 @@ const GROUPS: [(&str, &[SettingsCategory]); 3] = [
         ],
     ),
     ("Games", &[SettingsCategory::Games, SettingsCategory::Detection]),
-    ("App", &[SettingsCategory::Storage, SettingsCategory::General]),
+    ("App", &[SettingsCategory::Storage, SettingsCategory::General, SettingsCategory::About]),
 ];
 
 /// Icon, title, one-line description, tabs and search keywords of a page.
@@ -118,9 +119,16 @@ fn meta(cat: SettingsCategory) -> PageMeta {
         C::General => (
             icons::SETTINGS,
             "General",
-            "Startup, language and updates.",
+            "Startup, language and help.",
             &[],
-            "general help log reset language discord rich presence activity status startup windows boot close tour welcome updates version github release install",
+            "general help log reset language discord rich presence activity status startup windows boot close tour welcome",
+        ),
+        C::About => (
+            icons::INFO,
+            "About Rewarp",
+            "Version, updates and who made it.",
+            &[],
+            "about updates version what's new github star release install discord community credits license privacy",
         ),
     };
     PageMeta { icon, title, desc, tabs, keywords }
@@ -197,55 +205,62 @@ fn render_nav(ui: &mut Ui, state: &mut RewarpUiState) {
 
     let query = state.settings_search.trim().to_lowercase();
     let item_font = FontId::new(14.0, FontFamily::Proportional);
-    for (heading, cats) in GROUPS {
-        let shown: Vec<SettingsCategory> = cats.iter().copied().filter(|c| matches(*c, &query)).collect();
-        if shown.is_empty() {
-            continue;
-        }
-        let (hr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
-        ui.painter().text(
-            Pos2::new(hr.left() + space::MD, hr.center().y),
-            Align2::LEFT_CENTER,
-            tr_ui(heading).to_uppercase(),
-            text::section(),
-            color::TEXT_DIM,
-        );
-        ui.add_space(space::XS);
-        for cat in shown {
-            let m = meta(cat);
-            let active = query.is_empty() && state.settings_category == cat;
-            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), NAV_ITEM_H), Sense::click());
-            let hover_t = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-            if active {
-                ui.painter().rect_filled(r, Rounding::same(radius::MD), color::RAISED);
-            } else if hover_t > 0.0 {
-                let fill = super::widgets::lerp(egui::Color32::TRANSPARENT, color::SURFACE, hover_t);
-                ui.painter().rect_filled(r, Rounding::same(radius::MD), fill);
+    // Scrolls in a window too low for all of it.
+    let bar = egui::scroll_area::ScrollBarVisibility::AlwaysHidden;
+    egui::ScrollArea::vertical().id_salt("clean_settings_groups").scroll_bar_visibility(bar).show(ui, |ui| {
+        for (heading, cats) in GROUPS {
+            let shown: Vec<SettingsCategory> = cats.iter().copied().filter(|c| matches(*c, &query)).collect();
+            if shown.is_empty() {
+                continue;
             }
-            let fg = if active { color::TEXT } else { color::TEXT_MUTED };
-            icons::paint(
-                ui.painter(),
-                Pos2::new(r.left() + space::MD + 8.0, r.center().y),
-                m.icon,
-                16.0,
-                if active { color::TEXT } else { color::TEXT_DIM },
-            );
+            let (hr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
             ui.painter().text(
-                Pos2::new(r.left() + space::MD + 26.0, r.center().y),
+                Pos2::new(hr.left() + space::MD, hr.center().y),
                 Align2::LEFT_CENTER,
-                tr_ui(m.title),
-                item_font.clone(),
-                fg,
+                tr_ui(heading).to_uppercase(),
+                text::section(),
+                color::TEXT_DIM,
             );
-            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                state.open_settings(cat, 0);
+            ui.add_space(space::XS);
+            for cat in shown {
+                let m = meta(cat);
+                let active = query.is_empty() && state.settings_category == cat;
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), NAV_ITEM_H), Sense::click());
+                let hover_t = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                if active {
+                    ui.painter().rect_filled(r, Rounding::same(radius::MD), color::RAISED);
+                } else if hover_t > 0.0 {
+                    let fill = super::widgets::lerp(egui::Color32::TRANSPARENT, color::SURFACE, hover_t);
+                    ui.painter().rect_filled(r, Rounding::same(radius::MD), fill);
+                }
+                let fg = if active { color::TEXT } else { color::TEXT_MUTED };
+                icons::paint(
+                    ui.painter(),
+                    Pos2::new(r.left() + space::MD + 8.0, r.center().y),
+                    m.icon,
+                    16.0,
+                    if active { color::TEXT } else { color::TEXT_DIM },
+                );
+                ui.painter().text(
+                    Pos2::new(r.left() + space::MD + 26.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    tr_ui(m.title),
+                    item_font.clone(),
+                    fg,
+                );
+                if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                    state.open_settings(cat, 0);
+                }
+                ui.add_space(2.0);
             }
-            ui.add_space(2.0);
+            ui.add_space(space::LG);
         }
-        ui.add_space(space::LG);
-    }
+    });
 
     // Version and daemon memory, pinned to the bottom of the column.
+    if ui.available_height() < 40.0 {
+        return;
+    }
     ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
         ui.add_space(space::LG);
         ui.horizontal(|ui| {
@@ -341,9 +356,13 @@ fn page_body(ui: &mut Ui, state: &mut RewarpUiState, cat: SettingsCategory, tab:
             app::folder(ui, state, now);
         }
         (C::Storage, _) => backups::page(ui, state, now),
+        (C::About, _) => {
+            about::updates(ui, state);
+            about::links(ui);
+            about::credits(ui);
+        }
         (C::General, _) => {
             app::general(ui, state, now);
-            app::updates(ui, state);
             app::help(ui, state, now);
         }
     }

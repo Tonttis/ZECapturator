@@ -10,6 +10,9 @@ use serde_json::{json, Value};
 const HELLO: u32 = 0;
 const MESSAGE: u32 = 1;
 
+/// Discord fetches the picture itself.
+const LOGO: &str = "https://raw.githubusercontent.com/reqonn/Rewarp/main/assets/icon.png";
+
 /// What others see.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Activity {
@@ -38,7 +41,7 @@ impl Activity {
             "state": self.state,
             "status_display_type": 0,
             "timestamps": { "start": self.since },
-            "assets": { "large_image": "rewind_logo", "large_text": "Rewarp — A clipping software" },
+            "assets": { "large_image": LOGO, "large_text": "Rewarp — A clipping software" },
         })
     }
 }
@@ -135,7 +138,7 @@ fn wait_for(pipe: &File, bytes: u32) -> Option<()> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::Pipes::PeekNamedPipe;
-    let end = Instant::now() + Duration::from_millis(600);
+    let end = Instant::now() + Duration::from_millis(1500);
     loop {
         let mut there = 0_u32;
         unsafe { PeekNamedPipe(HANDLE(pipe.as_raw_handle()), None, 0, None, Some(&mut there), None) }.ok()?;

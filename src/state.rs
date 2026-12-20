@@ -92,10 +92,11 @@ pub enum SettingsCategory {
     Detection,
     Storage,
     General,
+    About,
 }
 
 impl SettingsCategory {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Capture,
         Self::Clipping,
         Self::Screen,
@@ -105,6 +106,7 @@ impl SettingsCategory {
         Self::Detection,
         Self::Storage,
         Self::General,
+        Self::About,
     ];
 }
 

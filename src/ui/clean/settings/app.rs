@@ -6,11 +6,10 @@ use rewarp::game_detector::normalize_game_entry;
 use rewarp::ipc::IpcRequest;
 use rewarp::ui_kit::theme::{color, space};
 use rewarp::ui_kit::{Button, ButtonKind, ConfirmDialog, DialogOutcome, Toggle};
-use rewarp::updater::{open_url, CURRENT_VERSION, RELEASES_PAGE_URL};
 
 use super::kit::{self, card, divider, row};
 use super::{commit, commit_soon};
-use crate::state::{NavTab, RewarpUiState, UpdateStatus};
+use crate::state::{NavTab, RewarpUiState};
 use crate::ui::tr_ui;
 
 // ---------------------------------------------------------------------------
@@ -405,19 +404,6 @@ pub(super) fn help(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
             }
         });
         divider(ui);
-        row(ui, "Like Rewarp?", tr_ui("A star helps others find it."), |ui| {
-            if ui.add(Button::secondary(tr_ui("Star on GitHub"))).clicked() {
-                open_url(rewarp::updater::HOME_PAGE_URL);
-            }
-        });
-        divider(ui);
-        // The credit the license asks for, see NOTICE.md.
-        row(ui, "About this app", tr_ui("Made by reqonn, based on Rewind by BioBuch. Free software under the GPL v3, without warranty."), |ui| {
-            if ui.add(Button::secondary(tr_ui("License"))).clicked() {
-                open_url("https://github.com/reqonn/Rewarp/blob/main/NOTICE.md");
-            }
-        });
-        divider(ui);
         row(ui, "Reset settings", tr_ui("Your clips and folders stay."), |ui| {
             if ui.add(Button::new(tr_ui("Reset"), ButtonKind::Danger)).clicked() {
                 state.clean.confirm_reset = true;
@@ -437,50 +423,4 @@ pub(super) fn help(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
         commit(state, now);
     }
     state.clean.confirm_reset = ask == DialogOutcome::Open;
-}
-
-// ---------------------------------------------------------------------------
-// Updates
-// ---------------------------------------------------------------------------
-
-pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
-    card(ui, "Updates", |ui| {
-        let status = match &state.update_status {
-            UpdateStatus::Idle => tr_ui("See if a newer version is out.").to_owned(),
-            UpdateStatus::Checking => tr_ui("Checking GitHub releases…").to_owned(),
-            UpdateStatus::UpToDate => tr_ui("You're up to date.").to_owned(),
-            UpdateStatus::Available(info) => format!("{} {}", info.tag_name, tr_ui("is available.")),
-            UpdateStatus::Downloading(info) => format!("{} {}…", tr_ui("Downloading"), info.tag_name),
-            UpdateStatus::Error(_, err) => format!("{} {err}", tr_ui("Update failed:")),
-            UpdateStatus::CheckFailed(err) => err.clone(),
-        };
-        let busy = matches!(state.update_status, UpdateStatus::Checking | UpdateStatus::Downloading(_));
-        let offer = match &state.update_status {
-            UpdateStatus::Available(info) | UpdateStatus::Error(info, _) => Some(info.clone()),
-            _ => None,
-        };
-        let title = format!("Rewarp v{CURRENT_VERSION}");
-        row(ui, &title, &status, |ui| {
-            let label = if matches!(state.update_status, UpdateStatus::Checking) { "Checking…" } else { "Check now" };
-            let btn = Button::secondary(tr_ui(label));
-            if ui.add_enabled(!busy, btn).clicked() {
-                state.trigger_update_check(true);
-            }
-        });
-        if let Some(info) = offer {
-            divider(ui);
-            let label = format!("{} {}", tr_ui("Update to"), info.tag_name);
-            row(ui, &label, tr_ui("Downloads the installer and restarts Rewarp."), |ui| {
-                if ui.add(Button::primary(tr_ui("Update now"))).clicked() {
-                    state.start_update_install(info.clone());
-                }
-            });
-        }
-        divider(ui);
-        row(ui, "Release notes", "github.com/reqonn/Rewarp/releases", |ui| {
-            if ui.add(Button::secondary(tr_ui("Open releases"))).clicked() {
-                open_url(RELEASES_PAGE_URL);
-            }
-        });
-    });
 }

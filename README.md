@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="Rewind: clip your games, cut them, share them" width="100%" />
-
-<br />
+<p><img src="docs/images/banner.png" alt="Rewind: clip your games, cut them, share them" width="100%" /></p>
 
 <a href="https://github.com/reqonn/Rewind/releases/latest"><img src="https://img.shields.io/github/v/release/reqonn/Rewind?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
 <a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&labelColor=1c1c1f&logo=discord&logoColor=white" alt="Join the Discord" height="30" /></a>

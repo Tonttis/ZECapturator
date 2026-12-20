@@ -24,24 +24,20 @@ use std::time::{Duration, Instant};
 
 use image::imageops::FilterType;
 use image::RgbaImage;
-use windows::core::PWSTR;
-use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
     DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
     BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-use windows::Win32::System::Threading::{
-    GetCurrentThread, OpenProcess, QueryFullProcessImageNameW, SetThreadPriority,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, THREAD_PRIORITY_LOWEST,
-};
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, GetIconInfo, GetWindowThreadProcessId, PrivateExtractIconsW, HICON, ICONINFO,
+    DestroyIcon, GetIconInfo, PrivateExtractIconsW, HICON, ICONINFO,
 };
 
 use crate::config::AppConfig;
-use crate::game_detector::DetectedGame;
-use crate::win_ffi::reg_string;
+use crate::game_detector::{game_program_path, DetectedGame};
+use crate::win_ffi::{reg_string, window_pid};
 
 mod installed;
 
@@ -141,7 +137,7 @@ pub fn queue_exe_icon(game: &DetectedGame) {
                     let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
                 }
                 while let Ok((name, hwnd)) = rx.recv() {
-                    if let Some(exe) = exe_path_for_hwnd(hwnd) {
+                    if let Some(exe) = window_pid(hwnd).and_then(game_program_path) {
                         save_icon_of(&exe, &local_icon_path_for_game(&name));
                     }
                 }
@@ -252,31 +248,6 @@ fn save_png(img: &RgbaImage, out: &Path) -> Option<PathBuf> {
         return None;
     }
     Some(out.to_path_buf())
-}
-
-fn exe_path_for_hwnd(hwnd: isize) -> Option<PathBuf> {
-    unsafe {
-        let mut pid = 0_u32;
-        let _ = GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid));
-        if pid == 0 {
-            return None;
-        }
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = [0_u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(
-            handle,
-            PROCESS_NAME_WIN32,
-            PWSTR(buf.as_mut_ptr()),
-            &mut len,
-        )
-        .is_ok();
-        let _ = CloseHandle(handle);
-        if !ok || len == 0 {
-            return None;
-        }
-        Some(PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
-    }
 }
 
 /// Pulls the main icon out of an exe as RGBA at `size` x `size`. Returns None

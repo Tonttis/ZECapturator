@@ -16,7 +16,7 @@ No account. No ads. No uploads.
 
 - **Instant clips:** save the last 15 seconds to 30 minutes, or record a whole session
 - **Any game:** full screen, borderless or windowed
-- **Light:** about 50 MB of memory while you play. Your graphics card does the recording
+- **Light:** closing the window frees its memory. Only a small recorder stays, and your graphics card does the recording
 - **Library:** sorted by game, with folders, favorites and search
 - **Separate sound tracks:** game, microphone and other apps
 - **Small files:** choose a size and the clip fits
@@ -57,21 +57,20 @@ and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 All of them can be changed in the settings.
 
-## Rewind vs Medal, NVIDIA App and OBS
+## Rewind vs other clipping apps
 
-| | Rewind | Medal | NVIDIA App | OBS |
-| --- | :---: | :---: | :---: | :---: |
-| Completely free, no ads | ✅ | ❌ | ✅ | ✅ |
-| Works without an account | ✅ | ❌ | ✅ | ✅ |
-| No watermark on shared clips | ✅ | ❌ | ✅ | ✅ |
-| Open source | ✅ | ❌ | ❌ | ✅ |
-| Any graphics card | ✅ | ✅ | ❌ | ✅ |
-| Clip library | ✅ | ✅ | ✅ | ❌ |
-| Editor with several tracks | ✅ | ✅ | ❌ | ❌ |
-| Puts nothing inside your game | ✅ | ⚠️ | ⚠️ | ⚠️ |
-| Longest instant clip | 30 min | 20 min | 20 min | Any |
+| | Rewind | Medal | Insights | Outplayed | NVIDIA App | OBS |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| No ads | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| No paid plan | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| No account needed | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| No watermark on shared clips | ✅ | ❌ | ✅ | ⚠️ | ✅ | ✅ |
+| Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Any graphics card | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Clip library | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Editor with several tracks | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-<sub>The free versions, as of December 2026. ⚠️ depends on the recording method and overlay.</sub>
+<sub>The free versions, as of December 2026. ⚠️ you have to sign in to remove it.</sub>
 
 ## Rebuilt from the ground up
 

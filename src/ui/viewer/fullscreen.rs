@@ -22,7 +22,7 @@ pub(super) fn render_fullscreen(state: &mut RewarpUiState, f: &ViewerFrame, l: &
         let known = [clip.width as usize, clip.height as usize];
         let shape = size.unwrap_or(if known.contains(&0) { [1920, 1080] } else { known });
         let (rect, nearest) = video::fit(state, visible, shape, ppp);
-        video::prepare(ctx, state, rect, nearest, ppp);
+        video::prepare(ctx, state, rect, ppp);
         ui.data_mut(|d| {
             d.insert_temp(Id::new(swap::VIDEO_RECT), rect);
             d.insert_temp(Id::new(crate::ui::toast::CLEAR_BOTTOM), rect.bottom() - 72.0);

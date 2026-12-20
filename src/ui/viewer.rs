@@ -28,7 +28,7 @@ pub(in crate::ui) use actions::*;
 use clean::push_edit_state;
 use controls::*;
 use layout::ModalLayout;
-use video::{gl_paint, texture_filter};
+use video::gl_paint;
 
 pub(in crate::ui) fn format_file_size(bytes: u64) -> String {
     let mb = (bytes as f32) / (1024.0 * 1024.0);

@@ -14,7 +14,7 @@ pub(super) fn render_video(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFra
         None => (area, false),
     };
     if size.is_some() {
-        prepare(ui.ctx(), state, rect, nearest, l.ppp);
+        prepare(ui.ctx(), state, rect, l.ppp);
     }
     paint_picture(ui, state, l, rect, VIDEO_RADIUS, nearest);
     let mut over = ui.new_child(egui::UiBuilder::new().max_rect(rect));
@@ -60,20 +60,16 @@ pub(super) fn gl_paint(
     egui::PaintCallback { rect, callback: std::sync::Arc::new(callback) }
 }
 
-pub(super) fn texture_filter(nearest: bool) -> TextureOptions {
-    if nearest { TextureOptions::NEAREST } else { TextureOptions::LINEAR }
-}
-
 /// A window being resized asks for new pictures once it rests this long.
 const REST_SECS: f64 = 0.12;
 
 /// Asks the decoder for pictures of exactly the size shown, so they are never
-/// stretched, and has the one on screen drawn with the right filter.
-pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect, nearest: bool, ppp: f32) {
-    // On the way to fullscreen `rect` is where it ends up: the large picture is
-    // made meanwhile. On the way back it still moves.
+/// stretched.
+pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect, ppp: f32) {
+    // Not while it moves: that takes time, and the motion would stutter. Once
+    // in fullscreen there is no size to wait for.
     let full = state.modal_fullscreen;
-    if full || state.full_motion.is_none() {
+    if state.full_motion.is_none() {
         let most = if state.is_eco_active() { 1920 } else { 3840 };
         let px = |points: f32| ((points * ppp).round() as u32).clamp(64, most);
         let target = (px(rect.width()), px(rect.height()));
@@ -96,15 +92,6 @@ pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect
             }
         } else if state.player.target != target {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(REST_SECS));
-        }
-    }
-    let player = &mut state.player;
-    // One that is still too small is drawn smoothly, not in blocks.
-    let nearest = nearest && player.picture_size().is_some_and(|[w, h]| (w as u32, h as u32) == player.target);
-    if let Some(texture) = player.texture.as_mut().filter(|_| nearest != player.nearest) {
-        player.nearest = nearest;
-        if let Some(frame) = &player.frame {
-            texture.set(egui::ImageData::Color(frame.clone()), texture_filter(nearest));
         }
     }
 }

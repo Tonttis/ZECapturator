@@ -4,14 +4,18 @@
 
 use super::*;
 
-const SECS: f32 = 0.16;
+const SECS: f32 = 0.22;
+/// The most one frame moves it on. The frames around a change of the window's
+/// size take long; the motion waits for them instead of jumping ahead.
+const STEP_SECS: f32 = 0.018;
 
 /// A change of size that is being shown.
 pub(crate) struct FullMotion {
     /// Where the video was, in points of the window as it is now.
     from: Rect,
-    /// Set by the first frame drawn, so a slow resize cannot eat the motion.
-    started: Option<f64>,
+    /// How far it is (0-1), and when that was drawn.
+    done: f32,
+    drawn: Option<f64>,
     entering: bool,
 }
 
@@ -40,7 +44,7 @@ pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewarpUiState, raw: &
     let shown = ctx.data(|d| d.get_temp::<Rect>(Id::new(swap::VIDEO_RECT)));
     if let (Some(a), Some(b), Some(r), true) = (before, after, shown, state.selected_clip_id.is_some()) {
         let moved = Vec2::new((a.0 - b.0) as f32, (a.1 - b.1) as f32) / ppp;
-        state.full_motion = Some(FullMotion { from: r.translate(moved), started: None, entering: want });
+        state.full_motion = Some(FullMotion { from: r.translate(moved), done: 0.0, drawn: None, entering: want });
     }
     ctx.request_repaint();
 }
@@ -59,7 +63,9 @@ pub(super) fn step(ctx: &egui::Context, state: &mut RewarpUiState, to: Rect, now
         state.full_motion = None;
         return (to, 1.0);
     };
-    let t = crate::dev::motion_at().unwrap_or(((now - *m.started.get_or_insert(now)) as f32 / SECS).clamp(0.0, 1.0));
+    let since = m.drawn.replace(now).map_or(0.0, |at| (now - at) as f32);
+    m.done = advance(m.done, since);
+    let t = crate::dev::motion_at().unwrap_or(m.done);
     if t >= 1.0 {
         state.full_motion = None;
         // The picture may still have to be asked for in its new size.
@@ -67,7 +73,44 @@ pub(super) fn step(ctx: &egui::Context, state: &mut RewarpUiState, to: Rect, now
         return (to, 1.0);
     }
     ctx.request_repaint();
-    let e = ease_out_cubic(t);
+    let e = ease(t);
     let at = |a: Pos2, b: Pos2| a + (b - a) * e;
     (Rect::from_min_max(at(m.from.min, to.min), at(m.from.max, to.max)), e)
+}
+
+fn advance(done: f32, since: f32) -> f32 {
+    (done + since.clamp(0.0, STEP_SECS) / SECS).min(1.0)
+}
+
+/// Starts softly and ends softly, with most of the way in between.
+fn ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How far the video moves from frame to frame.
+    fn steps(frames: impl Iterator<Item = f32>) -> Vec<f32> {
+        let (mut t, mut out) = (0.0, Vec::new());
+        for since in frames {
+            let next = advance(t, since);
+            out.push(ease(next) - ease(t));
+            t = next;
+        }
+        assert!(t >= 1.0, "ends");
+        out
+    }
+
+    #[test]
+    fn a_slow_frame_does_not_make_it_jump() {
+        let even = steps(std::iter::repeat_n(1.0 / 60.0, 20));
+        let slow = steps([0.09, 1.0 / 60.0, 0.05].into_iter().chain(std::iter::repeat_n(1.0 / 60.0, 20)));
+        let most = |s: &[f32]| s.iter().copied().fold(0.0, f32::max);
+        assert!(most(&even) < 0.16, "{even:?}");
+        assert!(most(&slow) < 0.16, "{slow:?}");
+        assert!(even[0] < 0.01 && slow[0] < 0.01, "starts softly");
+    }
 }

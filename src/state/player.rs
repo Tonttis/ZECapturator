@@ -11,11 +11,9 @@ pub struct Player {
     pub zero_copy: Option<rewarp::player::ZeroCopyFrame>,
     /// Lets OpenGL get used to the decoder's textures before the first frame.
     pub warmup: Option<rewarp::player::ZeroCopyFrame>,
-    /// What `texture` was made of, to draw it with another filter.
+    /// What `texture` was made of. Its memory goes back to the decoder.
     pub frame: Option<Arc<ColorImage>>,
     pub frame_seq: u64,
-    /// One pixel of the picture is one of the screen: no smoothing.
-    pub nearest: bool,
     /// The size the decoder was asked for.
     pub target: (u32, u32),
     pub playing: bool,
@@ -37,7 +35,6 @@ impl Default for Player {
             warmup: None,
             frame: None,
             frame_seq: 0,
-            nearest: false,
             target: (0, 0),
             playing: false,
             pos_secs: 0.0,

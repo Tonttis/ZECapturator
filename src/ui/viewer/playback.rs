@@ -98,7 +98,8 @@ fn take_image(state: &mut RewarpUiState, f: &ViewerFrame) {
     }
     let image = Arc::new(image);
     let data = egui::ImageData::Color(image.clone());
-    let filter = texture_filter(player.nearest);
+    // On whole pixels this is as sharp as no smoothing at all.
+    let filter = TextureOptions::LINEAR;
     match &mut player.texture {
         Some(texture) if texture.size() == image.size => texture.set(data, filter),
         texture => *texture = Some(f.ctx.load_texture(format!("player_frame_{}", f.clip.id), data, filter)),

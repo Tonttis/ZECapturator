@@ -49,7 +49,7 @@ and a whole-file format buries the real change. Format only what you touch.
 7. **Own wording.** Plain, short, our own words; never copy another app's
    text. Made-up clip names show as "Untitled"; unknown games as "Unknown".
 8. **Nothing jumps.** Text keeps its position across states (no padding that
-   only appears on hover); animations are short (≤ 0.16 s) and never block. A
+   only appears on hover); animations are short (≤ 0.16 s, fullscreen 0.22 s) and never block. A
    window placed by its own size (centred, growing upwards) calls
    `ui_kit::settle`; scrolling pages use `clean::widgets::page_scroll`.
 9. **Don't ask what nobody needs to decide.** No formats, codecs or quality

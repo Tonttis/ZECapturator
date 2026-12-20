@@ -79,17 +79,38 @@ All of them can be changed in the settings.
 Rewind began as [BioBuch's Rewind](https://github.com/BioBuch/Rewind). Since
 then almost everything has been redesigned and rewritten.
 
-| | Original | Now |
+<details>
+<summary><b>Comparison to Rewind V1 by BioBuch</b></summary>
+<br />
+
+Both apps with the same clips. Left is version 1.6.1, right is ours.
+
+**Home**
+
+<img src="docs/images/v1-home.png" alt="Home page: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+
+**Player**
+
+<img src="docs/images/v1-player.png" alt="Clip player: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+
+**Editor**
+
+<img src="docs/images/v1-editor.png" alt="Editor: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+
+**What we improved and added**
+
+| | V1 by BioBuch | Ours |
 | --- | --- | --- |
 | **Editor** | Basic cuts | Full video editor |
 | **Clip length** | 5 minutes | 30 minutes |
 | **Deleted clips** | 8 seconds to undo | Trash |
+| **Game icons** | Needs an API key | ✅ Automatic |
 | **Backups** | ❌ | ✅ Automatic |
 | **Noise reduction** | ❌ | ✅ |
 | **Push to talk** | ❌ | ✅ |
 | **Settings for each game** | ❌ | ✅ |
 
-<sub>Compared with version 1.6.1.</sub>
+</details>
 
 ## Questions
 

@@ -451,6 +451,8 @@ mod shrink {
     fn shrink_compare() {
         let (Ok(clip), Ok(dir)) = (std::env::var("REWARP_TEST_CLIP"), std::env::var("REWARP_DUMP_DIR")) else { return };
         let at: f32 = std::env::var("REWARP_DUMP_FROM").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+        // About the size of the player in a full HD window.
+        let (w, h) = (1398, 786);
         let shot = |w: u32, h: u32| {
             let mut r = VideoReader::open(Path::new(&clip), false).expect("open");
             r.set_target_dims(w, h);
@@ -469,9 +471,9 @@ mod shrink {
         };
         let full = shot(3840, 2160);
         full.save(format!("{dir}/full.png")).unwrap();
-        shot(984, 554).save(format!("{dir}/exact.png")).unwrap();
-        let steps = shot(1024, 576);
-        image::imageops::resize(&steps, 984, 554, image::imageops::FilterType::Triangle).save(format!("{dir}/steps.png")).unwrap();
-        image::imageops::resize(&full, 984, 554, image::imageops::FilterType::CatmullRom).save(format!("{dir}/ideal.png")).unwrap();
+        shot(w, h).save(format!("{dir}/exact.png")).unwrap();
+        let steps = shot(1408, 792);
+        image::imageops::resize(&steps, w, h, image::imageops::FilterType::Triangle).save(format!("{dir}/steps.png")).unwrap();
+        image::imageops::resize(&full, w, h, image::imageops::FilterType::CatmullRom).save(format!("{dir}/ideal.png")).unwrap();
     }
 }

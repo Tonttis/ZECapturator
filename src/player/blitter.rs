@@ -18,14 +18,11 @@ use windows::Win32::Media::MediaFoundation::{IMFDXGIBuffer, IMFDXGIDeviceManager
 
 use super::frame_pool::FrameBufferPool;
 use super::pixels::{from_bgra, Crop};
-use crate::enhance::GpuEffect;
 use crate::gpu::{create_device, share_with_media_foundation, vendor_of};
 
 /// Pictures a zero-copy player needs: those that wait, the one on screen and
 /// the one being made.
 const RING: usize = 10;
-/// Shrinking makes small text soft: this brings the edges back.
-const CRISP: f32 = 0.2;
 
 /// Held by whoever uses textures OpenGL shares with us.
 pub fn dx_interop_lock() -> MutexGuard<'static, ()> {
@@ -230,8 +227,6 @@ struct Pipeline {
     keep: Keep,
     displayed: Arc<AtomicUsize>,
     bgra: bool,
-    /// Only for pictures that were made smaller.
-    crisp: Option<GpuEffect>,
     /// For the CPU to read from, in turns.
     staging: [ID3D11Texture2D; 2],
     stage: usize,
@@ -274,9 +269,6 @@ impl Pipeline {
             Some(made) => (false, made),
             None => (true, make(DXGI_FORMAT_B8G8R8A8_UNORM)?),
         };
-        let format = if bgra { DXGI_FORMAT_B8G8R8A8_UNORM } else { DXGI_FORMAT_R8G8B8A8_UNORM };
-        let smaller = targets.len() == 1 && out_w * 10 < see.w * 9;
-        let crisp = smaller.then(|| GpuEffect::sharpen_as(&gpu.device, (out_w, out_h), CRISP, format)).flatten();
         let textures: Vec<ID3D11Texture2D> = targets.iter().map(|t| t.texture.clone()).collect();
         Some(Self {
             blit,
@@ -290,7 +282,6 @@ impl Pipeline {
             displayed: Arc::new(AtomicUsize::new(usize::MAX)),
             targets,
             bgra,
-            crisp,
             staging,
             stage: 0,
             waiting: false,
@@ -365,9 +356,7 @@ impl Pipeline {
     }
 
     unsafe fn read_back(&mut self, gpu: &Gpu, slot: usize, pool: &FrameBufferPool, exact: bool) -> Option<ColorImage> {
-        let made = &self.targets[slot].texture;
-        let made = self.crisp.as_ref().map_or(made, |c| c.apply(&gpu.context, made));
-        gpu.context.CopyResource(&self.staging[self.stage], made);
+        gpu.context.CopyResource(&self.staging[self.stage], &self.targets[slot].texture);
         let other = 1 - self.stage;
         let ready = &self.staging[if exact || !self.waiting { self.stage } else { other }];
         self.waiting = !exact;

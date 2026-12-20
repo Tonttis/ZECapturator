@@ -21,9 +21,11 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 4] = [
+const NEWS: [News; 6] = [
+    News { version: "2.1.1", icon: icons::RESTORE, title: "Updates in one click", text: "Rewarp installs them and opens again by itself." },
+    News { version: "2.1.1", icon: icons::PLAY, title: "Natural picture", text: "The player no longer sharpens your clips." },
+    News { version: "2.1.1", icon: icons::INFO, title: "An About page", text: "Updates, news and our Discord in one place, in the settings." },
     News { version: "2.1.0", icon: icons::QUALITY, title: "Rewind is now Rewarp", text: "New name, same app. Your clips and settings stayed." },
-    News { version: "2.1.0", icon: icons::PLAY, title: "Sharper player", text: "Clips look as crisp as they were recorded." },
     News { version: "2.1.0", icon: icons::GAMES, title: "The right game icons", text: "Also for Fortnite and other games with an anti-cheat." },
     News { version: "2.1.0", icon: icons::FOLDER, title: "Safer folders", text: "You choose what happens to the clips when you delete one." },
 ];

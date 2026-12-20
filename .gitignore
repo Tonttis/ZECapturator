@@ -1,0 +1,6 @@
+/target/
+/dist/
+*.mp4
+*.mkv
+*.db
+*.log

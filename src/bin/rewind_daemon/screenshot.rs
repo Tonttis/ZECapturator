@@ -1,0 +1,91 @@
+//! Screenshots: the next captured picture, saved as a file.
+
+use super::*;
+
+/// A screenshot waiting for the capture loop to read back its next frame.
+pub(super) static SCREENSHOT_PENDING: Mutex<Option<rewind::screenshot::FrameSender>> = Mutex::new(None);
+pub(super) static SCREENSHOT_REQUESTED: AtomicBool = AtomicBool::new(false);
+pub(super) static SCREENSHOT_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Saves a PNG of what capture is looking at (or the primary desktop) on a
+/// worker thread. The receiver gets the saved file name or an error.
+pub(super) fn take_screenshot(core: &Arc<Mutex<DaemonCore>>) -> std::sync::mpsc::Receiver<Result<String, String>> {
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    if SCREENSHOT_BUSY
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        let _ = done_tx.send(Err("Screenshot already in progress".to_owned()));
+        return done_rx;
+    }
+    let core = core.clone();
+    thread::spawn(move || {
+        struct BusyGuard;
+        impl Drop for BusyGuard {
+            fn drop(&mut self) {
+                SCREENSHOT_BUSY.store(false, Ordering::Release);
+            }
+        }
+        let _busy = BusyGuard;
+        let Some((game, hwnd, clips_folder, capturing)) = core.lock().ok().map(|g| {
+            let desktop = g.manual_source.as_deref() == Some("Desktop");
+            let game = if desktop {
+                "Desktop".to_owned()
+            } else {
+                g.active_game.clone().unwrap_or_else(|| "Desktop".to_owned())
+            };
+            let hwnd = if desktop { None } else { g.active_hwnd };
+            (game, hwnd, g.config.clips_folder.clone(), g.capture_active)
+        }) else {
+            let _ = done_tx.send(Err("Daemon lock failed".to_owned()));
+            return;
+        };
+
+        let mut frame = None;
+        if capturing {
+            let (tx, rx) = std::sync::mpsc::channel();
+            if let Ok(mut slot) = SCREENSHOT_PENDING.lock() {
+                *slot = Some(tx);
+                SCREENSHOT_REQUESTED.store(true, Ordering::Release);
+            }
+            frame = rx.recv_timeout(Duration::from_millis(1000)).ok();
+            if let Ok(mut slot) = SCREENSHOT_PENDING.lock() {
+                slot.take();
+            }
+        }
+        let res = frame
+            .map(Ok)
+            .unwrap_or_else(|| rewind::screenshot::capture_gdi(hwnd))
+            .and_then(|frame| {
+                let dir = PathBuf::from(&clips_folder).join("Screenshots");
+                let name =
+                    rewind::screenshot::screenshot_file_name(&game, rewind::screenshot::local_time_now());
+                let path = rewind::screenshot::unique_screenshot_path(&dir, &name);
+                rewind::screenshot::save_png(&path, frame)?;
+                Ok(path)
+            });
+        let reply = match res {
+            Ok(path) => {
+                let file_name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if let Ok(mut g) = core.lock() {
+                    g.last_screenshot_path = Some(path.to_string_lossy().into_owned());
+                    g.push_event(format!("Screenshot saved: {file_name}"));
+                }
+                play(Chime::Screenshot);
+                Ok(file_name)
+            }
+            Err(e) => {
+                rewind::log::warn("screenshot", &e);
+                if let Ok(mut g) = core.lock() {
+                    g.push_event(format!("Screenshot failed: {e}"));
+                }
+                Err(e)
+            }
+        };
+        let _ = done_tx.send(reply);
+    });
+    done_rx
+}

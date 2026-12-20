@@ -1,0 +1,62 @@
+//! The editor's bar: back, the name of the edit, and saving.
+
+use egui::{Align, Align2, Layout, Margin, Pos2, Rect, RichText, TextEdit, Ui, Vec2};
+use rewind::ui_kit::theme::{color, space, text};
+use rewind::ui_kit::{icons, Button};
+
+use super::{drag_window, parts, save, Editor};
+use crate::state::RewindUiState;
+use crate::ui::{clean, tr_ui};
+
+/// Room for minimise, maximise and close.
+const WINDOW_W: f32 = clean::WINDOW_CONTROLS_W;
+
+pub(super) fn render(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState, r: Rect) -> bool {
+    let inner = r.shrink2(Vec2::new(space::LG, 0.0));
+    let mut left = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::left_to_right(Align::Center)));
+    left.spacing_mut().item_spacing.x = space::XS;
+    let close = parts::tool(&mut left, icons::BACK, "Back (your edit is kept)", true).clicked();
+    left.add_space(space::SM);
+    let name_w = 210.0_f32.min(r.width() * 0.22);
+    let row_h = left.fonts(|f| f.row_height(&text::title()));
+    let (cell, _) = left.allocate_exact_size(Vec2::new(name_w, 32.0), egui::Sense::hover());
+    let at = Rect::from_center_size(cell.center(), Vec2::new(name_w, row_h));
+    let name_id = egui::Id::new("editor_name");
+    let empty = if left.memory(|m| m.has_focus(name_id)) { "" } else { tr_ui("Untitled") };
+    let named = left.new_child(egui::UiBuilder::new().max_rect(at)).add(
+        TextEdit::singleline(&mut e.name)
+            .id(name_id)
+            .frame(false)
+            .margin(Margin::ZERO)
+            .font(text::title())
+            .text_color(color::TEXT)
+            .hint_text(RichText::new(empty).color(color::TEXT_MUTED))
+            .desired_width(name_w),
+    );
+    if named.changed() {
+        // Kept with the edit.
+        e.saved_rev = 0;
+        e.changed_at = left.input(|i| i.time);
+    }
+    let left_end = left.cursor().left();
+
+    let controls = Rect::from_min_max(Pos2::new(r.right() - WINDOW_W, r.top()), r.max);
+    let mut right = ui.new_child(egui::UiBuilder::new().max_rect(controls).layout(Layout::right_to_left(Align::Center)));
+    let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+    clean::window_controls(&mut right, &ui.ctx().clone(), state, max);
+
+    let slot = Rect::from_min_max(Pos2::new(left_end, r.top()), Pos2::new(controls.left() - space::LG, r.bottom()));
+    let mut s = ui.new_child(egui::UiBuilder::new().max_rect(slot).layout(Layout::right_to_left(Align::Center)));
+    let free_to_save = state.editor_save.is_none() && !e.h.now().is_empty();
+    let b = s.add(Button::accent(tr_ui("Save as new clip")).enabled(free_to_save));
+    if b.clicked() && free_to_save {
+        save::save(&ui.ctx().clone(), e, state);
+    }
+    let free = Rect::from_min_max(Pos2::new(left_end + space::SM, r.top() + 6.0), Pos2::new(b.rect.left() - space::SM, r.bottom()));
+    if free.width() > 210.0 {
+        let hint = tr_ui("Your original clip stays as it is");
+        ui.painter().text(Pos2::new(free.right() - space::SM, r.center().y), Align2::RIGHT_CENTER, hint, text::caption(), color::TEXT_DIM);
+    }
+    drag_window(ui, state, free);
+    close
+}

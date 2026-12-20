@@ -1,0 +1,174 @@
+//! Projects: one small file per edit in the app's data folder. An edit is
+//! written down as soon as something was changed, so it is still there after
+//! closing the editor or the app, and is listed on the Projects page.
+
+use std::path::PathBuf;
+
+use rewind::editor::{Media, Project};
+use rewind::library::ClipRecord;
+
+fn dir() -> PathBuf {
+    rewind::config::AppConfig::app_data_dir().join("edits")
+}
+
+fn file(id: &str) -> PathBuf {
+    dir().join(format!("{id}.json"))
+}
+
+const PREFS: &str = "editor";
+
+/// A name for a new project's file: the time.
+pub(super) fn new_id() -> String {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()).to_string()
+}
+
+/// How the editor was left: kept between edits.
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(super) struct Prefs {
+    /// Height of the timeline, in points.
+    pub tracks: f32,
+    pub snap: bool,
+    pub volume: f32,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self { tracks: 318.0, snap: true, volume: 1.0 }
+    }
+}
+
+impl Prefs {
+    pub(super) fn load() -> Self {
+        if scripted() {
+            return Self::default();
+        }
+        std::fs::read_to_string(file(PREFS)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+
+    pub(super) fn keep(&self) {
+        if scripted() {
+            return;
+        }
+        let json = serde_json::to_vec(self);
+        std::thread::spawn(move || {
+            if let Ok(json) = json {
+                let _ = std::fs::create_dir_all(dir()).and_then(|()| std::fs::write(file(PREFS), json));
+            }
+        });
+    }
+}
+
+/// Scripted test runs leave the user's edits alone.
+fn scripted() -> bool {
+    crate::dev::window_pos().is_some()
+}
+
+/// What is kept.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Draft {
+    /// State of the first clip's file the edit was made for.
+    stamp: (u64, u64),
+    edit: Project,
+    #[serde(default)]
+    name: String,
+    /// The clip it began with. Older files do not say.
+    #[serde(default)]
+    clip: Option<ClipRecord>,
+}
+
+/// Size and time of the file; changes when the clip is trimmed in place.
+fn stamp(path: &str) -> (u64, u64) {
+    let Ok(m) = std::fs::metadata(path) else { return (0, 0) };
+    let at = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    (m.len(), at.map_or(0, |d| d.as_secs()))
+}
+
+/// A project as the Projects page shows it.
+#[derive(Clone)]
+pub(crate) struct Listed {
+    pub id: String,
+    pub name: String,
+    /// The file it began with; its picture stands for the project.
+    pub path: String,
+    pub clips: usize,
+    pub secs: f64,
+    pub changed_unix: i64,
+}
+
+/// All projects, the last changed first. Reads files: not for the UI thread.
+pub(crate) fn list() -> Vec<Listed> {
+    let mut v: Vec<Listed> = std::fs::read_dir(dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|f| {
+            let path = f.path();
+            let id = path.file_stem()?.to_string_lossy().into_owned();
+            if path.extension()? != "json" || id == PREFS {
+                return None;
+            }
+            let d: Draft = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+            let changed = f.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+            Some(Listed {
+                id,
+                name: d.name,
+                path: d.edit.media.first()?.path.clone(),
+                clips: d.edit.all_parts().count(),
+                secs: d.edit.total(),
+                changed_unix: changed.as_secs() as i64,
+            })
+        })
+        .collect();
+    v.sort_by_key(|p| std::cmp::Reverse(p.changed_unix));
+    v
+}
+
+pub(crate) fn remove(id: &str) {
+    let _ = std::fs::remove_file(file(id));
+}
+
+pub(super) struct Found {
+    pub edit: Project,
+    pub name: String,
+    pub clip: Option<ClipRecord>,
+    /// Something to say about it.
+    pub note: Option<&'static str>,
+}
+
+pub(super) fn load(id: &str) -> Option<Found> {
+    let d: Draft = serde_json::from_str(&std::fs::read_to_string(file(id)).ok()?).ok()?;
+    let changed = d.edit.media.first().is_some_and(|m| d.stamp != stamp(&m.path));
+    let (edit, lost) = d.edit.repair()?;
+    let note = match (lost, changed) {
+        (true, _) => Some("Some clips or music of this edit could not be found"),
+        (false, true) => Some("A clip was changed since, so this edit may look different"),
+        _ => None,
+    };
+    Some(Found { edit, name: d.name, clip: d.clip, note })
+}
+
+/// Writes the edit, or removes it when nothing was changed.
+pub(super) fn save(id: &str, clip: &ClipRecord, name: &str, p: &Project, media: &Media) -> Option<std::thread::JoinHandle<()>> {
+    if scripted() {
+        return None;
+    }
+    let (to, p, fresh) = (file(id), p.clone(), Project::new(media.clone()));
+    let (clip, name) = (clip.clone(), name.to_owned());
+    Some(std::thread::spawn(move || {
+        if p.same_edit(&fresh) {
+            let _ = std::fs::remove_file(&to);
+            return;
+        }
+        let first = p.media.first().map(|m| m.path.clone()).unwrap_or_default();
+        let done = serde_json::to_vec(&Draft { stamp: stamp(&first), edit: p, name, clip: Some(clip) }).ok().and_then(|json| {
+            std::fs::create_dir_all(to.parent()?).ok()?;
+            let tmp = to.with_extension("tmp");
+            std::fs::write(&tmp, json).ok()?;
+            std::fs::rename(&tmp, &to).ok()
+        });
+        if done.is_none() {
+            rewind::log::warn("editor", "the unfinished edit could not be kept");
+        }
+    }))
+}

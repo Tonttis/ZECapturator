@@ -1,0 +1,174 @@
+//! Saving an edit, in the background and without any questions. The finished
+//! file becomes a new clip; the original stays.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
+
+use egui::Id;
+use rewind::editor::render::{render as render_video, Options, CANCELLED};
+use rewind::ipc::IpcRequest;
+use rewind::config::VideoCodec;
+use rewind::ui_kit::{ConfirmDialog, DialogOutcome};
+
+use super::Editor;
+use crate::state::RewindUiState;
+use crate::ui::tr_ui;
+
+/// Looks like the original next to it, without getting several times as big.
+const QUALITY: u8 = 22;
+
+/// An edit being made into a file.
+pub(crate) struct SaveJob {
+    pub(crate) progress: Arc<AtomicU32>,
+    cancel: Arc<AtomicBool>,
+    rx: Receiver<Result<u64, String>>,
+    out: PathBuf,
+}
+
+impl SaveJob {
+    pub(crate) fn stop(&self) {
+        self.cancel.store(true, Ordering::Release);
+    }
+}
+
+impl Drop for SaveJob {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Looks whether the running job is done and adds its clip to the library.
+pub(super) fn poll(state: &mut RewindUiState, now: f64) {
+    let Some(job) = &state.editor_save else { return };
+    let done = match job.rx.try_recv() {
+        Ok(r) => r,
+        Err(mpsc::TryRecvError::Empty) => return,
+        Err(_) => Err("it stopped unexpectedly".to_owned()),
+    };
+    let Some(job) = state.editor_save.take() else { return };
+    match done {
+        Ok(_) => state.status_banner = Some(("Your edit is in the library".to_owned(), now)),
+        Err(e) if e == NOT_ADDED => {
+            let name = job.out.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            state.status_banner = Some((format!("{} {name}", tr_ui(NOT_ADDED)), now + 4.0));
+        }
+        Err(e) if e == CANCELLED => state.status_banner = Some(("Stopped".to_owned(), now)),
+        Err(e) => state.status_banner = Some((format!("Could not save the edit: {e}"), now)),
+    }
+}
+
+/// Closing the window would end a running save. Keeps it open and asks.
+pub(in crate::ui) fn hold_close(ctx: &egui::Context, state: &RewindUiState) -> bool {
+    if state.editor_save.is_none() {
+        return false;
+    }
+    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+    ctx.data_mut(|d| d.insert_temp(Id::new(ASK), true));
+    true
+}
+
+const ASK: &str = "editor_close_while_saving";
+
+pub(in crate::ui) fn render_close_question(ctx: &egui::Context, state: &mut RewindUiState) {
+    let ask = Id::new(ASK);
+    if !ctx.data(|d| d.get_temp::<bool>(ask)).unwrap_or(false) {
+        return;
+    }
+    let outcome = ConfirmDialog::new(ask, tr_ui("Close without saving your edit?"), tr_ui("It is still being saved. Wait a moment, or stop it and close. The edit itself is kept."))
+        .confirm(tr_ui("Stop and close"))
+        .cancel(tr_ui("Keep saving"))
+        .destructive()
+        .show(ctx);
+    // Finished while the question was up: nothing left to ask.
+    let done = state.editor_save.is_none();
+    if outcome == DialogOutcome::Confirmed {
+        state.editor_save = None;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+    if done || outcome != DialogOutcome::Open {
+        ctx.data_mut(|d| d.remove::<bool>(ask));
+        state.allow_close_now &= !done && outcome == DialogOutcome::Confirmed;
+    }
+}
+
+/// Removes what a save left behind when the app was ended in the middle.
+fn clean_up(dir: &Path) {
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        if name.contains("_edit_") && name.ends_with(".mp4.part") {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
+/// The video is done but could not be registered; the next look through the
+/// clips folder finds it.
+const NOT_ADDED: &str = "Saved, but not in the library yet:";
+
+/// Tells the recorder about the finished file. It may be restarting: tries for
+/// a while.
+fn add_to_library(req: &IpcRequest) -> Result<(), String> {
+    for _ in 0..15 {
+        match rewind::ipc::send_request(req) {
+            Ok(r) if r.ok => return Ok(()),
+            Ok(r) => {
+                rewind::log::warn("editor", &format!("not added to the library: {}", r.message.unwrap_or_default()));
+                break;
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_secs(2)),
+        }
+    }
+    Err(NOT_ADDED.to_owned())
+}
+
+/// A free name next to the original.
+fn out_path(source: &Path) -> PathBuf {
+    let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "clip".to_owned());
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    source.with_file_name(format!("{stem}_edit_{secs}.mp4"))
+}
+
+fn start(ctx: &egui::Context, e: &Editor) -> SaveJob {
+    let (progress, cancel) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
+    let (tx, rx) = mpsc::channel();
+    let out = out_path(Path::new(&e.clip.file_path));
+    // Empty means: named by its game, shown as "Untitled".
+    let title = e.name.trim().to_owned();
+    let job = SaveJob { progress: progress.clone(), cancel: cancel.clone(), rx, out: out.clone() };
+    let add = IpcRequest::AddEdited { path: out.to_string_lossy().into_owned(), source_id: e.clip.id, title };
+    let (project, ctx) = (e.h.now().clone(), ctx.clone());
+    // The same format as the clip, so it plays wherever that does. Very wide
+    // pictures do not fit into H.264.
+    let (w, h) = project.canvas();
+    let codec = match e.clip.codec.as_str() {
+        "H.264" if w.max(h) <= 4096 => VideoCodec::H264,
+        "AV1" => VideoCodec::Av1,
+        _ => VideoCodec::Hevc,
+    };
+    let o = Options { codec, quality: QUALITY, ..Options::default() };
+    std::thread::spawn(move || {
+        // Games come first.
+        rewind::win_ffi::lower_thread_priority();
+        if let Some(dir) = out.parent() {
+            clean_up(dir);
+        }
+        let r = render_video(&project, &out, o, &progress, &cancel);
+        let r = r.and_then(|n| add_to_library(&add).map(|()| n));
+        let _ = tx.send(r);
+        ctx.request_repaint();
+    });
+    job
+}
+
+/// Saves the edit as it is: the format, size and frame rate of the clip, and a
+/// quality that looks the same. There is nothing to choose.
+pub(super) fn save(ctx: &egui::Context, e: &mut Editor, state: &mut RewindUiState) {
+    if state.editor_save.is_some() || e.h.now().is_empty() {
+        return;
+    }
+    e.preview.pause();
+    state.editor_save = Some(start(ctx, e));
+    state.status_banner = None;
+}

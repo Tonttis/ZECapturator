@@ -1,0 +1,346 @@
+//! Turns an edit into a video file. Pictures go straight from the decoder to
+//! the encoder on the GPU; only frames with titles, bars, a fade or other
+//! tracks take the way through `Canvas`. Must run on a background thread.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+
+use super::canvas::{cut, cut_memory, Canvas, Drawn};
+use super::mix::Mixer;
+use super::model::{Media, Part, Placed, Project};
+use crate::config::VideoCodec;
+use crate::transcoder::source::{self, Frame, Info, Picker, Pixels, Source};
+use crate::video_out::{attempts, Backend, Gpu, MediaFoundation, Rate, Settings, VideoOut};
+
+pub const CANCELLED: &str = "Cancelled";
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Options {
+    pub codec: VideoCodec,
+    /// Picture height (the short side for tall videos); 0 = as the clips.
+    pub height: u32,
+    /// Most frames per second; 0 = as the clips.
+    pub fps: u32,
+    /// Constant quality, lower is better.
+    pub quality: u8,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { codec: VideoCodec::H264, height: 0, fps: 0, quality: 22 }
+    }
+}
+
+/// Size of the finished picture: never larger than the edit itself, nor than
+/// what encoders take.
+pub fn out_size(p: &Project, o: &Options) -> (u32, u32) {
+    let (w, h) = p.canvas();
+    let limit = if o.codec == VideoCodec::H264 { 4096 } else { 8192 };
+    let k = if o.height == 0 { 1.0 } else { f64::from(o.height) / f64::from(w.min(h)) };
+    let k = k.min(f64::from(limit) / f64::from(w.max(h)));
+    if k >= 1.0 {
+        return (w, h);
+    }
+    let s = |v: u32| ((f64::from(v) * k / 2.0).round() as u32 * 2).max(16);
+    (s(w), s(h))
+}
+
+/// Renders into `out`. `progress` goes from 0 to 100. A file that did not get
+/// finished is removed.
+pub fn render(project: &Project, out: &Path, o: Options, progress: &AtomicU32, cancel: &AtomicBool) -> Result<u64, String> {
+    if project.is_empty() {
+        return Err("There is nothing to save".to_owned());
+    }
+    let _mf = MediaFoundation::start()?;
+    let infos: Vec<Option<Info>> = project
+        .media
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            // Files that are no longer used may be gone.
+            let used = project.uses(i) && !m.still;
+            used.then(|| source::probe(Path::new(&m.path), m.secs as f32).map_err(|e| format!("{}: {e}", m.name))).transpose()
+        })
+        .collect::<Result<_, _>>()?;
+    for m in &project.music {
+        super::media::music_secs(Path::new(&m.path)).map_err(|_| format!("the music \"{}\" cannot be read", m.name))?;
+    }
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("create folder: {e}"))?;
+    }
+    let temp = PathBuf::from(format!("{}.part", out.display()));
+    let gpu = Gpu::new().map_err(|e| crate::log::warn("editor", &format!("no GPU: {e}"))).ok();
+    let mut last = "No video encoder available".to_owned();
+    'all: for (backend, codec) in attempts(o.codec) {
+        for device in [gpu.as_ref(), None] {
+            progress.store(0, Ordering::Release);
+            let job = Job { project: Arc::new(project.clone()), infos: &infos, o, codec, backend, gpu: device, progress, cancel };
+            match job.run(&temp) {
+                Ok(bytes) => {
+                    std::fs::rename(&temp, out).map_err(|e| format!("save result: {e}"))?;
+                    progress.store(100, Ordering::Release);
+                    return Ok(bytes);
+                }
+                Err(fail) => {
+                    let full = out.parent().and_then(crate::library::free_disk_space_bytes).is_some_and(|b| b < 64 << 20);
+                    let _ = std::fs::remove_file(&temp);
+                    if cancel.load(Ordering::Acquire) {
+                        return Err(CANCELLED.to_owned());
+                    }
+                    if full {
+                        return Err("the disk is full".to_owned());
+                    }
+                    let (e, clip) = match fail {
+                        Fail::Clip(e) => (e, true),
+                        Fail::Encoder(e) => (e, false),
+                    };
+                    crate::log::warn("editor", &format!("{backend:?} {codec:?} failed: {e}"));
+                    last = e;
+                    // Another encoder does not help with a clip that cannot
+                    // be read; reading it without the GPU might.
+                    if clip && device.is_none() {
+                        break 'all;
+                    }
+                }
+            }
+            if gpu.is_none() {
+                break;
+            }
+        }
+    }
+    Err(last)
+}
+
+/// Why a try failed: reading a clip, or making the new file.
+enum Fail {
+    Clip(String),
+    Encoder(String),
+}
+
+impl From<String> for Fail {
+    fn from(e: String) -> Self {
+        Self::Encoder(e)
+    }
+}
+
+struct Job<'a> {
+    project: Arc<Project>,
+    infos: &'a [Option<Info>],
+    o: Options,
+    codec: VideoCodec,
+    backend: Backend,
+    gpu: Option<&'a Gpu>,
+    progress: &'a AtomicU32,
+    cancel: &'a AtomicBool,
+}
+
+/// Sound is kept this far ahead of the picture.
+const SOUND_AHEAD: f64 = 0.5;
+
+impl Job<'_> {
+    fn run(&self, to: &Path) -> Result<u64, Fail> {
+        let p = &self.project;
+        let total = p.total();
+        let size = out_size(p, &self.o);
+        let top = p.top_fps();
+        let fps = if self.o.fps == 0 { top } else { self.o.fps.min(top) };
+        let settings = Settings {
+            width: size.0,
+            height: size.1,
+            fps: f64::from(fps),
+            codec: self.codec,
+            rate: Rate::Quality(self.o.quality),
+            audio_bps: 192_000,
+            secs: total,
+            tune: None,
+        };
+        let mut out = VideoOut::open(to, settings, self.backend, self.gpu)?;
+        let mut mixer = Mixer::new(p.clone(), 0.0);
+        let mut canvas = Canvas::new(p.clone(), size);
+        // Other tracks and pictures: every frame is put together at an even
+        // pace. Else the frames of the clips go through at their own times.
+        if !p.layers.is_empty() || p.parts.is_empty() || p.parts.iter().any(|x| p.media[x.media].still) {
+            self.every_frame(&mut out, &mut mixer, &mut canvas, fps)?;
+            return Ok(out.finish()?.bytes);
+        }
+        for (i, at) in p.starts().enumerate() {
+            let part = &p.parts[i];
+            let info = self.infos[part.media].as_ref().ok_or_else(|| Fail::Clip("a clip is missing".to_owned()))?;
+            let speed = f64::from(part.speed);
+            let mut src = Source::open(Path::new(&p.media[part.media].path), info, self.gpu, part.start).map_err(Fail::Clip)?;
+            let placed = p.place(part, size.0 as f32 / size.1 as f32);
+            // How often this part really changes picture on the timeline.
+            let seen = (f64::from(info.fps) * speed).round().clamp(1.0, 2000.0) as u32;
+            let mut picker = Picker::new(seen, fps);
+            let from = part.start - 0.4 / f64::from(info.fps.max(1));
+            let mut any = false;
+            // The last picture before the part. It stays on when the part has
+            // none of its own: one very short, or after the picture ended.
+            let mut before = None;
+            loop {
+                let next = src.next().map_err(Fail::Clip)?.filter(|f| f.pts_100ns as f64 / 1e7 < part.end - 0.0005);
+                let (f, stays) = match next {
+                    Some(f) => (f, false),
+                    None if any => break,
+                    None => match before.take() {
+                        Some(f) => (f, true),
+                        None => break,
+                    },
+                };
+                if self.cancel.load(Ordering::Acquire) {
+                    return Err(Fail::Encoder(CANCELLED.to_owned()));
+                }
+                let secs = f.pts_100ns as f64 / 1e7;
+                if secs < from && !stays {
+                    before = Some(f);
+                    continue;
+                }
+                before = None;
+                // The first picture of a part starts it, so no gap shows.
+                let local = if any { ((secs - part.start) / speed).max(0.0) } else { 0.0 };
+                if !picker.keep(local) {
+                    continue;
+                }
+                any = true;
+                let t = at + local;
+                while mixer.pos() < t + SOUND_AHEAD {
+                    let Some(pcm) = mixer.read(4800) else { break };
+                    out.push_audio(&pcm)?;
+                }
+                let pts = (t * 1e7) as i64;
+                let level = part.level(local);
+                let pixels = src.pixels(&f).map_err(Fail::Clip)?;
+                if level >= 0.999 && covers(&placed) && part.look.is_plain() && canvas.no_title(t) {
+                    match &pixels {
+                        Pixels::Texture(tex, slice, pic) => out.push_texture(tex, *slice, cut(*pic, &placed.from), pts)?,
+                        Pixels::Memory(d, w, h) => {
+                            let (d, w, h) = cut_memory(d, *w, *h, &placed.from);
+                            out.push_nv12(&d, w as usize, w, h, pts)?;
+                        }
+                    }
+                } else {
+                    canvas.draw(self.gpu, Some(Drawn { pixels: &pixels, part, level }), &[], t)?;
+                    out.push_nv12(&canvas.nv12, size.0 as usize, size.0, size.1, pts)?;
+                }
+                self.progress.fetch_max(((t / total.max(0.01)) * 98.0) as u32, Ordering::AcqRel);
+            }
+            // Nothing to show at all only matters at the very start; later on
+            // the picture before simply stays.
+            if !any && i == 0 {
+                return Err(Fail::Clip(format!("No pictures in {}", p.media[part.media].name)));
+            }
+        }
+        while let Some(pcm) = mixer.read(24_000) {
+            out.push_audio(&pcm)?;
+        }
+        Ok(out.finish()?.bytes)
+    }
+
+    /// Frame after frame of an edit with several tracks.
+    fn every_frame(&self, out: &mut VideoOut, mixer: &mut Mixer, canvas: &mut Canvas, fps: u32) -> Result<(), Fail> {
+        let p = &self.project;
+        let (total, size) = (p.total(), canvas.size());
+        let frames = ((total * f64::from(fps)).round() as u64).max(1);
+        let mut open: Vec<Feed> = Vec::new();
+        for n in 0..frames {
+            if self.cancel.load(Ordering::Acquire) {
+                return Err(Fail::Encoder(CANCELLED.to_owned()));
+            }
+            let t = n as f64 / f64::from(fps);
+            while mixer.pos() < t + SOUND_AHEAD {
+                let Some(pcm) = mixer.read(4800) else { break };
+                out.push_audio(&pcm)?;
+            }
+            let main = p.part_at(t).map(|(i, at)| (&p.parts[i], at));
+            let above = p.layers_at(t);
+            let wanted: Vec<(&Part, f64)> = main.into_iter().chain(above.iter().map(|l| (&l.part, l.at))).collect();
+            open.retain(|f| wanted.iter().any(|(q, _)| q.id == f.part));
+            let mut pictures = Vec::with_capacity(wanted.len());
+            for (q, at) in &wanted {
+                let local = (t - at).max(0.0);
+                let k = match open.iter().position(|f| f.part == q.id) {
+                    Some(k) => k,
+                    None => {
+                        open.push(Feed::open(q, &p.media[q.media], self.infos[q.media].as_ref(), self.gpu, q.source_at(local)).map_err(Fail::Clip)?);
+                        open.len() - 1
+                    }
+                };
+                let pixels = open[k].at(q.source_at(local)).map_err(Fail::Clip)?;
+                pictures.push((pixels, *q, q.level(local)));
+            }
+            let mut drawn = pictures.iter().map(|(pixels, part, level)| pixels.as_ref().map(|pixels| Drawn { pixels, part, level: *level }));
+            let main = main.and_then(|_| drawn.next().flatten());
+            let above: Vec<Drawn> = drawn.flatten().collect();
+            canvas.draw(self.gpu, main, &above, t)?;
+            out.push_nv12(&canvas.nv12, size.0 as usize, size.0, size.1, (t * 1e7) as i64)?;
+            self.progress.fetch_max(((t / total.max(0.01)) * 98.0) as u32, Ordering::AcqRel);
+        }
+        while let Some(pcm) = mixer.read(24_000) {
+            out.push_audio(&pcm)?;
+        }
+        Ok(())
+    }
+}
+
+/// The pictures of one part, asked for by the time in its file.
+struct Feed {
+    part: u64,
+    kind: Kind,
+}
+
+enum Kind {
+    Still(Vec<u8>, u32, u32),
+    Film { src: Box<Source>, now: Option<Frame>, next: Option<Frame> },
+}
+
+impl Feed {
+    fn open(p: &Part, m: &Media, info: Option<&Info>, gpu: Option<&Gpu>, from: f64) -> Result<Self, String> {
+        let path = Path::new(&m.path);
+        let kind = if m.still {
+            let (d, w, h) = still(path)?;
+            Kind::Still(d, w, h)
+        } else {
+            let mut src = Source::open(path, info.ok_or("a clip is missing")?, gpu, from)?;
+            let next = src.next()?;
+            Kind::Film { src: Box::new(src), now: None, next }
+        };
+        Ok(Self { part: p.id, kind })
+    }
+
+    /// The newest picture at `secs`; before the first one, that one.
+    fn at(&mut self, secs: f64) -> Result<Option<Pixels>, String> {
+        match &mut self.kind {
+            Kind::Still(d, w, h) => Ok(Some(Pixels::Memory(d.clone(), *w, *h))),
+            Kind::Film { src, now, next } => {
+                while next.as_ref().is_some_and(|f| now.is_none() || f.pts_100ns as f64 / 1e7 <= secs + 0.002) {
+                    // The one before goes back to the decoder first.
+                    *now = None;
+                    *now = next.take();
+                    *next = src.next()?;
+                }
+                now.as_ref().map(|f| src.pixels(f)).transpose()
+            }
+        }
+    }
+}
+
+/// A picture file as NV12 on black, at most 4096 wide or high.
+fn still(path: &Path) -> Result<(Vec<u8>, u32, u32), String> {
+    let img = image::ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(|e| format!("picture: {e}"))?;
+    let img = img.decode().map_err(|e| format!("picture: {e}"))?;
+    let img = if img.width().max(img.height()) > 4096 { img.thumbnail(4096, 4096) } else { img };
+    let (w, h) = ((img.width() & !1).max(2), (img.height() & !1).max(2));
+    let mut bgra = img.resize_exact(w, h, image::imageops::FilterType::Triangle).to_rgba8().into_raw();
+    for p in bgra.as_chunks_mut::<4>().0 {
+        let a = u16::from(p[3]);
+        *p = [(u16::from(p[2]) * a / 255) as u8, (u16::from(p[1]) * a / 255) as u8, (u16::from(p[0]) * a / 255) as u8, 255];
+    }
+    let mut out = Vec::new();
+    crate::video_out::cpu::bgra_to_nv12(&bgra, w as usize * 4, h as usize, w as usize, h as usize, &mut out);
+    Ok((out, w, h))
+}
+
+fn covers(p: &Placed) -> bool {
+    p.turn == 0.0 && p.to == [0.0, 0.0, 1.0, 1.0]
+}

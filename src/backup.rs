@@ -1,0 +1,377 @@
+//! Library backups: a small JSON file with everything Rewind knows about
+//! your clips that is not in the video files themselves (names, folders,
+//! favourites, the Trash's folders and a few library settings).
+//!
+//! Backups live inside the clips folder (`<clips>/.rewind/backups/`), so they
+//! survive a Windows reinstall whenever the clips are on another drive, and
+//! travel with the clips if the folder is moved. The daemon writes an
+//! automatic one soon after every change and cleans up old ones; ones the user
+//! makes are kept until they delete them. Restoring matches clips
+//! by their path inside the clips folder, then by file name.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::config::{AppConfig, TrashedFolder};
+use crate::library::ClipLibrary;
+
+/// Automatic backups that are kept: the newest, and before those the last one
+/// of each day.
+const KEEP_NEWEST: usize = 10;
+const KEEP_DAYS: usize = 7;
+const VERSION: u32 = 1;
+
+/// Who made a backup. The file name says which (older files are all
+/// automatic ones).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// After changes, by Rewind; old ones are cleaned up.
+    Automatic,
+    /// "Back up now"; never cleaned up.
+    Manual,
+}
+
+impl Kind {
+    const fn prefix(self) -> &'static str {
+        match self {
+            Self::Automatic => "rewind-backup-",
+            Self::Manual => "rewind-manual-",
+        }
+    }
+}
+
+/// A backup file on disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupFile {
+    pub path: PathBuf,
+    pub kind: Kind,
+    pub created_unix: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LibraryBackup {
+    pub version: u32,
+    pub created_unix: i64,
+    /// Where the clips folder was when the backup was made.
+    pub clips_folder: String,
+    pub folders: Vec<String>,
+    #[serde(default)]
+    pub trashed_folders: Vec<TrashedFolder>,
+    #[serde(default)]
+    pub real_files: bool,
+    #[serde(default)]
+    pub trash_retention_days: u32,
+    pub clips: Vec<BackupClip>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BackupClip {
+    /// Path inside the clips folder, with `/` separators.
+    pub rel_path: String,
+    pub title: String,
+    pub game: String,
+    pub favorite: bool,
+    pub collection: Option<String>,
+    pub created_unix: i64,
+    pub size_bytes: u64,
+}
+
+pub fn backup_dir(clips_root: &Path) -> PathBuf {
+    clips_root.join(".rewind").join("backups")
+}
+
+fn rel(clips_root: &Path, file: &str) -> String {
+    Path::new(file)
+        .strip_prefix(clips_root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| file.replace('\\', "/"))
+}
+
+impl LibraryBackup {
+    /// Nothing to save that the other one does not have.
+    pub fn same_content(&self, other: &Self) -> bool {
+        let timeless = |b: &Self| Self { created_unix: 0, ..b.clone() };
+        timeless(self) == timeless(other)
+    }
+}
+
+/// Writes a backup now. Returns its path.
+pub fn write_backup(lib: &ClipLibrary, cfg: &AppConfig, kind: Kind, now_unix: i64) -> Result<PathBuf, String> {
+    write(&contents(lib, cfg, now_unix)?, kind)
+}
+
+/// What a backup made now has in it.
+pub fn contents(lib: &ClipLibrary, cfg: &AppConfig, now_unix: i64) -> Result<LibraryBackup, String> {
+    let root = PathBuf::from(&cfg.clips_folder);
+    let clips = lib
+        .list_active_clips()?
+        .into_iter()
+        .map(|c| BackupClip {
+            rel_path: rel(&root, &c.file_path),
+            title: c.title,
+            game: c.game,
+            favorite: c.favorite,
+            collection: c.collection,
+            created_unix: c.created_at_unix,
+            size_bytes: c.size_bytes,
+        })
+        .collect();
+    Ok(LibraryBackup {
+        version: VERSION,
+        created_unix: now_unix,
+        clips_folder: cfg.clips_folder.clone(),
+        folders: cfg.library_folders.clone(),
+        trashed_folders: cfg.trashed_folders.clone(),
+        real_files: cfg.real_files,
+        trash_retention_days: cfg.trash_retention_days,
+        clips,
+    })
+}
+
+pub fn write(b: &LibraryBackup, kind: Kind) -> Result<PathBuf, String> {
+    let now_unix = b.created_unix;
+    let dir = backup_dir(Path::new(&b.clips_folder));
+    fs::create_dir_all(&dir).map_err(|e| format!("create backup folder: {e}"))?;
+    if let Some(hidden) = dir.parent() {
+        crate::win_ffi::hide_path(hidden);
+    }
+    let start = kind.prefix();
+    let name = match crate::win_ffi::local_datetime_parts(now_unix) {
+        Some((y, mo, d, h, mi, _)) => format!("{start}{y:04}-{mo:02}-{d:02}_{h:02}-{mi:02}.json"),
+        None => format!("{start}{now_unix}.json"),
+    };
+    let path = dir.join(name);
+    let json = serde_json::to_vec_pretty(b).map_err(|e| e.to_string())?;
+    // Write to a temp file first so a crash never leaves half a backup.
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|e| format!("write backup: {e}"))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("save backup: {e}"))?;
+    prune(&dir);
+    Ok(path)
+}
+
+/// Backup files in `clips_root`, newest first.
+pub fn list_backups(clips_root: &Path) -> Vec<BackupFile> {
+    let mut v: Vec<BackupFile> = fs::read_dir(backup_dir(clips_root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            let kind = [Kind::Automatic, Kind::Manual].into_iter().find(|k| name.starts_with(k.prefix()))?;
+            if !name.ends_with(".json") {
+                return None;
+            }
+            let written = e.metadata().ok()?.modified().ok()?;
+            let created_unix = written.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+            Some(BackupFile { path, kind, created_unix })
+        })
+        .collect();
+    v.sort_by(|a, b| (b.created_unix, &b.path).cmp(&(a.created_unix, &a.path)));
+    v
+}
+
+/// Removes the automatic backups that are not needed any more.
+fn prune(dir: &Path) {
+    let root = dir.parent().and_then(Path::parent).unwrap_or(dir);
+    let automatic = list_backups(root).into_iter().filter(|b| b.kind == Kind::Automatic).collect();
+    let day = |b: &BackupFile| crate::win_ffi::local_datetime_parts(b.created_unix).map(|(y, mo, d, ..)| (y, mo, d));
+    for old in not_needed(automatic, day) {
+        let _ = fs::remove_file(old.path);
+    }
+}
+
+/// `newest_first` without the ones to keep.
+fn not_needed<T, D: PartialEq>(newest_first: Vec<T>, day_of: impl Fn(&T) -> D) -> Vec<T> {
+    let mut days: Vec<D> = Vec::new();
+    let mut old = Vec::new();
+    for (i, backup) in newest_first.into_iter().enumerate() {
+        let day = day_of(&backup);
+        let last_of_day = !days.contains(&day);
+        if last_of_day {
+            days.push(day);
+        }
+        if i >= KEEP_NEWEST && !(last_of_day && days.len() <= KEEP_DAYS) {
+            old.push(backup);
+        }
+    }
+    old
+}
+
+/// When the newest automatic backup in `clips_root` was written (unix seconds).
+pub fn last_backup_unix(clips_root: &Path) -> Option<i64> {
+    list_backups(clips_root).into_iter().find(|b| b.kind == Kind::Automatic).map(|b| b.created_unix)
+}
+
+pub fn read_backup(path: &Path) -> Result<LibraryBackup, String> {
+    let bytes = fs::read(path).map_err(|e| format!("read backup: {e}"))?;
+    serde_json::from_slice(&bytes).map_err(|_| "This file is not a Rewind backup".to_owned())
+}
+
+/// The clips folder a backup file sits in (`<clips>/.rewind/backups/x.json`).
+pub fn clips_root_of(backup_file: &Path) -> Option<PathBuf> {
+    let root = backup_file.parent()?.parent()?.parent()?;
+    root.is_dir().then(|| root.to_path_buf())
+}
+
+/// Applies a backup to the library at `clips_root`: names, favourites and
+/// folders of the clips it can find. Returns (restored, not found).
+pub fn apply_backup(lib: &ClipLibrary, b: &LibraryBackup, clips_root: &Path) -> Result<(usize, usize), String> {
+    let clips = lib.list_active_clips()?;
+    let by_rel: std::collections::HashMap<String, &crate::library::ClipRecord> = clips
+        .iter()
+        .map(|c| (rel(clips_root, &c.file_path).to_ascii_lowercase(), c))
+        .collect();
+    let file_name = |p: &str| p.rsplit('/').next().unwrap_or(p).to_ascii_lowercase();
+    let mut restored = 0;
+    let mut missing = 0;
+    for bc in &b.clips {
+        let hit = by_rel.get(&bc.rel_path.to_ascii_lowercase()).copied().or_else(|| {
+            let want = file_name(&bc.rel_path);
+            clips.iter().find(|c| file_name(&c.file_path.replace('\\', "/")) == want)
+        });
+        let Some(c) = hit else {
+            missing += 1;
+            continue;
+        };
+        if c.title != bc.title && !bc.title.trim().is_empty() {
+            let _ = lib.rename_clip(c.id, &bc.title, false);
+        }
+        if c.favorite != bc.favorite {
+            let _ = lib.toggle_favorite(c.id);
+        }
+        if c.collection != bc.collection {
+            let _ = lib.set_collection(c.id, bc.collection.as_deref());
+        }
+        restored += 1;
+    }
+    Ok((restored, missing))
+}
+
+/// What restoring the newest backup would change.
+#[derive(Debug, Clone)]
+pub struct Preview {
+    pub path: PathBuf,
+    pub created_unix: i64,
+    /// Clips whose name, folder or star would come back.
+    pub clips: usize,
+    pub folders: usize,
+    pub favorites: usize,
+    pub real_files: bool,
+}
+
+/// Looks at the newest backup in `clips_root`. `None` when there is none, or
+/// when the library (`clips`) already has everything in it.
+pub fn preview_newest(clips_root: &Path, clips: &[crate::library::ClipRecord]) -> Option<Preview> {
+    let path = list_backups(clips_root).into_iter().next()?.path;
+    let b = read_backup(&path).ok()?;
+    let have: std::collections::HashMap<String, &crate::library::ClipRecord> =
+        clips.iter().map(|c| (rel(clips_root, &c.file_path).to_ascii_lowercase(), c)).collect();
+    let changed: Vec<&BackupClip> = b
+        .clips
+        .iter()
+        .filter(|bc| match have.get(&bc.rel_path.to_ascii_lowercase()) {
+            Some(c) => c.title != bc.title || c.favorite != bc.favorite || c.collection != bc.collection,
+            None => clips_root.join(&bc.rel_path).is_file(),
+        })
+        .collect();
+    if changed.is_empty() {
+        return None;
+    }
+    let folders: std::collections::HashSet<&str> = changed.iter().filter_map(|c| c.collection.as_deref()).collect();
+    Some(Preview {
+        created_unix: b.created_unix,
+        clips: changed.len(),
+        folders: folders.len(),
+        favorites: changed.iter().filter(|c| c.favorite).count(),
+        real_files: b.real_files,
+        path,
+    })
+}
+
+/// Merges a backup's library settings into `cfg` (folders are added, not
+/// replaced, so nothing made since is lost).
+pub fn merge_config(cfg: &mut AppConfig, b: &LibraryBackup) {
+    for f in &b.folders {
+        if !cfg.library_folders.iter().any(|x| x == f) {
+            cfg.library_folders.push(f.clone());
+        }
+    }
+    for t in &b.trashed_folders {
+        if !cfg.trashed_folders.iter().any(|x| x.name == t.name) {
+            cfg.trashed_folders.push(t.clone());
+        }
+    }
+    cfg.real_files = b.real_files;
+    if b.trash_retention_days > 0 {
+        cfg.trash_retention_days = b.trash_retention_days;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_automatic_backups_are_cleaned_up() {
+        let root = std::env::temp_dir().join(format!("rewind_backup_kinds_{}", std::process::id()));
+        let dir = backup_dir(&root);
+        fs::create_dir_all(&dir).unwrap();
+        for i in 0..KEEP_NEWEST + 3 {
+            for kind in [Kind::Automatic, Kind::Manual] {
+                fs::write(dir.join(format!("{}{i:02}.json", kind.prefix())), "{}").unwrap();
+            }
+        }
+        fs::write(dir.join("notes.json"), "{}").unwrap();
+        prune(&dir);
+        let left = list_backups(&root);
+        assert_eq!(left.iter().filter(|b| b.kind == Kind::Automatic).count(), KEEP_NEWEST);
+        assert_eq!(left.iter().filter(|b| b.kind == Kind::Manual).count(), KEEP_NEWEST + 3);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_busy_day_does_not_push_out_the_days_before() {
+        // Day and number, newest first: 30 today, then 3 on each of 10 days.
+        let mut all: Vec<(u32, u32)> = (0..30).map(|n| (0, n)).collect();
+        all.extend((1..=10).flat_map(|day| (0..3).map(move |n| (day, n))));
+        let old = not_needed(all.clone(), |b| b.0);
+        let kept: Vec<_> = all.into_iter().filter(|b| !old.contains(b)).collect();
+        assert_eq!(kept.iter().filter(|b| b.0 == 0).count(), KEEP_NEWEST);
+        // Of the days before, the last one of each.
+        assert_eq!(kept[KEEP_NEWEST..], [(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0)]);
+    }
+
+    #[test]
+    fn backup_round_trip_and_paths() {
+        let b = LibraryBackup {
+            version: VERSION,
+            created_unix: 1,
+            clips_folder: "D:/Clips".into(),
+            folders: vec!["Aces".into(), "Aces/Best".into()],
+            trashed_folders: vec![],
+            real_files: true,
+            trash_retention_days: 5,
+            clips: vec![BackupClip {
+                rel_path: "Valorant/a.mp4".into(),
+                title: "Ace".into(),
+                game: "Valorant".into(),
+                favorite: true,
+                collection: Some("Aces".into()),
+                created_unix: 1,
+                size_bytes: 2,
+            }],
+        };
+        let json = serde_json::to_string(&b).unwrap();
+        let back: LibraryBackup = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.clips[0].collection.as_deref(), Some("Aces"));
+        assert_eq!(rel(Path::new("D:\\Clips"), "D:\\Clips\\Valorant\\a.mp4"), "Valorant/a.mp4");
+        let mut cfg = AppConfig::default();
+        cfg.library_folders = vec!["Mine".into()];
+        merge_config(&mut cfg, &back);
+        assert_eq!(cfg.library_folders, vec!["Mine", "Aces", "Aces/Best"]);
+    }
+}

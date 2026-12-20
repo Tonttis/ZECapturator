@@ -1,0 +1,439 @@
+//! Pictures for dragging and hovering along a clip, exact to the frame and as
+//! large as they are shown. One low-priority thread decodes around the wanted
+//! time and keeps those frames, so moving back and forth costs nothing; while
+//! it has time left it works ahead in the direction of the drag. Separate from
+//! playback, which must never wait for it. No sound.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread;
+use std::time::Instant;
+
+use egui::ColorImage;
+
+use super::blitter::Picture;
+use super::frame_pool::FrameBufferPool;
+use super::video_reader::VideoReader;
+
+/// Memory for kept frames: about 120 at the size of a floating player.
+const KEEP_BYTES: usize = 280 * 1024 * 1024;
+/// Closer ahead than this, reading on is faster than jumping.
+const READ_ON: f32 = 1.5;
+/// After a longer jump the first picture on the way is shown at once.
+const FAR: f32 = 0.7;
+
+/// A frame and its time in seconds.
+pub type ScrubFrame = (f32, Arc<ColorImage>);
+
+#[derive(Default)]
+struct Wish {
+    /// Wanted time, and how fast the pointer moves (clip seconds per second,
+    /// negative when going back).
+    at: Option<(f32, f32)>,
+    last: Option<(f32, Instant)>,
+    /// New picture size in pixels.
+    size: Option<(u32, u32)>,
+    /// Free the kept frames.
+    forget: bool,
+}
+
+#[derive(Default)]
+struct Shared {
+    wish: Mutex<Wish>,
+    wake: Condvar,
+    out: Mutex<Option<ScrubFrame>>,
+    stop: AtomicBool,
+}
+
+/// Dropping it ends the thread.
+pub struct Scrubber {
+    s: Arc<Shared>,
+}
+
+impl Scrubber {
+    /// `size`: the box in pixels the picture is shown in.
+    pub fn open(path: &Path, fps: u32, size: (u32, u32), ctx: egui::Context) -> Self {
+        let s = Arc::new(Shared::default());
+        let frame = 1.0 / fps.clamp(10, 240) as f32;
+        let (s1, path) = (s.clone(), path.to_path_buf());
+        thread::spawn(move || {
+            unsafe {
+                let _ = windows::Win32::System::Threading::SetThreadPriority(
+                    windows::Win32::System::Threading::GetCurrentThread(),
+                    windows::Win32::System::Threading::THREAD_PRIORITY_BELOW_NORMAL,
+                );
+            }
+            if let Ok(r) = VideoReader::open(&path, false) {
+                Worker::new(&s1, r, frame, size, ctx).run();
+            }
+        });
+        Self { s }
+    }
+
+    /// Asks for the frame at `secs`. Only the newest wish is worked on.
+    pub fn want(&self, secs: f32) {
+        self.tell(|w| {
+            let now = Instant::now();
+            let speed = match w.last {
+                Some((t, at)) if at.elapsed().as_millis() < 200 => (secs - t) / at.elapsed().as_secs_f32().max(0.004),
+                _ => 0.0,
+            };
+            w.last = Some((secs, now));
+            w.at = Some((secs.max(0.0), speed));
+        });
+    }
+
+    /// The pictures are shown at another size from now on.
+    pub fn resize(&self, size: (u32, u32)) {
+        self.tell(|w| w.size = Some(size));
+    }
+
+    /// Frees the kept frames; the next wish starts afresh.
+    pub fn forget(&self) {
+        self.tell(|w| w.forget = true);
+    }
+
+    /// The newest frame, if one arrived since the last call.
+    pub fn take(&self) -> Option<ScrubFrame> {
+        self.s.out.lock().ok().and_then(|mut g| g.take())
+    }
+
+    fn tell(&self, f: impl FnOnce(&mut Wish)) {
+        if let Ok(mut w) = self.s.wish.lock() {
+            f(&mut w);
+            self.s.wake.notify_one();
+        }
+    }
+}
+
+impl Drop for Scrubber {
+    fn drop(&mut self) {
+        // Under the lock, so the thread cannot miss the wake-up.
+        let _g = self.s.wish.lock().unwrap_or_else(|e| e.into_inner());
+        self.s.stop.store(true, Ordering::Release);
+        self.s.wake.notify_all();
+    }
+}
+
+/// Kept frames, by time in 0.1 ms.
+#[derive(Default)]
+struct Cache {
+    frames: BTreeMap<u32, Arc<ColorImage>>,
+    max: usize,
+}
+
+fn key(secs: f32) -> u32 {
+    (secs.max(0.0) * 10_000.0).round() as u32
+}
+
+fn secs(key: u32) -> f32 {
+    key as f32 / 10_000.0
+}
+
+impl Cache {
+    /// The frame on screen at `t`: the last one starting at or before it, at
+    /// most `reach` earlier.
+    fn at(&self, t: f32, reach: f32) -> Option<ScrubFrame> {
+        let (k, img) = self.frames.range(..=key(t + 0.002)).next_back()?;
+        (t - secs(*k) < reach).then(|| (secs(*k), img.clone()))
+    }
+
+    /// Adds a frame; the ones furthest from `around` make room. Returns a
+    /// buffer to reuse.
+    fn put(&mut self, t: f32, img: ColorImage, around: f32) -> Option<ColorImage> {
+        self.frames.insert(key(t), Arc::new(img));
+        if self.frames.len() <= self.max {
+            return None;
+        }
+        let mid = key(around);
+        let (a, b) = (*self.frames.keys().next()?, *self.frames.keys().next_back()?);
+        let out = self.frames.remove(if a.abs_diff(mid) > b.abs_diff(mid) { &a } else { &b })?;
+        Arc::try_unwrap(out).ok()
+    }
+
+    /// First and last time of the unbroken run of frames around `t`.
+    fn run(&self, t: f32, reach: f32) -> (f32, f32) {
+        let (mut a, mut b) = (t, t);
+        for k in self.frames.range(..=key(t + 0.002)).rev().map(|(k, _)| secs(*k)) {
+            if a - k > reach {
+                break;
+            }
+            a = k;
+        }
+        for k in self.frames.range(key(t)..).map(|(k, _)| secs(*k)) {
+            if k - b > reach {
+                break;
+            }
+            b = k;
+        }
+        (a, b)
+    }
+}
+
+/// Reading towards `to`. `show`: somebody waits for that frame; otherwise it
+/// is work ahead.
+#[derive(Clone, Copy)]
+struct Goal {
+    to: f32,
+    show: bool,
+}
+
+struct Worker<'a> {
+    s: &'a Shared,
+    r: VideoReader,
+    pool: FrameBufferPool,
+    ctx: egui::Context,
+    frame: f32,
+    cache: Cache,
+    /// Last frame read, while reading on from it makes sense.
+    pos: Option<f32>,
+    goal: Option<Goal>,
+    /// Newest wish, and the time of the last picture handed out.
+    at: f32,
+    shown: f32,
+    /// Only every n-th frame is converted in a fast drag.
+    stride: f32,
+    jumped: bool,
+    emitted: Instant,
+}
+
+impl<'a> Worker<'a> {
+    fn new(s: &'a Shared, r: VideoReader, frame: f32, size: (u32, u32), ctx: egui::Context) -> Self {
+        let mut w = Self {
+            s,
+            r,
+            pool: FrameBufferPool::new(),
+            ctx,
+            frame,
+            cache: Cache::default(),
+            pos: None,
+            goal: None,
+            at: 0.0,
+            shown: f32::INFINITY,
+            stride: 1.0,
+            jumped: false,
+            emitted: Instant::now(),
+        };
+        w.set_size(size);
+        w
+    }
+
+    fn set_size(&mut self, (w, h): (u32, u32)) {
+        self.r.set_target_dims(w, h);
+        let (ow, oh) = self.r.effective_out_dims();
+        let pixels = (ow as usize * oh as usize).max(1);
+        self.cache = Cache { frames: BTreeMap::new(), max: (KEEP_BYTES / (pixels * 4)).clamp(24, 240) };
+        self.pool.preallocate(pixels, 4);
+        self.pos = None;
+        self.goal = None;
+    }
+
+    /// How far before the wanted time a kept frame may start.
+    fn reach(&self) -> f32 {
+        self.frame * (self.stride + 0.4)
+    }
+
+    fn emit(&mut self, f: ScrubFrame) {
+        self.shown = f.0;
+        self.emitted = Instant::now();
+        if let Ok(mut g) = self.s.out.lock() {
+            *g = Some(f);
+        }
+        self.ctx.request_repaint();
+    }
+
+    fn run(&mut self) {
+        // The first read starts the decoder, which takes a moment.
+        self.goal = Some(Goal { to: self.frame * 4.0, show: false });
+        while !self.s.stop.load(Ordering::Acquire) {
+            if !self.take_wish() {
+                return;
+            }
+            if self.goal.is_some() {
+                self.read_one();
+            }
+        }
+    }
+
+    /// Waits for a wish when there is nothing else to do, and acts on it.
+    /// False when the thread should end.
+    fn take_wish(&mut self) -> bool {
+        let s = self.s;
+        let Ok(mut w) = s.wish.lock() else { return false };
+        while self.goal.is_none() && w.at.is_none() && w.size.is_none() && !w.forget && !s.stop.load(Ordering::Acquire) {
+            let Ok(g) = s.wake.wait(w) else { return false };
+            w = g;
+        }
+        let (size, forget) = (w.size.take(), std::mem::take(&mut w.forget));
+        if size.is_some() && w.at.is_none() {
+            w.at = Some((self.at, 0.0));
+        }
+        let Some((t, speed)) = w.at else {
+            drop(w);
+            if forget {
+                self.cache.frames.clear();
+                self.goal = None;
+            }
+            return true;
+        };
+        if let Some(size) = size {
+            self.set_size(size);
+        }
+        // Up to 90 pictures a second: skip frames nobody could see.
+        self.stride = (speed.abs() * 0.011 / self.frame).round().clamp(1.0, 6.0);
+        let hit = self.cache.at(t, self.reach());
+        let on_the_way = self.pos.is_some_and(|p| t > p && t - p <= READ_ON);
+        if hit.is_none() && !on_the_way && self.goal.is_some_and(|g| g.show) {
+            // Somewhere else: first finish the picture being made, so a fast
+            // drag keeps updating instead of starting over and over.
+            return true;
+        }
+        w.at = None;
+        drop(w);
+        self.at = t;
+        if let Some(f) = hit {
+            self.emit(f);
+            if self.goal.is_none_or(|g| g.show || (g.to - t).abs() > 3.0) {
+                self.goal = None;
+                self.work_ahead(t, speed);
+            }
+            return true;
+        }
+        if !on_the_way {
+            self.r.seek(t);
+            self.pos = None;
+            self.jumped = (t - self.shown).abs() > FAR;
+        }
+        self.goal = Some(Goal { to: t, show: true });
+        true
+    }
+
+    /// Keeps going in the direction of the drag before it gets there.
+    fn work_ahead(&mut self, t: f32, speed: f32) {
+        let (first, last) = self.cache.run(t, self.reach());
+        let span = self.cache.max as f32 * self.frame * self.stride * 0.4;
+        if speed > 0.1 && last - t < span.min(0.5) && self.pos.is_some_and(|p| (p - last).abs() < self.reach()) {
+            self.goal = Some(Goal { to: last + span.min(0.5), show: false });
+        } else if speed < -0.1 && t - first < span.min(1.2) && first > self.frame * 2.0 {
+            self.r.seek(first - self.frame);
+            self.pos = None;
+            self.goal = Some(Goal { to: first - self.frame * 0.5, show: false });
+        }
+    }
+
+    fn read_one(&mut self) {
+        let Some(goal) = self.goal else { return };
+        // Frames on the way are kept as far back as there is room for.
+        let room = self.cache.max as f32 * self.frame * self.stride * 0.7;
+        let next = self.pos.map_or(0.0, |p| p + self.frame * (self.stride - 0.5));
+        let mut from = next.max(goal.to - room);
+        if let Some(p) = self.pos.filter(|p| goal.show && goal.to - p > 0.3) {
+            // Behind: convert only a few on the way, decoding alone is quick.
+            from = from.max(p + 0.2);
+        }
+        let landing = std::mem::take(&mut self.jumped);
+        if landing {
+            from = 0.0;
+        }
+        // Never read past the very frame that is wanted.
+        let from = from.min((goal.to - self.frame * 0.95).max(0.0));
+        let Some((pts, Picture::Image(img))) = self.r.next_frame_at(from, &self.pool, &self.s.stop) else {
+            // End of the clip: its last frame is the answer.
+            let last = self.cache.frames.iter().next_back().map(|(k, i)| (secs(*k), i.clone()));
+            if let Some(f) = last.filter(|_| goal.show) {
+                self.emit(f);
+            }
+            self.pos = None;
+            self.goal = None;
+            return;
+        };
+        self.pos = Some(pts);
+        if let Some(old) = self.cache.put(pts, img, self.at) {
+            self.pool.recycle_image(old);
+        }
+        if pts + self.frame * 0.9 >= goal.to {
+            self.goal = None;
+            if goal.show {
+                let f = self.cache.at(goal.to, self.reach()).or_else(|| self.cache.at(pts, self.frame));
+                if let Some(f) = f {
+                    self.emit(f);
+                }
+            }
+        } else if landing || (goal.show && self.emitted.elapsed().as_millis() > 30 && (pts - goal.to).abs() < (self.shown - goal.to).abs()) {
+            // On a long way the pictures passed are shown too, as long as they
+            // lead towards the pointer.
+            if let Some(f) = self.cache.at(pts, self.frame) {
+                self.emit(f);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn cache_returns_the_frame_on_screen() {
+        let mut c = Cache { max: 150, ..Default::default() };
+        for i in 0..200 {
+            c.put(i as f32 / 60.0, ColorImage::new([1, 1], egui::Color32::BLACK), 3.0);
+        }
+        assert_eq!(c.frames.len(), 150);
+        let f = 1.4 / 60.0;
+        assert!((c.at(3.005, f).unwrap().0 - 3.0).abs() < 0.001);
+        assert!(c.at(0.1, f).is_none(), "far frames are dropped first");
+        assert!(c.at(4.0, f).is_none());
+        let (a, b) = c.run(3.0, f);
+        assert!(a < 1.0 && b > 3.3, "{a} {b}");
+    }
+
+    /// Drags forwards and backwards over a real clip and reports how exact and
+    /// how fast the frames are: `REWIND_TEST_CLIP=<mp4> cargo test --release
+    /// --lib scrub_bench -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn scrub_bench() {
+        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let path = Path::new(&path);
+        let meta = crate::remuxer::probe_mp4_metadata(path).expect("probe");
+        for size in [(984, 554), (1536, 864), (1920, 1080)] {
+            let s = Scrubber::open(path, meta.fps, size, egui::Context::default());
+            thread::sleep(Duration::from_millis(900));
+            let mid = meta.duration_secs * 0.5;
+            println!("{size:?}");
+            for (name, from, speed) in [("slow forward", mid, 0.5), ("slow back", mid, -0.5), ("back", mid, -2.0), ("fast forward", 1.0, 8.0), ("fast back", mid + 8.0, -6.0), ("flick", 1.0, 20.0)] {
+                let begin = Instant::now();
+                let (mut frames, mut off, mut jumps, mut last) = (0, Vec::new(), 0, f32::NAN);
+                let mut gaps = Vec::new();
+                let mut prev = begin;
+                while begin.elapsed() < Duration::from_millis(1500) {
+                    let t = (from + begin.elapsed().as_secs_f32() * speed).clamp(0.0, meta.duration_secs - 0.1);
+                    s.want(t);
+                    thread::sleep(Duration::from_millis(7));
+                    if let Some((pts, _)) = s.take() {
+                        frames += 1;
+                        off.push((pts - t).abs());
+                        jumps += usize::from((pts - last) * speed < -0.0005);
+                        last = pts;
+                        gaps.push(prev.elapsed().as_millis());
+                        prev = Instant::now();
+                    }
+                }
+                off.sort_by(f32::total_cmp);
+                gaps.sort();
+                println!(
+                    "  {name}: {:.0} pictures/s, off by {:.3} s (worst {:.3}), waits 95% {} ms, longest {} ms, wrong-way {jumps}",
+                    frames as f32 / 1.5,
+                    off[off.len() / 2],
+                    off[off.len() - 1],
+                    gaps[gaps.len() * 95 / 100],
+                    gaps[gaps.len() - 1]
+                );
+            }
+        }
+    }
+}

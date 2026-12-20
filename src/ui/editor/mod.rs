@@ -1,0 +1,719 @@
+//! The video editor's screen. It takes the whole window: bar on top, panels on
+//! the left, picture in the middle, settings of what is selected on the right,
+//! tools and timeline below. The work itself is in `rewind::editor`.
+
+use std::collections::HashMap;
+use std::sync::mpsc::Receiver;
+use std::sync::Arc;
+
+use egui::{Id, Key, Modifiers, Pos2, Rect, Rounding, Sense, Ui};
+use rewind::editor::model::MIN_LEN;
+use rewind::editor::{History, Media, Preview, Project, TitleStyle};
+use rewind::library::ClipRecord;
+use rewind::ui_kit::theme::{color, radius};
+
+use crate::state::RewindUiState;
+
+mod clips;
+mod drafts;
+mod inspect;
+mod lanes;
+mod library;
+mod menu;
+mod panels;
+mod parts;
+mod save;
+mod stage;
+mod strips;
+mod timeline;
+mod tools;
+mod top;
+
+pub(crate) use drafts::{list as projects, remove as remove_project, Listed};
+pub(crate) use library::{Chosen, Picked, Picker};
+pub(in crate::ui) use library::picture;
+pub(crate) use save::SaveJob;
+pub(super) use save::{hold_close, render_close_question};
+
+const TOP_H: f32 = 56.0;
+const RAIL_W: f32 = 76.0;
+/// The tabs of the right side.
+const TABS_W: f32 = 76.0;
+/// Widths of the panel and the right side, in a small and a large window.
+const PANEL_W: (f32, f32) = (204.0, 320.0);
+const SIDE_W: (f32, f32) = (232.0, 360.0);
+pub(super) const GAP: f32 = 8.0;
+/// Between the picture and the timeline, with the handle in its middle.
+const DIVIDE: f32 = 18.0;
+/// The least the timeline and the picture take.
+const TIMELINE_MIN: f32 = 190.0;
+const STAGE_MIN: f32 = 230.0;
+
+/// Something that was looked up in the background and goes into the edit.
+enum Added {
+    Video(Media),
+    Music { path: String, name: String, secs: f64 },
+}
+
+pub(crate) struct Editor {
+    /// Name of the project's file.
+    id: String,
+    clip: ClipRecord,
+    name: String,
+    h: History,
+    /// Last change seen, when it was, and the last one kept on disk.
+    rev: u64,
+    changed_at: f64,
+    saved_rev: u64,
+    /// The edit the preview plays.
+    played: Arc<Project>,
+    preview: Preview,
+    volume: f32,
+    muted: bool,
+    /// Pictures of the tracks, and the soft background.
+    shown: HashMap<u64, stage::Shown>,
+    soft: Option<stage::Soft>,
+    /// The newest picture of the main track.
+    pictures: HashMap<u64, Arc<egui::ColorImage>>,
+    title_pics: HashMap<u64, stage::TitlePic>,
+    sel: Option<u64>,
+    /// A sound track of the selected part, when that was clicked.
+    sel_sound: Option<(u64, usize)>,
+    panel: Option<panels::Panel>,
+    /// The open tab of the right side.
+    side: inspect::Side,
+    side_open: bool,
+    line: timeline::View,
+    strips: strips::Strips,
+    adding: Vec<Receiver<Result<Added, String>>>,
+    /// The library is open to import from.
+    picker: Option<Picker>,
+    /// What was right-clicked, and where.
+    menu: Option<(u64, Pos2)>,
+    /// The box on the picture being moved, as it was.
+    grab: Option<stage::Grab>,
+    prefs: drafts::Prefs,
+    kept: drafts::Prefs,
+    /// A title just added: its text gets the keyboard.
+    typing: Option<u64>,
+    /// Something to say about the edit just opened.
+    note: Option<&'static str>,
+}
+
+fn media_of(clip: &ClipRecord, name: &str) -> Media {
+    Media {
+        path: clip.file_path.clone(),
+        name: name.to_owned(),
+        secs: f64::from(clip.duration_secs.max(0.2)),
+        width: clip.width.max(16),
+        height: clip.height.max(16),
+        fps: clip.fps.max(10),
+        still: false,
+    }
+}
+
+/// Names of a clip's sound tracks without the ready-made mix.
+fn separate_tracks(p: &std::path::Path) -> Vec<String> {
+    let mut names = rewind::remuxer::probe_mp4_audio_track_names(p);
+    if names.len() >= 2 && rewind::remuxer::is_mix_track_name(&names[0]) {
+        names.remove(0);
+    }
+    names
+}
+
+/// What a clip is called: its title, or its game when nobody named it.
+pub(crate) fn clip_name(clip: &ClipRecord) -> String {
+    if rewind::library::is_auto_title(&clip.title, &clip.game) {
+        crate::ui::clean::game_label(&clip.game).to_owned()
+    } else {
+        crate::ui::friendly_clip_title(&clip.title, &clip.game)
+    }
+}
+
+/// Files that are sound only; anything else is tried as a video.
+fn is_sound(path: &std::path::Path) -> bool {
+    const KINDS: [&str; 8] = ["mp3", "wav", "m4a", "aac", "flac", "wma", "ogg", "opus"];
+    path.extension().is_some_and(|x| KINDS.iter().any(|k| x.eq_ignore_ascii_case(k)))
+}
+
+fn stem(p: &std::path::Path) -> String {
+    p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+impl Editor {
+    /// A new edit of a clip.
+    fn new(ctx: &egui::Context, clip: &ClipRecord) -> Self {
+        let auto = rewind::library::is_auto_title(&clip.title, &clip.game);
+        let name = if auto { String::new() } else { clip_name(clip) };
+        Self::open(ctx, drafts::new_id(), clip, name, Project::new(media_of(clip, &clip_name(clip))), None)
+    }
+
+    fn open(ctx: &egui::Context, id: String, clip: &ClipRecord, name: String, project: Project, note: Option<&'static str>) -> Self {
+        let played = Arc::new(project.clone());
+        let prefs = drafts::Prefs::load();
+        Self {
+            id,
+            clip: clip.clone(),
+            name,
+            h: History::new(project),
+            rev: 1,
+            changed_at: 0.0,
+            saved_rev: 1,
+            preview: Preview::open(played.clone(), (960, 540), ctx.clone()),
+            played,
+            volume: prefs.volume,
+            muted: false,
+            shown: HashMap::new(),
+            soft: None,
+            pictures: HashMap::new(),
+            title_pics: HashMap::new(),
+            sel: None,
+            sel_sound: None,
+            panel: None,
+            side: inspect::Side::default(),
+            side_open: true,
+            line: timeline::View::default(),
+            strips: strips::Strips::default(),
+            adding: Vec::new(),
+            picker: None,
+            menu: None,
+            grab: None,
+            kept: prefs.clone(),
+            prefs,
+            typing: None,
+            note,
+        }
+    }
+
+    /// What an action works on: the selection, or the part at the playhead.
+    fn target(&self) -> Option<u64> {
+        let p = self.h.now();
+        self.sel.or_else(|| p.bottom_at(self.preview.pos()).map(|(q, _)| q.id))
+    }
+
+    fn split(&mut self) {
+        let (t, id) = (self.preview.pos(), self.cuttable());
+        if let Some(id) = id.and_then(|id| self.h.edit("split", |p| p.split_one(id, t))) {
+            self.sel = Some(id);
+        }
+        self.h.settle();
+    }
+
+    /// What the scissors work on: the selected part or sound if the playhead
+    /// is inside it, else the part of the main track.
+    fn cuttable(&self) -> Option<u64> {
+        let (p, t) = (self.h.now(), self.preview.pos());
+        let inside = |at: f64, len: f64| t - at >= MIN_LEN && at + len - t >= MIN_LEN;
+        let picked = self.sel.filter(|id| {
+            let part = p.any(*id).zip(p.begins(*id)).map(|(q, at)| (at, q.len()));
+            part.or_else(|| p.music.iter().find(|m| m.id == *id).map(|m| (m.at, m.secs))).is_some_and(|(at, len)| inside(at, len))
+        });
+        picked.or_else(|| p.part_at(t).filter(|(i, at)| inside(*at, p.parts[*i].len())).map(|(i, _)| p.parts[i].id))
+    }
+
+    fn trim(&mut self, left: bool) {
+        let (t, id) = (self.preview.pos(), self.cuttable());
+        // Only the main track closes up.
+        let at = self.h.now().part_at(t).filter(|(i, _)| Some(self.h.now().parts[*i].id) == id).map(|p| p.1);
+        if self.h.edit("trim", |p| p.trim_to(t, left, id)) {
+            if let (true, Some(at)) = (left, at) {
+                self.sync(false);
+                self.preview.seek(at);
+            }
+        }
+        self.h.settle();
+    }
+
+    /// The sound track that is selected instead of the whole clip.
+    fn sound(&self) -> Option<usize> {
+        self.sel_sound.filter(|s| Some(s.0) == self.sel).map(|s| s.1)
+    }
+
+    fn pick(&mut self, id: u64, sound: Option<usize>) {
+        if sound.is_some() {
+            self.side = inspect::Side::Sound;
+        } else if self.sound().is_some() {
+            self.side = inspect::Side::Video;
+        }
+        (self.sel, self.sel_sound) = (Some(id), sound.map(|s| (id, s)));
+    }
+
+    fn delete(&mut self) {
+        let Some(id) = self.target() else { return };
+        if let Some(i) = self.sound() {
+            self.h.edit("delete", |p| {
+                if let Some(p) = p.any_mut(id) {
+                    p.set_sound(i, None);
+                }
+            });
+            self.h.settle();
+            self.sel_sound = None;
+            return;
+        }
+        if self.h.edit("delete", |p| p.delete(id)) {
+            self.sel = None;
+        }
+        self.h.settle();
+        if self.h.now().is_empty() {
+            // Something to start again with.
+            self.panel = Some(panels::Panel::Clips);
+        }
+    }
+
+    fn duplicate(&mut self) {
+        let Some(id) = self.target() else { return };
+        if let Some(new) = self.h.edit("duplicate", |p| p.duplicate(id)) {
+            self.sel = Some(new);
+        }
+        self.h.settle();
+    }
+
+    fn can_delete(&self) -> bool {
+        self.target().is_some()
+    }
+
+    /// The playhead is inside a part, not at its very edge.
+    fn can_split(&self) -> bool {
+        self.cuttable().is_some()
+    }
+
+    fn open_picker(&mut self) {
+        self.preview.pause();
+        self.picker = Some(Picker::default());
+    }
+
+    /// Silences a part or a sound, or lets it be heard again.
+    fn mute(&mut self) {
+        let Some(id) = self.target() else { return };
+        let flip = |v: &mut f32| *v = if *v > 0.0 { 0.0 } else { 1.0 };
+        let sound = self.sound();
+        self.h.edit("mute", |p| {
+            if let Some(p) = p.any_mut(id) {
+                match sound {
+                    Some(i) => p.set_sound(i, Some(if p.sound(i).unwrap_or(0.0) > 0.0 { 0.0 } else { 1.0 })),
+                    None => flip(&mut p.volume),
+                }
+            }
+            p.music.iter_mut().filter(|m| m.id == id).for_each(|m| flip(&mut m.volume));
+        });
+        self.h.settle();
+    }
+
+    fn detach(&mut self, id: u64) {
+        if let Some(new) = self.h.edit("detach", |p| p.detach_sound(id)) {
+            self.sel = Some(new);
+        }
+        self.h.settle();
+    }
+
+    /// A quarter turn clockwise.
+    fn turn_picture(&mut self, id: u64) {
+        self.h.edit("turn", |p| {
+            if let Some(p) = p.any_mut(id) {
+                p.turn = if p.turn + 90.0 > 180.0 { p.turn - 270.0 } else { p.turn + 90.0 };
+            }
+        });
+        self.h.settle();
+    }
+
+    fn play_pause(&mut self) {
+        if self.h.now().total() <= 0.0 {
+            return;
+        }
+        if self.preview.playing() {
+            self.preview.pause();
+        } else {
+            self.preview.play();
+        }
+    }
+
+    fn step(&mut self, secs: f64) {
+        self.preview.pause();
+        self.preview.seek(self.preview.pos() + secs);
+    }
+
+    /// Gives the preview the edit as it is now, if what it plays changed.
+    /// While something is being dragged (`busy`) during playback this waits:
+    /// every change starts the sound again.
+    fn sync(&mut self, busy: bool) {
+        if busy && self.preview.playing() {
+            return;
+        }
+        if !self.played.same_playback(self.h.now()) {
+            self.played = Arc::new(self.h.now().clone());
+            self.preview.set_project(self.played.clone());
+        }
+    }
+
+    fn add_video(&mut self, m: Media) {
+        let pos = self.preview.pos();
+        // After the part being looked at; in front of it at its very start.
+        let index = self.h.now().part_at(pos).map_or(0, |(i, at)| if pos - at < 0.05 && i > 0 { i } else { i + 1 });
+        self.put_video(m, index);
+    }
+
+    fn put_video(&mut self, m: Media, index: usize) {
+        let id = self.h.edit("add", |p| p.add_media(m, index));
+        self.h.settle();
+        self.sel = Some(id);
+        self.sync(false);
+        let at = self.h.now().start_of(index);
+        self.preview.seek(at);
+        self.line.fit = true;
+    }
+
+    /// Puts a video on a track above the main one.
+    fn put_above(&mut self, m: Media, at: f64, lane: usize) {
+        let id = self.h.edit("add", |p| p.add_layer(m, at, lane));
+        self.h.settle();
+        self.sel = Some(id);
+        self.sync(false);
+        self.preview.seek(at);
+        self.line.fit = true;
+    }
+
+    /// Looks something up about a file in the background.
+    fn look_up(&mut self, ctx: &egui::Context, f: impl FnOnce(&std::path::Path) -> Result<Added, String> + Send + 'static, path: String) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(f(std::path::Path::new(&path)));
+            ctx.request_repaint();
+        });
+        self.adding.push(rx);
+    }
+
+    fn add_video_file(&mut self, ctx: &egui::Context, path: String) {
+        let look = |p: &std::path::Path| {
+            let name = stem(p);
+            if rewind::editor::media::is_picture(p) { rewind::editor::media::picture(p, &name) } else { rewind::editor::media::video(p, &name) }.map(Added::Video)
+        };
+        self.look_up(ctx, look, path);
+    }
+
+    fn add_sound_file(&mut self, ctx: &egui::Context, path: String) {
+        let look = |p: &std::path::Path| {
+            let secs = rewind::editor::media::music_secs(p)?;
+            Ok(Added::Music { path: p.to_string_lossy().into_owned(), name: stem(p), secs })
+        };
+        self.look_up(ctx, look, path);
+    }
+
+    /// Files dropped on the window join the edit.
+    fn take_dropped(&mut self, ctx: &egui::Context) {
+        for path in ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect::<Vec<_>>()) {
+            let text = path.to_string_lossy().into_owned();
+            if is_sound(&path) {
+                self.add_sound_file(ctx, text);
+            } else {
+                self.add_video_file(ctx, text);
+            }
+        }
+    }
+
+    fn add_title(&mut self, style: TitleStyle) {
+        self.preview.pause();
+        let at = self.preview.pos();
+        let id = self.h.edit("text", |p| {
+            let id = p.add_title(crate::ui::tr_ui("Text"), at);
+            p.titles.iter_mut().filter(|t| t.id == id).for_each(|t| (t.style, t.color) = (style, panels::color_of(style)));
+            id
+        });
+        self.h.settle();
+        self.sel = Some(id);
+        self.typing = Some(id);
+        // At the very end the title begins a little earlier.
+        if let Some(t) = self.h.now().titles.iter().find(|t| t.id == id).filter(|t| t.at < at - 0.001) {
+            self.preview.seek(t.at);
+        }
+    }
+
+    fn take_added(&mut self, state: &mut RewindUiState, now: f64) {
+        let mut done = Vec::new();
+        self.adding.retain(|rx| match rx.try_recv() {
+            Ok(r) => {
+                done.push(r);
+                false
+            }
+            Err(e) => e == std::sync::mpsc::TryRecvError::Empty,
+        });
+        for r in done {
+            match r {
+                Ok(Added::Video(m)) => {
+                    self.h.edit("import", |p| p.import(m));
+                    self.h.settle();
+                    self.panel = Some(panels::Panel::Clips);
+                }
+                Ok(Added::Music { path, name, secs }) => {
+                    let at = self.preview.pos();
+                    let id = self.h.edit("music", |p| p.add_music(path, name, secs, at));
+                    self.h.settle();
+                    self.sel = Some(id);
+                }
+                Err(e) => state.status_banner = Some((format!("Could not add the file: {e}"), now)),
+            }
+        }
+    }
+
+    /// Returns true when the editor should close.
+    fn keys(&mut self, ctx: &egui::Context, state: &mut RewindUiState) -> bool {
+        if ctx.wants_keyboard_input() || self.picker.is_some() || self.menu.is_some() || state.show_close_recording_notice {
+            return false;
+        }
+        let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::COMMAND, Modifiers::SHIFT);
+        let frame = 1.0 / f64::from(self.h.now().top_fps());
+        if hit(ctrl | shift, Key::Z) || hit(ctrl, Key::Y) {
+            self.h.redo();
+        } else if hit(ctrl, Key::Z) {
+            self.h.undo();
+        } else if hit(ctrl, Key::D) {
+            self.duplicate();
+        } else if hit(ctrl, Key::S) {
+            save::save(ctx, self, state);
+        } else if hit(ctrl, Key::B) || hit(none, Key::S) {
+            self.split();
+        } else if hit(none, Key::Q) {
+            self.trim(true);
+        } else if hit(none, Key::W) {
+            self.trim(false);
+        } else if hit(none, Key::M) {
+            self.mute();
+        } else if hit(none, Key::Delete) || hit(none, Key::Backspace) {
+            self.delete();
+        } else if hit(none, Key::Space) {
+            self.play_pause();
+        } else if hit(shift, Key::ArrowLeft) {
+            self.step(-1.0);
+        } else if hit(shift, Key::ArrowRight) {
+            self.step(1.0);
+        } else if hit(none, Key::ArrowLeft) || hit(none, Key::Comma) {
+            self.step(-frame);
+        } else if hit(none, Key::ArrowRight) || hit(none, Key::Period) {
+            self.step(frame);
+        } else if hit(none, Key::Home) {
+            self.preview.seek(0.0);
+        } else if hit(none, Key::End) {
+            self.preview.seek(self.h.now().total());
+        } else if hit(none, Key::Escape) && self.sel.take().is_none() && self.panel.take().is_none() {
+            return true;
+        }
+        false
+    }
+}
+
+impl Editor {
+    fn write_down(&self) -> Option<std::thread::JoinHandle<()>> {
+        drafts::save(&self.id, &self.clip, &self.name, self.h.now(), &media_of(&self.clip, &clip_name(&self.clip)))
+    }
+}
+
+/// The app closes: the edit is written down before it does.
+pub(crate) fn keep_draft(state: &RewindUiState) {
+    if let Some(e) = &state.editor {
+        if e.saved_rev != e.h.rev {
+            if let Some(done) = e.write_down() {
+                let _ = done.join();
+            }
+        }
+    }
+}
+
+/// Opens the editor with a new edit of a clip.
+pub(crate) fn open(ctx: &egui::Context, state: &mut RewindUiState, clip: &ClipRecord) {
+    show(state, Editor::new(ctx, clip));
+}
+
+fn show(state: &mut RewindUiState, e: Editor) {
+    state.close_clip_modal();
+    state.clean.hover = None;
+    state.editor = Some(Box::new(e));
+}
+
+/// Goes on with a project.
+pub(crate) fn open_project(ctx: &egui::Context, state: &mut RewindUiState, id: &str) {
+    let now = ctx.input(|i| i.time);
+    let Some(f) = drafts::load(id) else {
+        state.status_banner = Some(("This project's files could not be found".to_owned(), now));
+        return;
+    };
+    let first = f.edit.media.first().map(|m| m.path.clone()).unwrap_or_default();
+    let clip = state.snapshot.clips.iter().find(|c| c.file_path == first).cloned().or(f.clip);
+    let clip = clip.unwrap_or_else(|| stand_in(&f.edit.media[0]));
+    show(state, Editor::open(ctx, id.to_owned(), &clip, f.name, f.edit, f.note));
+}
+
+/// A new project with the clips picked: the first one is on the timeline, the
+/// others wait in the panel.
+pub(crate) fn start_project(ctx: &egui::Context, state: &mut RewindUiState, chosen: Vec<Chosen>) {
+    let first = chosen.iter().find_map(|c| if let Chosen::Clip(c) = c { Some((**c).clone()) } else { None });
+    let Some(first) = first else { return };
+    let mut e = Editor::new(ctx, &first);
+    e.bring_in(ctx, chosen);
+    e.panel = Some(panels::Panel::Clips);
+    show(state, e);
+}
+
+/// For a project whose clip is no longer in the library.
+fn stand_in(m: &Media) -> ClipRecord {
+    ClipRecord {
+        id: 0,
+        file_path: m.path.clone(),
+        thumb_path: String::new(),
+        title: m.name.clone(),
+        game: "Desktop".to_owned(),
+        duration_secs: m.secs as f32,
+        width: m.width,
+        height: m.height,
+        fps: m.fps,
+        codec: "HEVC".to_owned(),
+        size_bytes: 0,
+        created_at_unix: 0,
+        favorite: false,
+        collection: None,
+        bookmarks_ms: Vec::new(),
+    }
+}
+
+/// Draws the editor when it is open, and looks after a save still running.
+/// True while it covers the app.
+pub(super) fn render(ctx: &egui::Context, state: &mut RewindUiState, now: f64) -> bool {
+    save::poll(state, now);
+    let Some(mut e) = state.editor.take() else { return false };
+    state.clean.projects.forget();
+    if let Some(note) = e.note.take() {
+        state.status_banner = Some((note.to_owned(), now));
+    }
+    e.take_dropped(ctx);
+    e.take_added(state, now);
+    let mut close = e.keys(ctx, state);
+    // What was selected may be gone after an undo.
+    let p = e.h.now();
+    if e.sel.is_some_and(|id| p.any(id).is_none() && p.titles.iter().all(|t| t.id != id) && p.music.iter().all(|m| m.id != id)) {
+        e.sel = None;
+    }
+    e.sync(ctx.input(|i| i.pointer.any_down()));
+    egui::CentralPanel::default().frame(egui::Frame::none().fill(color::SIDE)).show(ctx, |ui| {
+        close |= layout(ui, &mut e, state, ui.max_rect());
+    });
+    menu::render(ctx, &mut e);
+    clips::picker(ctx, &mut e, state, now);
+    e.prefs.volume = e.volume;
+    if e.prefs != e.kept && !ctx.input(|i| i.pointer.any_down()) {
+        e.kept = e.prefs.clone();
+        e.prefs.keep();
+    }
+
+    if e.h.rev != e.rev {
+        e.rev = e.h.rev;
+        e.changed_at = now;
+        ctx.request_repaint();
+    }
+    if ctx.input(|i| i.pointer.any_released()) {
+        e.h.settle();
+    }
+    // Keep the unfinished edit a moment after the last change.
+    if e.saved_rev != e.rev {
+        if now - e.changed_at > 1.0 || close {
+            e.saved_rev = e.rev;
+            e.write_down();
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(1100));
+        }
+    }
+    if close {
+        ctx.data_mut(|d| d.remove::<f32>(Id::new(super::toast::CLEAR_BOTTOM)));
+        // Its threads and files are let go of in the background.
+        std::thread::spawn(move || drop(e));
+    } else {
+        state.editor = Some(e);
+    }
+    true
+}
+
+/// Places everything. Returns true when the editor should close.
+fn layout(ui: &mut Ui, e: &mut Editor, state: &mut RewindUiState, all: Rect) -> bool {
+    let cut = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1));
+    let round = Rounding::same(radius::LG);
+    let tabs_w = if inspect::any(e) { TABS_W } else { 0.0 };
+    let panel_w = (all.width() * 0.2).clamp(PANEL_W.0, PANEL_W.1).round();
+    let side_w = (all.width() * 0.215).clamp(SIDE_W.0, SIDE_W.1).round();
+    let close = top::render(ui, e, state, cut(all.left(), all.top(), all.right(), all.top() + TOP_H));
+    // The edge between picture and timeline is dragged up and down.
+    let most = (all.height() - TOP_H - STAGE_MIN).max(TIMELINE_MIN);
+    let line_h = e.prefs.tracks.clamp(TIMELINE_MIN, most);
+    let below = cut(all.left() + GAP, all.bottom() - GAP - line_h, all.right() - GAP, all.bottom() - GAP);
+    let grip = cut(below.left(), below.top() - DIVIDE, below.right(), below.top());
+    let (y0, y1) = (all.top() + TOP_H, below.top() - DIVIDE);
+
+    panels::rail(ui, e, cut(all.left(), y0, all.left() + RAIL_W, y1));
+    let mut left = all.left() + RAIL_W;
+    if e.panel.is_some() {
+        let r = cut(left, y0, left + panel_w, y1);
+        ui.painter().rect_filled(r, round, color::BG);
+        panels::render(ui, e, state, r);
+        left += panel_w + GAP;
+    }
+    // Nothing to set up, or closed: no card either.
+    let open = tabs_w > 0.0 && e.side_open;
+    let side_w = if open { side_w } else { 0.0 };
+    let side = cut(all.right() - tabs_w - side_w, y0, all.right() - tabs_w, y1);
+    inspect::tabs(ui, e, cut(side.right(), y0, all.right(), y1));
+    if open {
+        ui.painter().rect_filled(side, round, color::BG);
+        inspect::render(ui, e, side);
+    }
+    let middle = cut(left, y0, side.left() - GAP, y1);
+    stage::render(ui, e, middle);
+
+    // The buttons and the tracks are two things.
+    let bar = below.with_max_y(below.top() + tools::H);
+    ui.painter().rect_filled(bar, round, color::SURFACE);
+    tools::render(ui, e, bar);
+    let tracks = below.with_min_y(bar.bottom() + GAP - 2.0);
+    ui.painter().rect_filled(tracks, round, color::BG);
+    timeline::render(ui, e, tracks);
+    let g = ui.interact(grip, Id::new("editor_divider"), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    if g.dragged() {
+        if let Some(p) = g.interact_pointer_pos() {
+            e.prefs.tracks = (all.bottom() - GAP - p.y).clamp(TIMELINE_MIN, most);
+        }
+    }
+    // The handle grows under the pointer.
+    let near = ui.ctx().animate_bool_with_time(g.id, g.hovered() || g.dragged(), 0.12);
+    let mark = Rect::from_center_size(grip.center(), egui::Vec2::new(44.0 + 52.0 * near, 4.0));
+    ui.painter().rect_filled(mark, Rounding::same(2.0), crate::ui::clean::widgets::lerp(color::GREY_BUTTON_HOVER, color::TEXT, near));
+    // Messages sit over the video, above the play buttons.
+    ui.data_mut(|d| d.insert_temp(Id::new(super::toast::MIDDLE_X), middle.center().x));
+    ui.data_mut(|d| d.insert_temp(Id::new(super::toast::CLEAR_BOTTOM), y1 - GAP));
+    close
+}
+
+/// A child area with its own clip.
+fn child(ui: &mut Ui, r: Rect) -> Ui {
+    let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r));
+    c.set_clip_rect(r.intersect(ui.clip_rect()));
+    c
+}
+
+/// Free space that moves the window.
+fn drag_window(ui: &mut Ui, state: &mut RewindUiState, r: Rect) {
+    if r.width() < 4.0 {
+        return;
+    }
+    let resp = ui.interact(r, Id::new("editor_drag"), Sense::click_and_drag());
+    if resp.drag_started_by(egui::PointerButton::Primary) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+    if resp.double_clicked() {
+        let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+        state.want_maximized = Some(!max);
+        ui.ctx().request_repaint();
+    }
+}
+
+/// "0:07.4"
+fn clock(t: f64) -> String {
+    let tenths = (t.max(0.0) * 10.0).round() as u64;
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
+}

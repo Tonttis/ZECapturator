@@ -1,0 +1,337 @@
+use crate::config::VideoCodec;
+use super::model::*;
+
+fn media(path: &str, secs: f64) -> Media {
+    Media { path: path.to_owned(), name: path.to_owned(), secs, width: 1920, height: 1080, fps: 60, still: false }
+}
+
+fn project() -> Project {
+    let mut p = Project::new(media("a", 10.0));
+    p.add_media(media("b", 6.0), 1);
+    p
+}
+
+#[test]
+fn split_keeps_the_length_and_joins() {
+    let mut p = project();
+    let id = p.split(4.0).unwrap();
+    assert_eq!(p.parts.len(), 3);
+    assert!((p.total() - 16.0).abs() < 1e-9);
+    assert!(p.joined(1) && !p.joined(2));
+    assert_eq!(p.part_at(4.5).unwrap().0, p.part(id).unwrap());
+    // Too close to a cut.
+    assert!(p.split(4.02).is_none());
+}
+
+#[test]
+fn delete_pulls_titles_along_and_may_empty_the_edit() {
+    let mut p = project();
+    let b = p.split(4.0).unwrap();
+    let t = p.add_title("hi", 12.0);
+    assert!(p.delete(b));
+    assert!((p.total() - 10.0).abs() < 1e-9);
+    assert!((p.titles[0].at - 6.0).abs() < 1e-9);
+    assert!(p.delete(t) && p.titles.is_empty());
+    let id = p.parts[0].id;
+    assert!(p.delete(id));
+    assert!(p.delete(p.parts[0].id) && p.parts.is_empty());
+}
+
+#[test]
+fn speed_changes_the_length_and_the_source_time() {
+    let mut p = project();
+    p.parts[0].speed = 2.0;
+    assert!((p.total() - 11.0).abs() < 1e-9);
+    assert_eq!(p.source_at(2.0), Some((0, 4.0)));
+    assert_eq!(p.source_at(6.0), Some((1, 1.0)));
+    // At the end the last picture stays.
+    assert_eq!(p.source_at(11.0).unwrap().0, 1);
+    p.split(1.0);
+    assert!((p.parts[0].end - 2.0).abs() < 1e-9);
+}
+
+#[test]
+fn trim_to_the_playhead() {
+    let mut p = project();
+    assert!(p.trim_to(3.0, true, None));
+    assert!((p.parts[0].start - 3.0).abs() < 1e-9 && (p.total() - 13.0).abs() < 1e-9);
+    assert!(p.trim_to(2.0, false, None));
+    assert!((p.parts[0].end - 5.0).abs() < 1e-9 && (p.total() - 8.0).abs() < 1e-9);
+    assert!(!p.trim_to(0.05, false, None), "nothing may get shorter than the minimum");
+}
+
+#[test]
+fn edges_stay_inside_the_file() {
+    let mut p = project();
+    let id = p.parts[1].id;
+    p.set_edge(id, true, -3.0);
+    p.set_edge(id, false, 99.0);
+    assert_eq!((p.parts[1].start, p.parts[1].end), (0.0, 6.0));
+    p.set_edge(id, true, 50.0);
+    assert!(p.parts[1].len() >= MIN_LEN - 1e-9);
+}
+
+#[test]
+fn undo_takes_a_drag_as_one_step() {
+    let mut h = History::new(project());
+    for i in 1..5 {
+        h.edit("volume", |p| p.parts[0].volume = i as f32 / 10.0);
+    }
+    h.settle();
+    h.edit("volume", |p| p.parts[0].volume = 0.9);
+    h.undo();
+    assert_eq!(h.now().parts[0].volume, 0.4);
+    h.undo();
+    assert_eq!(h.now().parts[0].volume, 1.0);
+    assert!(!h.can_undo());
+    h.redo();
+    assert_eq!(h.now().parts[0].volume, 0.4);
+    h.edit("nothing", |_| ());
+    assert!(h.can_redo(), "an edit that changes nothing keeps redo");
+}
+
+#[test]
+fn pictures_are_placed_inside_the_frame() {
+    let mut p = project();
+    assert_eq!(p.place(&p.parts[0], 16.0 / 9.0), Placed { from: [0.0, 0.0, 1.0, 1.0], to: [0.0, 0.0, 1.0, 1.0], turn: 0.0 });
+    p.shape = Shape::Tall;
+    assert_eq!(p.canvas(), (1080, 1920));
+    let shape = 1080.0 / 1920.0;
+    p.edges = Edges::Fill;
+    let a = p.place(&p.parts[0], shape);
+    assert_eq!(a.to, [0.0, 0.0, 1.0, 1.0]);
+    assert!((a.from[2] - 0.3164).abs() < 0.001 && (a.from[0] - 0.3418).abs() < 0.001);
+    p.edges = Edges::Blur;
+    let b = p.place(&p.parts[0], shape);
+    assert!((b.to[3] - 0.3164).abs() < 0.001 && (b.to[1] - 0.3418).abs() < 0.001 && b.from == [0.0, 0.0, 1.0, 1.0]);
+    p.parts[0].zoom = 2.0;
+    p.parts[0].pos = (0.0, 0.5);
+    let c = p.place(&p.parts[0], shape);
+    assert!((c.from[0] - 0.5).abs() < 0.001 && (c.from[2] - 0.5).abs() < 0.001 && (c.to[3] - 0.6328).abs() < 0.001);
+    // Smaller and off to the side: the rest is cut at the frame.
+    (p.parts[0].zoom, p.parts[0].pos) = (0.5, (0.0, 0.5));
+    let d = p.place(&p.parts[0], shape);
+    assert!((d.to[0], d.from[0]) == (0.0, 0.5) && (d.to[2] - 0.25).abs() < 0.001);
+    // However far away, a bit stays.
+    p.parts[0].pos = (90.0, -90.0);
+    let e = p.place(&p.parts[0], shape);
+    assert!(e.to[2] > 0.01 && e.to[3] > 0.01);
+}
+
+#[test]
+fn old_drafts_keep_their_view() {
+    let mut p = project();
+    p.parts[0].zoom = 2.0;
+    let here = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    p.media.iter_mut().for_each(|m| m.path = here.clone());
+    let mut v = serde_json::to_value(&p).unwrap();
+    let part = v["parts"][0].as_object_mut().unwrap();
+    part.remove("pos");
+    part.remove("turn");
+    part.insert("focus".into(), serde_json::json!([1.0, 0.5]));
+    let (p, lost) = serde_json::from_value::<Project>(v).unwrap().repair().unwrap();
+    assert!(!lost);
+    let a = p.place(&p.parts[0], 16.0 / 9.0);
+    assert!((a.from[0] - 0.5).abs() < 0.001 && (a.from[1] - 0.25).abs() < 0.001, "{a:?}");
+}
+
+#[test]
+fn imported_videos_wait_until_used() {
+    let mut p = Project::new(media("a", 10.0));
+    let c = p.import(media("c", 3.0));
+    assert!(c == p.import(media("c", 3.0)) && p.parts.len() == 1 && !p.uses(c));
+    p.add_media(media("b", 6.0), 1);
+    assert!(!p.forget_media(0), "still shown");
+    assert!(p.forget_media(c));
+    assert_eq!(p.media[p.parts[1].media].path, "b");
+}
+
+#[test]
+fn sound_comes_off_a_part() {
+    let mut p = project();
+    let id = p.parts[1].id;
+    p.set_speed(id, 2.0);
+    let s = p.detach_sound(id).unwrap();
+    let m = p.music.iter().find(|m| m.id == s).unwrap();
+    assert_eq!((m.at, m.secs, m.speed, m.most()), (10.0, 3.0, 2.0, 3.0));
+    assert_eq!(p.parts[1].volume, 0.0);
+    assert!(p.detach_sound(id).is_none(), "nothing left to take off");
+}
+
+#[test]
+fn titles_draw_in_every_style() {
+    for style in [TitleStyle::Clean, TitleStyle::Bold, TitleStyle::Boxed, TitleStyle::Meme] {
+        let t = Title { id: 1, text: "Ace\nclutch".into(), at: 0.0, secs: 3.0, pos: (0.5, 0.5), size: 0.08, style, color: [255, 255, 255], turn: 0.0, lettering: None };
+        let p = super::titles::draw(&t, 16.0 / 9.0, 1080).unwrap();
+        assert_eq!(p.rgba.len(), (p.width * p.height * 4) as usize);
+        assert!(p.rgba.chunks(4).any(|c| c[3] > 250 && c[0] > 250));
+        assert!(p.width > 150 && p.height > 150 && p.height < 400, "{}x{}", p.width, p.height);
+    }
+}
+
+#[test]
+fn long_titles_break_and_stay_drawable() {
+    let t = Title { id: 1, text: "wide words ".repeat(60) + &"W".repeat(300), at: 0.0, secs: 3.0, pos: (0.5, 0.5), size: 0.4, style: TitleStyle::Plain, color: [255; 3], turn: 0.0, lettering: None };
+    for (aspect, h) in [(16.0 / 9.0, 2160), (9.0 / 16.0, 1920), (32.0 / 9.0, 1440)] {
+        let p = super::titles::draw(&t, aspect, h).unwrap();
+        assert!(p.width < 8192 && p.height < 8192, "{}x{}", p.width, p.height);
+    }
+}
+
+/// `cargo test --release --lib title_speed -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn title_speed() {
+    for style in [TitleStyle::Plain, TitleStyle::Clean, TitleStyle::Bold, TitleStyle::Meme, TitleStyle::Boxed, TitleStyle::Neon, TitleStyle::Hollow] {
+        let t = Title { id: 1, text: "What a round\nthat was".into(), at: 0.0, secs: 3.0, pos: (0.5, 0.5), size: 0.2, style, color: [255; 3], turn: 0.0, lettering: None };
+        let now = std::time::Instant::now();
+        let p = super::titles::draw(&t, 16.0 / 9.0, 1080).unwrap();
+        let sum: u64 = p.rgba.iter().map(|b| u64::from(*b)).sum();
+        println!("{style:?}: {}x{} in {:?}, {sum}", p.width, p.height, now.elapsed());
+    }
+}
+
+#[test]
+fn titles_stay_with_their_moment() {
+    let m = |n: &str| Media { path: n.into(), name: n.into(), secs: 60.0, width: 1920, height: 1080, fps: 60, still: false };
+    let mut p = Project::new(m("a"));
+    p.add_title("x", 50.0);
+    let id = p.parts[0].id;
+    p.set_speed(id, 2.0);
+    assert!((p.titles[0].at - 25.0).abs() < 1e-6);
+    p.add_media(m("b"), 0);
+    assert!((p.titles[0].at - 85.0).abs() < 1e-6);
+    p.duplicate(p.parts[0].id);
+    assert!((p.titles[0].at - 145.0).abs() < 1e-6);
+}
+
+#[test]
+fn the_lowest_picture_makes_the_background() {
+    let mut p = project();
+    let (a, b) = (p.parts[0].id, p.parts[1].id);
+    p.lift(b, 8.0, 1);
+    assert_eq!(p.bottom_at(9.0).unwrap().0.id, a);
+    assert_eq!(p.bottom_at(12.0).map(|(q, at)| (q.id, at)), Some((b, 8.0)));
+    assert!(!p.alone(b));
+    assert!(p.delete(a) && p.alone(b));
+    // Alone it fills the frame like a clip on the main track.
+    p.edges = Edges::Fill;
+    let (w, h) = p.base_size(&p.layers[0].part, 0.5);
+    assert!(w >= 1.0 && h >= 1.0);
+}
+
+#[test]
+fn parts_go_up_to_other_tracks_and_back() {
+    let mut p = project();
+    let (a, b) = (p.parts[0].id, p.parts[1].id);
+    p.lift(b, 4.0, 1);
+    assert_eq!((p.parts.len(), p.lanes(), p.total()), (1, 1, 10.0));
+    assert_eq!(p.layers_at(5.0).len(), 1);
+    // The same track is taken there: the copy goes one further up.
+    let c = p.add_layer(media("c", 3.0), 8.0, 1);
+    assert_eq!((p.layer(c).unwrap().lane, p.total()), (2, 11.0));
+    assert!(p.part_at(10.5).is_none() && p.part_at(9.0).is_some());
+    let d = p.split_one(b, 6.0).unwrap();
+    assert_eq!((p.layer(d).unwrap().at, p.any(d).unwrap().start), (6.0, 2.0));
+    // The left edge of a layer moves its beginning, not its end.
+    p.set_edge(d, true, 3.0);
+    assert_eq!((p.layer(d).unwrap().at, p.layer(d).unwrap().end()), (7.0, 10.0));
+    p.lower(d, 0);
+    assert_eq!((p.parts[0].id, p.parts[1].id), (d, a));
+    assert!(p.delete(a) && p.delete(d) && p.delete(b));
+    assert!(p.delete(c) && p.is_empty() && p.total() == 0.0);
+    p.add_title("Alone", 0.0);
+    assert_eq!(p.total(), 3.0);
+    // A sound track of one part only.
+    let mut p = project();
+    p.parts[0].set_sound(1, None);
+    p.set_track(0, 0.5);
+    assert_eq!((p.parts[0].sound(1), p.sounds_of(&p.parts[0])), (None, vec![(0, 0.5), (1, 0.0)]));
+    assert_eq!(p.sounds_of(&p.parts[1]), vec![(0, 0.5)]);
+}
+
+/// All text styles and fonts as one picture: `REWIND_TITLES=<png>`.
+#[test]
+#[ignore]
+fn title_sheet() {
+    let mut sheet = image::RgbaImage::from_pixel(1500, 1000, image::Rgba([70, 90, 110, 255]));
+    let styles = [TitleStyle::Plain, TitleStyle::Clean, TitleStyle::Bold, TitleStyle::Hollow, TitleStyle::Boxed, TitleStyle::Marker, TitleStyle::Neon, TitleStyle::Meme];
+    let mut all: Vec<(TitleStyle, Option<Lettering>, &str)> = styles.into_iter().map(|s| (s, None, "Your text")).collect();
+    all.extend(Lettering::ALL.map(|l| (TitleStyle::Bold, Some(l), l.name())));
+    for (i, (style, lettering, text)) in all.into_iter().enumerate() {
+        let t = Title { id: 1, text: text.into(), at: 0.0, secs: 3.0, pos: (0.5, 0.5), size: 0.09, style, color: if style == TitleStyle::Neon { [77, 208, 255] } else { [255; 3] }, turn: 0.0, lettering };
+        let d = super::titles::draw(&t, 16.0 / 9.0, 1080).unwrap();
+        let img = image::RgbaImage::from_raw(d.width, d.height, d.rgba).unwrap();
+        image::imageops::overlay(&mut sheet, &img, 10 + (i as i64 % 3) * 490, 5 + (i as i64 / 3) * 165);
+    }
+    sheet.save(std::env::var("REWIND_TITLES").unwrap()).unwrap();
+}
+
+/// How big an untouched clip gets when saved: `REWIND_EDIT_CLIP=<mp4> cargo
+/// test editor_sizes -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn editor_sizes() {
+    use std::sync::atomic::{AtomicBool, AtomicU32};
+    let path = std::path::PathBuf::from(std::env::var("REWIND_EDIT_CLIP").expect("REWIND_EDIT_CLIP"));
+    println!("original: {:.1} MB", std::fs::metadata(&path).unwrap().len() as f64 / 1e6);
+    let p = Project::new(super::media::video(&path, "clip").unwrap());
+    let out = std::env::temp_dir().join("rewind-edit-size.mp4");
+    for codec in [VideoCodec::H264, VideoCodec::Hevc] {
+        for quality in [18, 20, 22, 24] {
+            let o = super::render::Options { codec, quality, ..Default::default() };
+            let bytes = super::render::render(&p, &out, o, &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
+            println!("{codec:?} {quality}: {:.1} MB", bytes as f64 / 1e6);
+        }
+    }
+    let _ = std::fs::remove_file(out);
+}
+
+/// Renders a real edit: `REWIND_EDIT_CLIP=<mp4> cargo test editor_renders -- --ignored`.
+#[test]
+#[ignore]
+fn editor_renders() {
+    use std::sync::atomic::{AtomicBool, AtomicU32};
+    let path = std::path::PathBuf::from(std::env::var("REWIND_EDIT_CLIP").expect("REWIND_EDIT_CLIP"));
+    let m = super::media::video(&path, "clip").unwrap();
+    println!("{m:?}");
+    let secs = m.secs;
+    let mut p = Project::new(m.clone());
+    p.split(secs * 0.3);
+    p.split(secs * 0.6);
+    p.parts[1].speed = 2.0;
+    p.parts[2].fade_out = 0.5;
+    p.move_part(p.parts[2].id, 0);
+    p.add_title("Nice one", 0.5);
+    p.add_title("Turned", 0.2);
+    (p.titles[1].turn, p.titles[1].pos) = (-30.0, (0.2, 0.2));
+    if let Ok(pic) = std::env::var("REWIND_EDIT_PICTURE") {
+        let over = p.add_layer(m.clone(), 1.0, 1);
+        let l = p.any_mut(over).unwrap();
+        (l.zoom, l.pos, l.end, l.fade_in, l.look.color) = (0.35, (0.8, 0.25), 6.0, 1.0, -1.0);
+        let pic = super::media::picture(std::path::Path::new(&pic), "pic").unwrap();
+        let i = p.add_media(pic, 1);
+        p.any_mut(i).unwrap().end = 2.0;
+    }
+    for (name, shape, edges) in [("wide", Shape::Original, Edges::Blur), ("turned", Shape::Original, Edges::Blur), ("tall", Shape::Tall, Edges::Blur), ("fill", Shape::Square, Edges::Fill)] {
+        p.shape = shape;
+        p.edges = edges;
+        if name == "turned" {
+            (p.parts[0].turn, p.parts[0].zoom, p.parts[0].pos) = (20.0, 0.6, (0.6, 0.5));
+            p.detach_sound(p.parts[0].id).unwrap();
+        } else {
+            p.parts[0].reset_picture();
+        }
+        let out = std::env::temp_dir().join(format!("rewind-edit-{name}.mp4"));
+        let began = std::time::Instant::now();
+        let bytes = super::render::render(&p, &out, Default::default(), &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
+        let took = began.elapsed().as_secs_f32();
+        let made = super::media::video(&out, "out").unwrap();
+        println!("{name}: {:.1} MB in {took:.1} s, {}x{} {:.2} s (planned {:.2})", bytes as f64 / 1e6, made.width, made.height, made.secs, p.total());
+        let img = crate::player::decode_poster(&out, 1280, 1.5).unwrap();
+        let rgb = img.pixels.iter().flat_map(|p| [p.r(), p.g(), p.b()]).collect();
+        let _ = image::RgbImage::from_raw(img.size[0] as u32, img.size[1] as u32, rgb).unwrap().save(out.with_extension("jpg"));
+        assert!((made.secs - p.total()).abs() < 0.1);
+        assert_eq!((made.width, made.height), p.canvas());
+    }
+}

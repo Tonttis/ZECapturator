@@ -1,0 +1,377 @@
+//! Puts one frame of the finished video together in system memory: background,
+//! the main picture, the tracks above it, text.
+
+use std::sync::Arc;
+
+use super::look;
+use super::model::{Edges, Part, Placed, Project};
+use super::titles::{self, Picture};
+use crate::transcoder::source::Pixels;
+use crate::video_out::{cpu, gpu::Converter, Gpu, PictureIn};
+
+/// Width of the small picture that becomes the blurred background. The preview
+/// shows the same one.
+pub const BLUR_W: usize = 72;
+/// The most it is high.
+pub const BLUR_MOST: usize = 144;
+/// How bright the blurred background is.
+pub const BLUR_LIGHT: f32 = 0.6;
+/// How much of a new picture goes into the background each time: it follows
+/// the video calmly instead of flickering along.
+pub const BLUR_CALM: f32 = 0.35;
+
+/// A picture to draw, the part it belongs to and how visible it is.
+pub(super) struct Drawn<'a> {
+    pub pixels: &'a Pixels,
+    pub part: &'a Part,
+    pub level: f32,
+}
+
+/// The piece of a picture a part shows.
+pub(super) fn cut(pic: PictureIn, from: &[f32; 4]) -> PictureIn {
+    let (w, h) = (pic.width as f32, pic.height as f32);
+    let x = ((from[0] * w) as u32) & !1;
+    let y = ((from[1] * h) as u32) & !1;
+    PictureIn {
+        x: pic.x + x,
+        y: pic.y + y,
+        width: (((from[2] * w).round() as u32).clamp(16, pic.width - x)) & !1,
+        height: (((from[3] * h).round() as u32).clamp(16, pic.height - y)) & !1,
+        ..pic
+    }
+}
+
+pub(super) fn cut_memory(d: &[u8], w: u32, h: u32, from: &[f32; 4]) -> (Vec<u8>, u32, u32) {
+    let c = cut(PictureIn::whole(w, h), from);
+    if (c.width, c.height) == (w, h) {
+        return (d.to_vec(), w, h);
+    }
+    let (w, h, cx, cy, cw, ch) = (w as usize, h as usize, c.x as usize, c.y as usize, c.width as usize, c.height as usize);
+    let mut out = Vec::with_capacity(cw * ch * 3 / 2);
+    let rows = (cy..cy + ch).chain(h + cy / 2..h + (cy + ch) / 2);
+    for y in rows {
+        out.extend_from_slice(&d[y * w + cx..y * w + cx + cw]);
+    }
+    (out, c.width, c.height)
+}
+
+/// A title ready to be blended into NV12 pictures.
+struct Overlay {
+    index: usize,
+    x: i32,
+    y: i32,
+    w: usize,
+    h: usize,
+    /// Brightness and alpha per pixel; colour and alpha per 2x2.
+    luma: Vec<(f32, f32)>,
+    chroma: Vec<(f32, f32, f32)>,
+}
+
+impl Overlay {
+    fn new(index: usize, pic: &Picture, middle: (f32, f32), frame: (u32, u32)) -> Self {
+        let (w, h) = (pic.width as usize & !1, pic.height as usize & !1);
+        // On even pixels, so colour and brightness stay together.
+        let x = (middle.0 * frame.0 as f32 - w as f32 / 2.0).round() as i32 & !1;
+        let y = (middle.1 * frame.1 as f32 - h as f32 / 2.0).round() as i32 & !1;
+        let px = |x: usize, y: usize| {
+            let o = (y * pic.width as usize + x) * 4;
+            let c = &pic.rgba[o..o + 4];
+            (f32::from(c[0]), f32::from(c[1]), f32::from(c[2]), f32::from(c[3]) / 255.0)
+        };
+        // BT.709, TV range.
+        let luma = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let (r, g, b, a) = px(x, y);
+                (16.0 + 0.1826 * r + 0.6142 * g + 0.0620 * b, a)
+            })
+            .collect();
+        let chroma = (0..h / 2)
+            .flat_map(|y| (0..w / 2).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let (mut u, mut v, mut sum) = (0.0, 0.0, 0.0);
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let (r, g, b, a) = px(x * 2 + dx, y * 2 + dy);
+                    u += (128.0 - 0.1006 * r - 0.3386 * g + 0.4392 * b) * a;
+                    v += (128.0 + 0.4392 * r - 0.3989 * g - 0.0403 * b) * a;
+                    sum += a;
+                }
+                if sum > 0.0 { (u / sum, v / sum, sum / 4.0) } else { (128.0, 128.0, 0.0) }
+            })
+            .collect();
+        Self { index, x, y, w, h, luma, chroma }
+    }
+
+    fn blend(&self, nv12: &mut [u8], frame: (usize, usize), level: f32) {
+        let (fw, fh) = frame;
+        let mix = |o: &mut u8, v: f32, a: f32| *o = (f32::from(*o) * (1.0 - a) + v * a + 0.5) as u8;
+        let rows = |h: usize, top: i32, max: usize| (0..h).filter_map(move |y| usize::try_from(top + y as i32).ok().filter(|&t| t < max).map(|t| (y, t)));
+        for (y, ty) in rows(self.h, self.y, fh) {
+            for x in 0..self.w {
+                let tx = self.x + x as i32;
+                let (v, a) = self.luma[y * self.w + x];
+                if a > 0.0 && tx >= 0 && (tx as usize) < fw {
+                    mix(&mut nv12[ty * fw + tx as usize], v, a * level);
+                }
+            }
+        }
+        let cw = self.w / 2;
+        for (y, ty) in rows(self.h / 2, self.y / 2, fh / 2) {
+            for x in 0..cw {
+                let tx = self.x / 2 + x as i32;
+                let (u, v, a) = self.chroma[y * cw + x];
+                if a > 0.0 && tx >= 0 && (tx as usize) < fw / 2 {
+                    let o = fw * fh + ty * fw + tx as usize * 2;
+                    mix(&mut nv12[o], u, a * level);
+                    mix(&mut nv12[o + 1], v, a * level);
+                }
+            }
+        }
+    }
+}
+
+pub(super) struct Canvas {
+    project: Arc<Project>,
+    size: (u32, u32),
+    pub nv12: Vec<u8>,
+    converter: Converter,
+    /// Titles drawn so far that are still needed.
+    overlays: Vec<Overlay>,
+    /// The blurred background so far, and the part it is of.
+    soft: Option<(u64, Vec<[f32; 3]>)>,
+}
+
+impl Canvas {
+    pub fn new(project: Arc<Project>, size: (u32, u32)) -> Self {
+        let nv12 = vec![0; size.0 as usize * size.1 as usize * 3 / 2];
+        Self { project, size, nv12, converter: Converter::default(), overlays: Vec::new(), soft: None }
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    pub fn no_title(&self, t: f64) -> bool {
+        self.project.titles.iter().all(|x| x.level(t) <= 0.0)
+    }
+
+    /// The frame at `t`: the main picture if there is one, then `above` from
+    /// the lowest up, then text.
+    pub fn draw(&mut self, gpu: Option<&Gpu>, main: Option<Drawn>, above: &[Drawn], t: f64) -> Result<(), String> {
+        // Nothing on the main track: the lowest picture takes its place.
+        let (bottom, above) = match (&main, above) {
+            (None, [first, rest @ ..]) => (Some(first), rest),
+            _ => (main.as_ref(), above),
+        };
+        match bottom {
+            Some(d) => self.main(gpu, d)?,
+            None => self.black(),
+        }
+        let frame = (self.size.0 as usize, self.size.1 as usize);
+        for d in above {
+            let placed = self.project.place(d.part, self.size.0 as f32 / self.size.1 as f32);
+            let whole = self.project.whole(d.part, self.size.0 as f32 / self.size.1 as f32);
+            let size = sized(whole[2] * self.size.0 as f32, whole[3] * self.size.1 as f32);
+            let pic = self.picture(gpu, d, &[0.0, 0.0, 1.0, 1.0], size)?;
+            let to = Placed { from: [0.0, 0.0, 1.0, 1.0], to: whole, turn: placed.turn };
+            super::turn::blend(&pic, (size.0 as usize, size.1 as usize), &mut self.nv12, frame, &to, d.level);
+        }
+        self.titles(t);
+        Ok(())
+    }
+
+    fn black(&mut self) {
+        let luma = self.size.0 as usize * self.size.1 as usize;
+        self.nv12[..luma].fill(16);
+        self.nv12[luma..].fill(128);
+    }
+
+    fn main(&mut self, gpu: Option<&Gpu>, d: &Drawn) -> Result<(), String> {
+        let (fw, fh) = (self.size.0 as usize, self.size.1 as usize);
+        let placed = self.project.place(d.part, fw as f32 / fh as f32);
+        let even = |v: f32, max: u32| ((v * max as f32 / 2.0).round() as usize) * 2;
+        let (x, y) = (even(placed.to[0], self.size.0).min(fw - 16), even(placed.to[1], self.size.1).min(fh - 16));
+        let (w, h) = if placed.turn == 0.0 {
+            (even(placed.to[2], self.size.0).clamp(16, fw - x), even(placed.to[3], self.size.1).clamp(16, fh - y))
+        } else {
+            let (w, h) = sized(placed.to[2] * fw as f32, placed.to[3] * fh as f32);
+            (w as usize, h as usize)
+        };
+        let pic = self.picture(gpu, d, &placed.from, (w as u32, h as u32))?;
+        if placed.turn == 0.0 && (w, h) == (fw, fh) {
+            self.nv12 = pic;
+        } else {
+            if self.project.edges == Edges::Blur {
+                self.blur_behind(&pic, (w, h), d.part.id);
+            } else {
+                self.black();
+            }
+            if placed.turn != 0.0 {
+                super::turn::blend(&pic, (w, h), &mut self.nv12, (fw, fh), &placed, 1.0);
+            } else {
+                for row in 0..h {
+                    let o = (y + row) * fw + x;
+                    self.nv12[o..o + w].copy_from_slice(&pic[row * w..(row + 1) * w]);
+                }
+                for row in 0..h / 2 {
+                    let (o, i) = (fw * fh + (y / 2 + row) * fw + x, w * h + row * w);
+                    self.nv12[o..o + w].copy_from_slice(&pic[i..i + w]);
+                }
+            }
+        }
+        if d.level < 0.999 {
+            let k = (d.level.clamp(0.0, 1.0) * 256.0) as i32;
+            let (y, uv) = self.nv12.split_at_mut(fw * fh);
+            y.iter_mut().for_each(|v| *v = (16 + (((i32::from(*v) - 16) * k) >> 8)).clamp(0, 255) as u8);
+            uv.iter_mut().for_each(|v| *v = (128 + (((i32::from(*v) - 128) * k) >> 8)).clamp(0, 255) as u8);
+        }
+        Ok(())
+    }
+
+    fn titles(&mut self, t: f64) {
+        let project = self.project.clone();
+        self.overlays.retain(|o| t < project.titles[o.index].at + project.titles[o.index].secs);
+        for (index, title) in project.titles.iter().enumerate() {
+            let a = title.level(t);
+            if a <= 0.0 {
+                continue;
+            }
+            if !self.overlays.iter().any(|o| o.index == index) {
+                let Some(pic) = titles::draw(title, project.aspect(), self.size.1) else { continue };
+                let pic = if title.turn == 0.0 { pic } else { pic.turned(title.turn) };
+                self.overlays.push(Overlay::new(index, &pic, title.pos, self.size));
+            }
+            if let Some(o) = self.overlays.iter().find(|o| o.index == index) {
+                o.blend(&mut self.nv12, (self.size.0 as usize, self.size.1 as usize), a);
+            }
+        }
+    }
+
+    /// The wanted piece of a picture at a size, in its own colours, as packed
+    /// NV12.
+    fn picture(&mut self, gpu: Option<&Gpu>, d: &Drawn, from: &[f32; 4], size: (u32, u32)) -> Result<Vec<u8>, String> {
+        let mut out = match (d.pixels, gpu) {
+            (Pixels::Texture(tex, slice, pic), Some(g)) => {
+                let dst = g.nv12_texture(size.0, size.1)?;
+                self.converter.draw(g, tex, *slice, cut(*pic, from), &dst, size)?;
+                g.read_nv12(&dst, size.0, size.1)?
+            }
+            (Pixels::Memory(d, w, h), _) => {
+                let (d, w, h) = cut_memory(d, *w, *h, from);
+                if (w, h) == size {
+                    d
+                } else {
+                    let mut out = vec![0; size.0 as usize * size.1 as usize * 3 / 2];
+                    cpu::scale_nv12(&d, w as usize, h as usize, w as usize, h as usize, size.0 as usize, size.1 as usize, &mut out);
+                    out
+                }
+            }
+            _ => return Err("no GPU for this frame".to_owned()),
+        };
+        look::on_nv12(&mut out, size.0 as usize, size.1 as usize, &d.part.look);
+        Ok(out)
+    }
+
+    /// Fills the frame with a soft, darker version of the picture.
+    fn blur_behind(&mut self, pic: &[u8], (w, h): (usize, usize), part: u64) {
+        let (fw, fh) = (self.size.0 as usize, self.size.1 as usize);
+        let (new, tw, th) = tiny(pic, (w, h), (fw, fh));
+        let soft = match self.soft.take() {
+            Some((id, mut old)) if id == part => {
+                for (o, n) in old.iter_mut().zip(&new) {
+                    (0..3).for_each(|c| o[c] += (n[c] - o[c]) * BLUR_CALM);
+                }
+                old
+            }
+            _ => new,
+        };
+        spread(&soft, (tw, th), &mut self.nv12, (fw, fh));
+        self.soft = Some((part, soft));
+    }
+}
+
+/// A size in even pixels. Much larger than any frame: less detail does.
+fn sized(w: f32, h: f32) -> (u32, u32) {
+    let k = (w.max(h) / 4096.0).max(1.0);
+    let fit = |v: f32| ((v / k / 2.0).round() as u32 * 2).max(16);
+    (fit(w), fit(h))
+}
+
+/// The middle of the picture in the frame's shape, small, dark and blurred.
+fn tiny(pic: &[u8], (w, h): (usize, usize), (fw, fh): (usize, usize)) -> (Vec<[f32; 3]>, usize, usize) {
+    let tw = BLUR_W;
+    let th = (tw * fh / fw.max(1)).clamp(4, BLUR_MOST);
+    let (cw, ch) = if w * fh > h * fw { (h * fw / fh, h) } else { (w, w * fh / fw) };
+    let (cx, cy) = ((w - cw) / 2, (h - ch) / 2);
+    let mut out = vec![[0.0_f32; 3]; tw * th];
+    for (i, o) in out.iter_mut().enumerate() {
+        let (x0, y0) = (cx + (i % tw) * cw / tw, cy + (i / tw) * ch / th);
+        let (bw, bh) = ((cw / tw).max(1), (ch / th).max(1));
+        let (mut sum, mut n) = ([0.0_f32; 3], 0.0);
+        for y in (y0..(y0 + bh).min(h)).step_by((bh / 5).max(1)) {
+            for x in (x0..(x0 + bw).min(w)).step_by((bw / 5).max(1)) {
+                let uv = w * h + (y / 2).min(h / 2 - 1) * w + (x & !1);
+                sum = [sum[0] + f32::from(pic[y * w + x]), sum[1] + f32::from(pic[uv]), sum[2] + f32::from(pic[uv + 1])];
+                n += 1.0;
+            }
+        }
+        let n = f32::max(n, 1.0);
+        *o = [16.0 + (sum[0] / n - 16.0) * BLUR_LIGHT, 128.0 + (sum[1] / n - 128.0) * BLUR_LIGHT, 128.0 + (sum[2] / n - 128.0) * BLUR_LIGHT];
+    }
+    soften(&mut out, tw, th);
+    (out, tw, th)
+}
+
+/// Blurs a small picture: three averages in a row are as good as a Gaussian.
+pub fn soften(d: &mut [[f32; 3]], w: usize, h: usize) {
+    const R: i32 = 3;
+    let mut line = Vec::new();
+    let mut along = |d: &mut [[f32; 3]], from: usize, step: usize, n: usize| {
+        for _ in 0..3 {
+            line.clear();
+            line.extend((0..n).map(|i| d[from + i * step]));
+            let at = |i: i32| line[i.clamp(0, n as i32 - 1) as usize];
+            let mut sum = [0.0_f32; 3];
+            (-R..=R).for_each(|i| (0..3).for_each(|c| sum[c] += at(i)[c]));
+            for i in 0..n {
+                d[from + i * step] = sum.map(|v| v / (R * 2 + 1) as f32);
+                (0..3).for_each(|c| sum[c] += at(i as i32 + R + 1)[c] - at(i as i32 - R)[c]);
+            }
+        }
+    };
+    (0..h).for_each(|y| along(d, y * w, 1, w));
+    (0..w).for_each(|x| along(d, x, w, h));
+}
+
+/// Widens the dots to the whole frame, smoothly.
+fn spread(tiny: &[[f32; 3]], (tw, th): (usize, usize), out: &mut [u8], (fw, fh): (usize, usize)) {
+    let spot = |v: usize, size: usize, cells: usize| {
+        let f = ((v as f32 + 0.5) / size as f32 * cells as f32 - 0.5).clamp(0.0, cells as f32 - 1.001);
+        (f as usize, f.fract())
+    };
+    // Widened once per tiny row; each line of the frame then only blends two
+    // of those, which is quick.
+    let plane = |out: &mut [u8], pw: usize, ph: usize, channels: &[usize]| {
+        let step = channels.len();
+        let wide: Vec<Vec<f32>> = (0..th)
+            .map(|ty| {
+                (0..pw * step)
+                    .map(|i| {
+                        let (tx, k) = spot(i / step, pw, tw);
+                        let c = channels[i % step];
+                        tiny[ty * tw + tx][c] * (1.0 - k) + tiny[ty * tw + tx + 1][c] * k + 0.5
+                    })
+                    .collect()
+            })
+            .collect();
+        for (y, line) in out.chunks_exact_mut(pw * step).enumerate() {
+            let (ty, k) = spot(y, ph, th);
+            for ((o, a), b) in line.iter_mut().zip(&wide[ty]).zip(&wide[ty + 1]) {
+                *o = (a + (b - a) * k) as u8;
+            }
+        }
+    };
+    let (luma, chroma) = out.split_at_mut(fw * fh);
+    plane(luma, fw, fh, &[0]);
+    plane(chroma, fw / 2, fh / 2, &[1, 2]);
+}

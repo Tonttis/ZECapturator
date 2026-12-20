@@ -1,0 +1,365 @@
+//! Settings > Audio: the list of everything that can be recorded with its
+//! volume, the microphone, and the sound effects.
+
+use egui::{Align, Layout, Pos2, Rounding, Sense, Ui, UiBuilder, Vec2};
+use rewind::config::UiSound;
+use rewind::ui_kit::theme::{color, radius, space};
+use rewind::ui_kit::{icon_button, icons, paint_tick, Button, Toggle};
+
+use super::kit::{self, card, divider, row};
+use super::recording::{hotkey_row, DD_W, DEVICE_DD_W, SLIDER_W};
+use super::{commit, commit_soon};
+use crate::state::{RebindTarget, RewindUiState};
+use crate::ui::clean::widgets;
+use crate::ui::tr_ui;
+
+// --- sources ---------------------------------------------------------------
+
+/// "discord.exe" as "Discord".
+fn app_name(exe: &str) -> String {
+    let name = exe.trim().trim_end_matches(".exe").trim_end_matches(".EXE");
+    let mut c = name.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
+fn same_app(a: &str, b: &str) -> bool {
+    app_name(a).eq_ignore_ascii_case(&app_name(b))
+}
+
+fn is_rewind(exe: &str) -> bool {
+    app_name(exe).to_ascii_lowercase().starts_with("rewind")
+}
+
+fn no_app(app: &str) -> bool {
+    app.trim().is_empty() || app.eq_ignore_ascii_case("None")
+}
+
+/// One source: a tick, its name and, if it has one, its volume.
+/// Returns (tick clicked, volume moved).
+fn source_row(ui: &mut Ui, icon: &str, name: &str, on: bool, vol: Option<&mut u32>) -> (bool, bool) {
+    const H: f32 = 44.0;
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), H), Sense::hover());
+    let hit = r.with_max_x(if vol.is_some() { r.center().x } else { r.right() });
+    let resp = ui.interact(hit, ui.id().with(("source", name)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    paint_tick(ui.painter(), Pos2::new(r.left() + 9.0, r.center().y), on);
+    let (fg, quiet) = if on { (color::TEXT, color::TEXT_MUTED) } else { (color::TEXT_DIM, color::TEXT_DIM) };
+    icons::paint(ui.painter(), Pos2::new(r.left() + 40.0, r.center().y), icon, 16.0, quiet);
+    let shown = widgets::fit(ui, name, kit::label_font(), hit.width() - 70.0);
+    ui.painter().text(Pos2::new(r.left() + 60.0, r.center().y), egui::Align2::LEFT_CENTER, shown, kit::label_font(), fg);
+    let mut moved = false;
+    if let Some(vol) = vol {
+        let mut right = ui.new_child(UiBuilder::new().id_salt(("vol", name)).max_rect(r).layout(Layout::right_to_left(Align::Center)));
+        if !on {
+            right.disable();
+        }
+        let mut v = *vol as f32;
+        kit::value_label(&mut right, &format!("{}%", v.round()), 48.0);
+        if kit::slider(&mut right, &format!("source_{name}"), &mut v, 0.0..=100.0, SLIDER_W) {
+            *vol = v.round() as u32;
+            moved = true;
+        }
+    }
+    (resp.clicked(), moved)
+}
+
+/// Puts an app into the recording or leaves it out.
+fn flip_app(state: &mut RewindUiState, exe: &str, now: f64) {
+    let out = &mut state.snapshot.config.excluded_apps;
+    let before = out.len();
+    out.retain(|a| !same_app(a, exe));
+    if out.len() == before {
+        out.push(exe.to_owned());
+    }
+    commit(state, now);
+}
+
+pub(super) fn sources(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    card(ui, "", |ui| {
+        let only = state.snapshot.config.only_game_audio;
+        row(ui, "While you play, record", tr_ui("Microphone and chat have their own tick."), |ui| {
+            if let Some(v) = kit::segmented(ui, "only_game", &[(false, "Everything"), (true, "Only the game")], only) {
+                state.snapshot.config.only_game_audio = v;
+                commit(state, now);
+            }
+        });
+        ui.add_space(space::XS);
+        egui::Frame::none()
+            .fill(color::INSET)
+            .rounding(Rounding::same(radius::MD))
+            .inner_margin(egui::Margin::symmetric(space::LG, space::XS))
+            .show(ui, |ui| source_list(ui, state, now));
+        ui.add_space(space::MD);
+        if !only {
+            kit::caption(ui, tr_ui("Apps show up here once they play a sound."));
+            ui.add_space(space::MD);
+        }
+    });
+    card(ui, "", |ui| {
+        output_device_row(ui, state, now);
+        divider(ui);
+        tracks(ui, state, now);
+    });
+}
+
+fn source_list(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    let cfg = &mut state.snapshot.config;
+    let only = cfg.only_game_audio;
+    let heard = cfg.game_audio_volume > 0;
+    let name = tr_ui(if only { "Game" } else { "Game and PC sound" });
+    let (flip, moved) = source_row(ui, icons::GAMES, name, heard, Some(&mut cfg.game_audio_volume));
+    if flip {
+        cfg.game_audio_volume = if heard { 0 } else { 100 };
+        commit(state, now);
+    } else if moved {
+        commit_soon(ui, state, now);
+    }
+    divider(ui);
+    let cfg = &mut state.snapshot.config;
+    let (flip, moved) = source_row(ui, icons::MIC, tr_ui("Microphone"), cfg.mic_enabled, Some(&mut cfg.mic_volume));
+    if flip {
+        cfg.mic_enabled = !cfg.mic_enabled;
+        commit(state, now);
+    } else if moved {
+        commit_soon(ui, state, now);
+    }
+
+    // Chat and music have a volume of their own when they have a track.
+    let cfg = &state.snapshot.config;
+    let split = cfg.separate_audio_tracks;
+    let own: Vec<(String, bool)> = [(cfg.voice_track_enabled, &cfg.voice_comms_app, true), (cfg.music_track_enabled, &cfg.music_app, false)]
+        .into_iter()
+        .filter(|(on, app, _)| split && *on && !no_app(app))
+        .map(|(_, app, voice)| (app.clone(), voice))
+        .collect();
+    let left_out = cfg.excluded_apps.clone();
+    let recorded = |exe: &str| !left_out.iter().any(|a| same_app(a, exe));
+    for (exe, voice) in &own {
+        divider(ui);
+        let cfg = &mut state.snapshot.config;
+        let (icon, vol) = if *voice { (icons::CHAT, &mut cfg.voice_audio_volume) } else { (icons::MUSIC, &mut cfg.music_audio_volume) };
+        let (flip, moved) = source_row(ui, icon, &app_name(exe), recorded(exe), Some(vol));
+        if flip {
+            flip_app(state, exe, now);
+        } else if moved {
+            commit_soon(ui, state, now);
+        }
+    }
+    if only {
+        return;
+    }
+    let mut others: Vec<String> = Vec::new();
+    for exe in state.snapshot.active_audio_apps.iter().chain(&left_out) {
+        let known = others.iter().any(|o| same_app(o, exe)) || own.iter().any(|(o, _)| same_app(o, exe));
+        if !known && !is_rewind(exe) {
+            others.push(exe.clone());
+        }
+    }
+    others.sort_by_key(|a| a.to_ascii_lowercase());
+    for exe in &others {
+        divider(ui);
+        if source_row(ui, icons::AUDIO, &app_name(exe), recorded(exe), None).0 {
+            flip_app(state, exe, now);
+        }
+    }
+}
+
+pub(super) fn output_device_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    let dev = state.snapshot.config.game_audio_device.clone();
+    row(ui, "Output device", tr_ui("Rewind records what plays here."), |ui| {
+        kit::dropdown(ui, "game_audio", &dev, DEVICE_DD_W, 300.0, |ui| {
+            let mut picked = false;
+            for d in state.snapshot.audio_outputs.clone() {
+                if kit::option(ui, &d, state.snapshot.config.game_audio_device == d) {
+                    state.snapshot.config.game_audio_device = d;
+                    commit(state, now);
+                    picked = true;
+                }
+            }
+            picked
+        });
+    });
+}
+
+/// Own tracks for chat and music, to change them later in the editor.
+fn tracks(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    row(ui, "Separate audio tracks", tr_ui("Lets you turn each sound up or down later."), |ui| {
+        if ui.add(Toggle::new(&mut state.snapshot.config.separate_audio_tracks, color::ACCENT_DEFAULT)).changed() {
+            kit::close_dropdowns(ui.ctx());
+            commit(state, now);
+        }
+    });
+    if state.snapshot.config.separate_audio_tracks {
+        divider(ui);
+        row(ui, "Chat app", tr_ui("Gets its own track, like Discord."), |ui| app_dropdown(ui, "voice_app", state, true, now));
+        divider(ui);
+        row(ui, "Music app", tr_ui("Gets its own track, like Spotify."), |ui| app_dropdown(ui, "music_app", state, false, now));
+    }
+}
+
+/// Dropdown of apps currently playing audio, for the chat or music track.
+/// "None" is no track.
+fn app_dropdown(ui: &mut Ui, id: &str, state: &mut RewindUiState, voice: bool, now: f64) {
+    let cfg = &state.snapshot.config;
+    let (on, current) = if voice { (cfg.voice_track_enabled, cfg.voice_comms_app.clone()) } else { (cfg.music_track_enabled, cfg.music_app.clone()) };
+    let none = !on || no_app(&current);
+    let label = if none { tr_ui("None").to_owned() } else { app_name(&current) };
+    let mut apps: Vec<String> = if no_app(&current) { Vec::new() } else { vec![current.clone()] };
+    for app in &state.snapshot.active_audio_apps {
+        if !is_rewind(app) && !apps.iter().any(|a| same_app(a, app)) {
+            apps.push(app.clone());
+        }
+    }
+    let mut pick: Option<Option<String>> = None;
+    kit::dropdown(ui, id, &label, DD_W, DEVICE_DD_W, |ui| {
+        if kit::option(ui, "None", none) {
+            pick = Some(None);
+        }
+        for app in apps {
+            if kit::option(ui, &app_name(&app), !none && same_app(&app, &current)) {
+                pick = Some(Some(app));
+            }
+        }
+        pick.is_some()
+    });
+    if let Some(app) = pick {
+        let cfg = &mut state.snapshot.config;
+        let (on, name) =
+            if voice { (&mut cfg.voice_track_enabled, &mut cfg.voice_comms_app) } else { (&mut cfg.music_track_enabled, &mut cfg.music_app) };
+        *on = app.is_some();
+        if let Some(app) = app {
+            *name = app;
+        }
+        commit(state, now);
+    }
+}
+
+// --- microphone --------------------------------------------------------------
+
+/// Record on/off, input device and a live level test.
+pub(super) fn mic_rows(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    row(ui, "Record microphone", tr_ui("Adds your voice to your clips."), |ui| {
+        if ui.add(Toggle::new(&mut state.snapshot.config.mic_enabled, color::ACCENT_DEFAULT)).changed() {
+            commit(state, now);
+        }
+    });
+    divider(ui);
+    let dev = state.snapshot.config.mic_device.clone();
+    row(ui, "Input device", "", |ui| {
+        kit::dropdown(ui, "mic_device", &dev, DEVICE_DD_W, 300.0, |ui| {
+            let mut picked = false;
+            for d in state.snapshot.audio_inputs.clone() {
+                if kit::option(ui, &d, state.snapshot.config.mic_device == d) {
+                    state.snapshot.config.mic_device = d;
+                    state.clean.mic_test = None;
+                    commit(state, now);
+                    picked = true;
+                }
+            }
+            picked
+        });
+    });
+    divider(ui);
+    mic_test_row(ui, state);
+}
+
+/// "Test microphone": a live level bar, so people see they are heard before
+/// the first clip. The stream closes when the page does.
+fn mic_test_row(ui: &mut Ui, state: &mut RewindUiState) {
+    const METER: Vec2 = Vec2::new(180.0, 8.0);
+    if state.clean.mic_test.as_ref().is_some_and(|m| m.stopped() && !m.failed()) {
+        state.clean.mic_test = None;
+    }
+    let failed = state.clean.mic_test.as_ref().is_some_and(|m| m.failed());
+    let desc = if failed { "This microphone could not be opened." } else { "The bar moves when you talk." };
+    row(ui, "Test microphone", tr_ui(desc), |ui| {
+        let running = state.clean.mic_test.is_some() && !failed;
+        if ui.add(Button::secondary(tr_ui(if running { "Stop" } else { "Test" }))).clicked() {
+            state.clean.mic_test = (!running).then(|| rewind::mic_meter::MicMeter::start(&state.snapshot.config.mic_device));
+        }
+        let level = match &state.clean.mic_test {
+            Some(m) if running => {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+                m.level(state.snapshot.config.mic_volume)
+            }
+            _ => 0.0,
+        };
+        kit::level_bar(ui, METER, level);
+    });
+}
+
+pub(super) fn microphone(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    card(ui, "", |ui| {
+        mic_rows(ui, state, now);
+        divider(ui);
+        row(ui, "Reduce background noise", tr_ui("Takes out fans, keyboards and hum."), |ui| {
+            if ui.add(Toggle::new(&mut state.snapshot.config.mic_noise_reduction, color::ACCENT_DEFAULT)).changed() {
+                commit(state, now);
+            }
+        });
+        divider(ui);
+        row(ui, "Push to talk", tr_ui("Records you only while you hold a key."), |ui| {
+            if ui.add(Toggle::new(&mut state.snapshot.config.mic_push_to_talk, color::ACCENT_DEFAULT)).changed() {
+                commit(state, now);
+            }
+        });
+        if state.snapshot.config.mic_push_to_talk {
+            divider(ui);
+            hotkey_row(ui, state, RebindTarget::PushToTalk);
+        }
+    });
+}
+
+// --- sound effects -----------------------------------------------------------
+
+pub(super) fn sounds_row(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    row(ui, "Sound effects", tr_ui("When you clip, record or mute your mic."), |ui| {
+        if ui.add(Toggle::new(&mut state.snapshot.config.ui_sounds, color::ACCENT_DEFAULT)).changed() {
+            commit(state, now);
+        }
+    });
+}
+
+pub(super) fn sound_effects(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
+    let on = state.snapshot.config.ui_sounds;
+    card(ui, "", |ui| {
+        sounds_row(ui, state, now);
+        divider(ui);
+        let mut v = state.snapshot.config.ui_sound_volume as f32;
+        ui.add_enabled_ui(on, |ui| {
+            row(ui, "Sound volume", "", |ui| {
+                kit::value_label(ui, &format!("{}%", v.round()), 48.0);
+                if kit::slider(ui, "sound_vol", &mut v, 0.0..=100.0, SLIDER_W) {
+                    state.snapshot.config.ui_sound_volume = v.round() as u32;
+                    commit_soon(ui, state, now);
+                }
+            });
+        });
+    });
+    card(ui, "", |ui| {
+        ui.add_enabled_ui(on, |ui| {
+            for (i, sound) in UiSound::ALL.into_iter().enumerate() {
+                if i > 0 {
+                    divider(ui);
+                }
+                row(ui, sound.label(), "", |ui| one_sound(ui, state, sound, now));
+            }
+        });
+    });
+}
+
+/// On or off, and a button to hear it.
+fn one_sound(ui: &mut Ui, state: &mut RewindUiState, sound: UiSound, now: f64) {
+    let off = &mut state.snapshot.config.sounds_off;
+    let mut heard = !off.contains(&sound);
+    if ui.add(Toggle::new(&mut heard, color::ACCENT_DEFAULT)).changed() {
+        off.retain(|s| *s != sound);
+        if !heard {
+            off.push(sound);
+        }
+        commit(state, now);
+    }
+    let play = icon_button(ui, icons::PLAY, 30.0, 13.0, color::TEXT_MUTED, color::HOVER);
+    if play.on_hover_text(tr_ui("Listen")).clicked() {
+        rewind::audio::preview_sound(sound, state.snapshot.config.ui_sound_volume);
+    }
+}

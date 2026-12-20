@@ -1,0 +1,344 @@
+//! The thread that captures the picture and hands the packets on, and the one
+//! that puts them into the replay buffer and the recording.
+
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+
+use super::*;
+
+/// Set when a recording starts; the capture loop forwards it to the encoder.
+pub(super) static FORCE_IDR_REQUEST: AtomicBool = AtomicBool::new(false);
+
+/// What the capture threads hand to the replay buffer and the recording.
+pub(super) enum SinkMsg {
+    /// The encoder was opened: the video after this has this format.
+    Stream(StreamFormat),
+    Packets(Vec<EncodedPacket>),
+}
+
+fn run_packet_sink(sink: &Mutex<PacketSink>, packets: &Receiver<SinkMsg>) {
+    for msg in packets {
+        let Ok(mut sink) = sink.lock() else { continue };
+        match msg {
+            SinkMsg::Stream(format) => {
+                sink.format = Some(format);
+                sink.ring_buffer.begin_stream(format);
+                if let Some(spooler) = &sink.recording_spooler {
+                    spooler.begin_stream(format);
+                }
+            }
+            SinkMsg::Packets(batch) => {
+                for packet in batch {
+                    if let Some(spooler) = &sink.recording_spooler {
+                        spooler.push(packet.clone());
+                    }
+                    if sink.keep_replay {
+                        sink.ring_buffer.push(packet);
+                    }
+                }
+                sink.sync_stats();
+            }
+        }
+    }
+}
+
+/// What to capture right now, and how.
+pub(super) struct Live {
+    pub(super) cfg: AppConfig,
+    pub(super) hardware: HardwareInfo,
+    /// Nothing is captured while there is no game and no need for the desktop.
+    pub(super) capturing: bool,
+    /// The game's window; `None` for the desktop.
+    pub(super) window: Option<isize>,
+    taken: Instant,
+}
+
+impl Live {
+    /// Looks at the core again every now and then. While something is captured
+    /// it does not wait for it: a moment later is fine, a missing frame is not.
+    pub(super) fn refresh(live: &mut Option<Self>, core: &Mutex<DaemonCore>) -> bool {
+        let guard = match live {
+            Some(l) if l.taken.elapsed() < Duration::from_millis(if l.capturing { 200 } else { 400 }) => return false,
+            Some(l) if l.capturing => core.try_lock().ok(),
+            _ => core.lock().ok(),
+        };
+        let Some(mut g) = guard else { return false };
+        let desktop = g.manual_source.as_deref() == Some("Desktop");
+        let wanted = g.config.replay_on || g.recording_active.load(Ordering::Relaxed);
+        let capturing = wanted && (g.active_game.is_some() || desktop);
+        g.capture_active = capturing;
+        *live = Some(Self {
+            cfg: g.live_config(),
+            hardware: g.hardware.clone(),
+            capturing,
+            window: g.active_hwnd.filter(|_| !desktop),
+            taken: Instant::now(),
+        });
+        true
+    }
+}
+
+/// Everything the capture pipeline is opened for. Another one needs a new one.
+#[derive(PartialEq)]
+struct OpenedFor {
+    resolution: rewind::config::Resolution,
+    fps: rewind::config::FrameRate,
+    codec: VideoCodec,
+    rate: (rewind::config::RateControl, u32, u32, u32),
+    encoder: EncoderPreference,
+    sharpen: rewind::config::SharpenLevel,
+    window: Option<isize>,
+    window_is_there: bool,
+    monitor: String,
+    cursor: bool,
+}
+
+impl OpenedFor {
+    fn new(live: &Live) -> Self {
+        let cfg = &live.cfg;
+        Self {
+            resolution: cfg.resolution,
+            fps: cfg.fps,
+            codec: cfg.codec,
+            rate: (cfg.rate_control, cfg.cqp_qp, cfg.bitrate_mbps, cfg.gop_secs),
+            encoder: cfg.encoder_preference,
+            sharpen: cfg.capture_sharpen,
+            window: live.window,
+            window_is_there: live.window.is_some_and(is_window_alive),
+            monitor: cfg.desktop_monitor.clone(),
+            cursor: cfg.show_cursor,
+        }
+    }
+}
+
+/// Frames come at a steady rate even when nothing moves. None at all for this
+/// long means the GPU or the encoder is gone (driver reset, sleep).
+const STALLED: Duration = Duration::from_secs(3);
+const RETRY: Duration = Duration::from_secs(2);
+
+struct Capture {
+    core: Arc<Mutex<DaemonCore>>,
+    sink: Arc<Mutex<PacketSink>>,
+    packets: SyncSender<SinkMsg>,
+    pipeline: Option<GpuCapturePipeline>,
+    opened_for: Option<OpenedFor>,
+    /// When opening it last failed.
+    failed_at: Option<Instant>,
+    /// Sizes it was opened anew for, and when: a source that keeps changing
+    /// back and forth must not keep it busy.
+    resized_to: Option<(u32, u32)>,
+    resized_at: Option<Instant>,
+    /// Size of the video, also while the pipeline is opened anew.
+    dims: (u32, u32),
+    /// Length and memory of the replay buffer.
+    buffer: Option<(u32, usize)>,
+    last_video: Instant,
+    stall_limit: Duration,
+    pace: Pacer,
+}
+
+pub(super) fn run_capture_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Arc<AtomicBool>) {
+    rewind::win_ffi::boost_current_thread_priority();
+    rewind::log::info("capture", "video capture thread priority=ABOVE_NORMAL");
+    let Ok(sink) = core.lock().map(|g| g.packet_sink.clone()) else { return };
+    let (packets, received) = sync_channel::<SinkMsg>(256);
+    let sink_thread = thread::spawn({
+        let sink = sink.clone();
+        move || run_packet_sink(&sink, &received)
+    });
+    let audio_thread = thread::spawn({
+        let (core, stop, packets) = (core.clone(), stop.clone(), packets.clone());
+        move || run_audio_capture_loop(&core, &stop, &packets)
+    });
+
+    let _timer = rewind::win_ffi::TimerPeriodGuard::acquire_1ms();
+    let mut capture = Capture {
+        core: core.clone(),
+        sink,
+        packets,
+        pipeline: None,
+        opened_for: None,
+        failed_at: None,
+        resized_to: None,
+        resized_at: None,
+        dims: (0, 0),
+        buffer: None,
+        last_video: Instant::now(),
+        stall_limit: STALLED,
+        pace: Pacer::new(60),
+    };
+    let mut live: Option<Live> = None;
+    while !stop.load(Ordering::Acquire) {
+        // The encoder is being measured, and has to be free for that.
+        let measuring = PROBE_ACTIVE.load(Ordering::Acquire);
+        if measuring {
+            capture.pipeline = None;
+        }
+        PROBE_CAPTURE_IDLE.store(measuring, Ordering::Release);
+        if measuring {
+            thread::sleep(Duration::from_millis(50));
+            continue;
+        }
+        let refreshed = Live::refresh(&mut live, core);
+        match &live {
+            None => thread::sleep(Duration::from_millis(50)),
+            Some(live) if !live.capturing => {
+                capture.rest(live);
+                thread::sleep(Duration::from_millis(200));
+            }
+            Some(live) => {
+                if refreshed {
+                    capture.fit_buffer(&live.cfg);
+                }
+                capture.tick(live);
+            }
+        }
+    }
+    drop(capture);
+    let _ = audio_thread.join();
+    let _ = sink_thread.join();
+}
+
+impl Capture {
+    /// Nothing to capture. Footage of a game that was closed can be saved for
+    /// a while.
+    fn rest(&mut self, live: &Live) {
+        let stopped = self.pipeline.take().is_some();
+        if stopped {
+            self.pace.restart();
+        }
+        let replay_off = stopped && !live.cfg.replay_on;
+        if replay_off {
+            self.opened_for = None;
+        }
+        let Ok(mut sink) = self.sink.lock() else { return };
+        let old = qpc_now_100ns() - KEEP_FOOTAGE_SECS * 10_000_000;
+        if replay_off || sink.ring_buffer.video_end_100ns().is_some_and(|end| end < old) {
+            sink.ring_buffer.clear();
+            sink.sync_stats();
+            drop(sink);
+            rewind::win_ffi::trim_working_set();
+        }
+    }
+
+    /// Gives the replay buffer the length that is set (a game can have its
+    /// own) and the memory for it.
+    fn fit_buffer(&mut self, cfg: &AppConfig) {
+        let wanted = (cfg.total_replay_window_secs(), replay_budget(cfg, self.dims));
+        if self.buffer != Some(wanted) {
+            if let Ok(mut sink) = self.sink.lock() {
+                sink.ring_buffer.set_budget(wanted.0, wanted.1);
+                self.buffer = Some(wanted);
+            }
+        }
+    }
+
+    /// One frame.
+    fn tick(&mut self, live: &Live) {
+        let wanted = OpenedFor::new(live);
+        let changed = self.opened_for.as_ref() != Some(&wanted);
+        let retry = self.pipeline.is_none() && self.failed_at.is_none_or(|t| t.elapsed() >= RETRY);
+        if changed {
+            self.resized_to = None;
+        }
+        if changed || retry {
+            self.open(live, None);
+            self.opened_for = Some(wanted);
+        }
+        self.encode_frame();
+        self.follow_size(live);
+        self.restart_if_stalled();
+        self.pace.set_fps(live.cfg.fps.as_u32());
+        self.pace.wait();
+    }
+
+    fn encode_frame(&mut self) {
+        let Some(pipeline) = &mut self.pipeline else { return };
+        if FORCE_IDR_REQUEST.swap(false, Ordering::AcqRel) {
+            pipeline.request_force_idr();
+        }
+        if SCREENSHOT_REQUESTED.swap(false, Ordering::AcqRel) {
+            if let Some(tx) = SCREENSHOT_PENDING.try_lock().ok().and_then(|mut s| s.take()) {
+                pipeline.request_screenshot(tx);
+            }
+        }
+        let packets = pipeline.capture_and_encode_frame();
+        if !packets.is_empty() {
+            self.last_video = Instant::now();
+            self.stall_limit = STALLED;
+            if self.packets.try_send(SinkMsg::Packets(packets)).is_err() {
+                // Frames are missing now; nothing plays until the next key one.
+                pipeline.request_force_idr();
+            }
+        }
+    }
+
+    /// Opens the pipeline anew when the source got another size and the video
+    /// is to have that too.
+    fn follow_size(&mut self, live: &Live) {
+        let Some(pipeline) = self.pipeline.as_mut().filter(|p| p.reinit_pending) else { return };
+        if self.resized_at.is_some_and(|t| t.elapsed() < RETRY) {
+            return;
+        }
+        let size = pipeline.reinit_dims;
+        if size.is_some() && size == self.resized_to {
+            // That did not help the last time.
+            pipeline.reinit_pending = false;
+            return;
+        }
+        self.resized_to = size;
+        self.resized_at = Some(Instant::now());
+        self.open(live, size);
+    }
+
+    fn restart_if_stalled(&mut self) {
+        let encodes = self.pipeline.as_ref().is_some_and(|p| p.has_hardware_encoder());
+        if encodes && self.last_video.elapsed() >= self.stall_limit {
+            rewind::log::warn("capture", &format!("no video for {} s; restarting capture", self.stall_limit.as_secs()));
+            self.pipeline = None;
+            self.failed_at = None;
+            self.last_video = Instant::now();
+            // Less often if that does not help.
+            self.stall_limit = (self.stall_limit * 2).min(Duration::from_secs(60));
+        }
+    }
+
+    /// `size`: the source's, when it is known better than Windows tells.
+    fn open(&mut self, live: &Live, size: Option<(u32, u32)>) {
+        // The old one first: some encoders allow one at a time.
+        self.pipeline = None;
+        let source = Source { window: live.window, size_hint: size, ..Source::default() };
+        self.pipeline = GpuCapturePipeline::open(&live.cfg, &live.hardware, source);
+        self.failed_at = self.pipeline.is_none().then(Instant::now);
+        self.last_video = Instant::now();
+        self.pace.restart();
+        let Some(pipeline) = &self.pipeline else { return };
+
+        let cfg = &live.cfg;
+        let (width, height, codec) = (pipeline.width, pipeline.height, pipeline.active_codec);
+        // The footage so far stays in the buffer; this only marks where the
+        // new stream begins.
+        let format = StreamFormat { width, height, fps: cfg.fps.as_u32(), codec };
+        let _ = self.packets.send(SinkMsg::Stream(format));
+        let mut news: Vec<String> = Vec::new();
+        if !pipeline.has_hardware_encoder() {
+            news.push("No hardware video encoder available for this codec".to_owned());
+        }
+        if pipeline.hdr_active {
+            news.push("HDR display detected — GPU HDR-to-SDR tone mapping active.".to_owned());
+        }
+        if !cfg.resolution.is_native() && cfg.resolution.dimensions() != Some((width, height)) {
+            let chosen = cfg.resolution.label();
+            news.push(format!("Recording at {width}x{height} — the capture source is smaller than {chosen}"));
+        }
+        self.dims = (width, height);
+        self.fit_buffer(cfg);
+        if let Ok(mut sink) = self.sink.lock() {
+            sink.ring_buffer.preallocate();
+        }
+        if let Ok(mut g) = self.core.lock() {
+            g.capture_dims = (width, height);
+            g.capture_codec = Some(codec);
+            news.into_iter().for_each(|n| g.push_event(n));
+        }
+    }
+}

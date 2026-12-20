@@ -1,0 +1,304 @@
+//! Reads a clip's video for re-encoding: every frame at its own time, as GPU
+//! textures where the decoder can do that and as NV12 in system memory
+//! otherwise. Media Foundation must be running on the thread that uses it.
+
+use std::path::Path;
+
+use windows::core::{Interface, GUID};
+use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Media::MediaFoundation::*;
+
+pub use crate::mf::{open_reader, seek};
+use crate::mf::{unpack, visible};
+use crate::video_out::{cpu, Gpu, PictureIn};
+
+const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+const ALL: u32 = MF_SOURCE_READER_ALL_STREAMS.0 as u32;
+const END_OF_STREAM: u32 = MF_SOURCE_READERF_ENDOFSTREAM.0 as u32;
+const TYPE_CHANGED: u32 = MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32;
+
+/// What a clip file holds.
+#[derive(Debug, Clone)]
+pub struct Info {
+    pub width: u32,
+    pub height: u32,
+    /// Frames per second while nothing was dropped.
+    pub fps: u32,
+    pub secs: f32,
+    /// Sound streams in the order Media Foundation lists them.
+    pub sound: Vec<u32>,
+    /// Display time of every frame in seconds; empty when the file's index
+    /// could not be read.
+    pub times: Vec<f64>,
+}
+
+/// The usual distance between frames as a frame rate.
+fn usual_fps(times: &[f64]) -> Option<u32> {
+    let mut gaps: Vec<f64> = times.windows(2).map(|w| w[1] - w[0]).filter(|g| *g > 0.0005).collect();
+    if gaps.len() < 4 {
+        return None;
+    }
+    gaps.sort_by(f64::total_cmp);
+    // The mean of all gaps that are no drops: 60 fps clips alternate between
+    // 16 and 17 ms.
+    let usual = gaps[gaps.len() / 2];
+    let mid: Vec<f64> = gaps.into_iter().filter(|g| (g / usual - 1.0).abs() < 0.4).collect();
+    Some((mid.len() as f64 / mid.iter().sum::<f64>()).round().clamp(1.0, 480.0) as u32)
+}
+
+pub fn probe(path: &Path, secs_hint: f32) -> Result<Info, String> {
+    // SAFETY: COM calls with checked results.
+    unsafe {
+        let reader = open_reader(path, None)?;
+        let t = reader.GetNativeMediaType(VIDEO, 0).map_err(|_| "the clip has no video".to_owned())?;
+        let coded = unpack(t.GetUINT64(&MF_MT_FRAME_SIZE).map_err(|e| format!("clip size: {e}"))?);
+        let (width, height) = visible(&t).map_or(coded, |v| (v.2, v.3));
+        let mut sound = Vec::new();
+        for i in 0..16 {
+            let Ok(t) = reader.GetNativeMediaType(i, 0) else { break };
+            if t.GetMajorType().is_ok_and(|m| m == MFMediaType_Audio) {
+                sound.push(i);
+            }
+        }
+        let times = crate::remuxer::probe_mp4_frame_times(path);
+        let fps = usual_fps(&times).unwrap_or_else(|| {
+            let (n, d) = unpack(t.GetUINT64(&MF_MT_FRAME_RATE).unwrap_or((60 << 32) | 1));
+            (f64::from(n) / f64::from(d.max(1))).round().clamp(1.0, 480.0) as u32
+        });
+        let secs = reader
+            .GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION)
+            .ok()
+            .and_then(|v| u64::try_from(&v).ok())
+            .map_or(0.0, |d| d as f64 / 1e7) as f32;
+        let secs = if secs > 0.0 { secs } else { secs_hint.max(0.5) };
+        Ok(Info { width: width.max(16), height: height.max(16), fps, secs, sound, times })
+    }
+}
+
+pub struct Source {
+    reader: IMFSourceReader,
+    subtype: GUID,
+    pic: PictureIn,
+    coded: (u32, u32),
+    stride: u32,
+    /// Size from the file, for decoders that only report the stored size.
+    size: (u32, u32),
+}
+
+pub struct Frame {
+    pub pts_100ns: i64,
+    sample: IMFSample,
+}
+
+pub enum Pixels {
+    Texture(ID3D11Texture2D, u32, PictureIn),
+    /// Tightly packed NV12 of the clip's size.
+    Memory(Vec<u8>, u32, u32),
+}
+
+impl Source {
+    /// Frames come as textures of `gpu` when given.
+    pub fn open(path: &Path, info: &Info, gpu: Option<&Gpu>, start_secs: f64) -> Result<Self, String> {
+        // SAFETY: COM calls with checked results.
+        unsafe {
+            let mut a = None;
+            MFCreateAttributes(&mut a, 3).map_err(|e| e.to_string())?;
+            let a: IMFAttributes = a.ok_or("no attributes")?;
+            let _ = a.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1);
+            match gpu {
+                Some(g) => a.SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, &g.manager).map_err(|e| e.to_string())?,
+                None => {
+                    let _ = a.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1);
+                }
+            }
+            let reader = open_reader(path, Some(&a))?;
+            let _ = reader.SetStreamSelection(ALL, false);
+            reader.SetStreamSelection(VIDEO, true).map_err(|e| format!("select video: {e}"))?;
+            let t = MFCreateMediaType().map_err(|e| e.to_string())?;
+            t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(|e| e.to_string())?;
+            let mut found = false;
+            for kind in [MFVideoFormat_NV12, MFVideoFormat_P010, MFVideoFormat_RGB32] {
+                if gpu.is_some() && kind == MFVideoFormat_RGB32 {
+                    break;
+                }
+                t.SetGUID(&MF_MT_SUBTYPE, &kind).map_err(|e| e.to_string())?;
+                if reader.SetCurrentMediaType(VIDEO, None, &t).is_ok() {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                return Err("Windows has no decoder for this clip. Install the HEVC or AV1 Video Extension.".to_owned());
+            }
+            if start_secs > 0.01 {
+                seek(&reader, (start_secs * 1e7) as i64).map_err(|e| format!("seek: {e}"))?;
+            }
+            let mut me = Self {
+                reader,
+                subtype: MFVideoFormat_NV12,
+                pic: PictureIn::whole(info.width, info.height),
+                coded: (info.width, info.height),
+                stride: info.width,
+                size: (info.width, info.height),
+            };
+            me.read_type()?;
+            Ok(me)
+        }
+    }
+
+    unsafe fn read_type(&mut self) -> Result<(), String> {
+        let t = self.reader.GetCurrentMediaType(VIDEO).map_err(|e| format!("video type: {e}"))?;
+        self.subtype = t.GetGUID(&MF_MT_SUBTYPE).unwrap_or(MFVideoFormat_NV12);
+        self.coded = t.GetUINT64(&MF_MT_FRAME_SIZE).map(unpack).unwrap_or(self.coded);
+        let (x, y, w, h) = visible(&t).unwrap_or((0, 0, self.size.0, self.size.1));
+        self.pic = PictureIn {
+            x: x & !1,
+            y: y & !1,
+            width: w.min(self.coded.0) & !1,
+            height: h.min(self.coded.1) & !1,
+            bt709: t.GetUINT32(&MF_MT_YUV_MATRIX).map_or(true, |m| m != MFVideoTransferMatrix_BT601.0 as u32),
+            full_range: t.GetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE).is_ok_and(|r| r == MFNominalRange_0_255.0 as u32),
+        };
+        self.stride = t.GetUINT32(&MF_MT_DEFAULT_STRIDE).map_or(0, |s| (s as i32).unsigned_abs());
+        Ok(())
+    }
+
+    /// The next frame in display order; `None` at the end.
+    pub fn next(&mut self) -> Result<Option<Frame>, String> {
+        loop {
+            let (mut flags, mut pts, mut sample) = (0_u32, 0_i64, None);
+            // SAFETY: COM call with checked result.
+            unsafe {
+                self.reader
+                    .ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut pts), Some(&mut sample))
+                    .map_err(|e| format!("decode: {e}"))?;
+                if flags & TYPE_CHANGED != 0 {
+                    self.read_type()?;
+                }
+            }
+            if let Some(sample) = sample {
+                return Ok(Some(Frame { pts_100ns: pts, sample }));
+            }
+            if flags & END_OF_STREAM != 0 {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// The picture of a frame. Textures stay valid as long as the frame.
+    pub fn pixels(&self, f: &Frame) -> Result<Pixels, String> {
+        // SAFETY: COM calls with checked results; the buffer is unlocked again.
+        unsafe {
+            let first = f.sample.GetBufferByIndex(0).map_err(|e| format!("frame: {e}"))?;
+            if let Ok(d) = first.cast::<IMFDXGIBuffer>() {
+                let mut raw = std::ptr::null_mut();
+                d.GetResource(&ID3D11Texture2D::IID, &mut raw).map_err(|e| format!("frame: {e}"))?;
+                let tex = ID3D11Texture2D::from_raw(raw);
+                return Ok(Pixels::Texture(tex, d.GetSubresourceIndex().unwrap_or(0), self.pic));
+            }
+            let buf = f.sample.ConvertToContiguousBuffer().map_err(|e| format!("frame: {e}"))?;
+            let (mut p, mut len) = (std::ptr::null_mut(), 0_u32);
+            buf.Lock(&mut p, None, Some(&mut len)).map_err(|e| format!("frame: {e}"))?;
+            let out = self.to_nv12(std::slice::from_raw_parts(p, len as usize));
+            let _ = buf.Unlock();
+            Ok(Pixels::Memory(out, self.pic.width, self.pic.height))
+        }
+    }
+
+    fn to_nv12(&self, raw: &[u8]) -> Vec<u8> {
+        let (w, h) = (self.pic.width as usize, self.pic.height as usize);
+        let (cw, ch) = (self.coded.0 as usize, self.coded.1 as usize);
+        let stride = self.stride as usize;
+        let mut out = Vec::new();
+        if self.subtype == MFVideoFormat_P010 {
+            cpu::p010_to_nv12(raw, stride, cw, ch, w, h, &mut out);
+        } else if self.subtype == MFVideoFormat_RGB32 {
+            cpu::bgra_to_nv12(raw, stride, cw, w, h, &mut out);
+        } else {
+            out.resize(w * h * 3 / 2, 0);
+            cpu::scale_nv12(raw, stride.max(cw), ch, w, h, w, h, &mut out);
+        }
+        out
+    }
+}
+
+/// Chooses which frames to keep when the frame rate goes down: the one nearest
+/// to each evenly spaced point in time, or every frame when the rate stays.
+pub struct Picker {
+    step: Option<f64>,
+    /// Half the usual distance between source frames.
+    reach: f64,
+    next: f64,
+}
+
+impl Picker {
+    pub fn new(source_fps: u32, fps: u32) -> Self {
+        let src = f64::from(source_fps.max(1));
+        let keep_all = f64::from(fps) > src * 0.97;
+        Self { step: (!keep_all).then(|| 1.0 / f64::from(fps.max(1))), reach: 0.5 / src, next: 0.0 }
+    }
+
+    /// Whether to keep the frame `secs` after the first one. Call in order.
+    pub fn keep(&mut self, secs: f64) -> bool {
+        let Some(step) = self.step else { return true };
+        if secs + self.reach < self.next {
+            return false;
+        }
+        // The next point after this frame; a gap in the source skips some.
+        let passed = ((secs + self.reach) / step + 1e-6).floor();
+        self.next = (passed + 1.0) * step;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picked(source_fps: u32, fps: u32, secs: f64) -> Vec<f64> {
+        let mut p = Picker::new(source_fps, fps);
+        (0..(secs * f64::from(source_fps)) as u32).map(|i| f64::from(i) / f64::from(source_fps)).filter(|&t| p.keep(t)).collect()
+    }
+
+    #[test]
+    fn same_rate_keeps_every_frame() {
+        assert_eq!(picked(60, 60, 2.0).len(), 120);
+        assert_eq!(picked(59, 60, 2.0).len(), 118);
+    }
+
+    #[test]
+    fn lower_rates_are_even() {
+        for (src, dst) in [(60, 30), (120, 60), (60, 24), (144, 60), (60, 20), (240, 30)] {
+            let t = picked(src, dst, 10.0);
+            let want = f64::from(dst) * 10.0;
+            assert!((t.len() as f64 - want).abs() <= 1.0, "{src}->{dst}: {}", t.len());
+            for w in t.windows(2) {
+                let off = (w[1] - w[0] - 1.0 / f64::from(dst)).abs();
+                assert!(off <= 1.0 / f64::from(src) + 1e-9, "{src}->{dst}: gap {}", w[1] - w[0]);
+            }
+        }
+    }
+
+    #[test]
+    fn uneven_source_times_still_halve() {
+        // 60 fps as recorded: times wander by a few milliseconds.
+        let mut p = Picker::new(60, 30);
+        let kept = (0..600).filter(|&i| p.keep(f64::from(i) / 60.0 + f64::from(i * 7 % 5) * 0.001)).count();
+        assert!((298..=302).contains(&kept), "{kept}");
+    }
+
+    #[test]
+    fn a_gap_does_not_bunch_frames_up() {
+        let mut p = Picker::new(60, 30);
+        let times: Vec<f64> = (0..60).chain(120..180).map(|i| f64::from(i) / 60.0).collect();
+        let kept: Vec<f64> = times.into_iter().filter(|&t| p.keep(t)).collect();
+        assert!(kept.windows(2).all(|w| w[1] - w[0] > 0.03), "{kept:?}");
+    }
+
+    #[test]
+    fn usual_rate_ignores_dropped_frames() {
+        let mut t: Vec<f64> = (0..600).map(|i| (f64::from(i) * 1000.0 / 60.0).round() / 1000.0).collect();
+        t.retain(|x| !(2.0..2.4).contains(x));
+        assert_eq!(usual_fps(&t), Some(60));
+    }
+}

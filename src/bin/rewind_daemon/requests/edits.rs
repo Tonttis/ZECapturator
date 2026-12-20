@@ -1,0 +1,134 @@
+//! Edited clips: the quick trim in the viewer, and what the editor has made.
+//! The core is only locked to look things up and to enter the result.
+
+use rewind::ipc::TrimEdit;
+use rewind::library::ClipRecord;
+use rewind::remuxer::{edit_mp4_with_segments, kept_bookmarks, probe_mp4_metadata, ClipEditSpec};
+
+use super::*;
+
+fn source_of(core: &Core, id: i64) -> Result<(Option<ClipRecord>, PathBuf), String> {
+    let g = lock(core)?;
+    Ok((g.library.get_by_id(id).ok().flatten(), PathBuf::from(&g.config.clips_folder)))
+}
+
+pub(super) fn trim(core: &Core, edit: &TrimEdit) -> Answer {
+    let (source, root) = source_of(core, edit.id)?;
+    let source = source.ok_or("Source clip not found")?;
+    let from = PathBuf::from(&source.file_path);
+    let now = unix_now_secs();
+    let kind = if edit.muted_audio_tracks.is_empty() && edit.cut_ranges.is_empty() && edit.audio_mute_ranges.is_empty() {
+        ("trim", "Trim")
+    } else {
+        ("edited", "Edited")
+    };
+    let to = target(&from, edit.overwrite, kind.0, now);
+    rewind::log::info(
+        "trim",
+        &format!("{:.2}-{:.2} s of {} to {}", edit.start_secs, edit.end_secs, from.display(), to.display()),
+    );
+
+    let spec = ClipEditSpec {
+        start_secs: edit.start_secs,
+        end_secs: edit.end_secs,
+        cut_ranges: &edit.cut_ranges,
+        muted_audio_tracks: &edit.muted_audio_tracks,
+        audio_mute_ranges: &edit.audio_mute_ranges,
+        track_volumes: &edit.track_volumes,
+        cancel: None,
+    };
+    let (meta, kept) = edit_mp4_with_segments(&from, &to, &spec).map_err(|e| {
+        rewind::log::warn("trim", &format!("failed: {e}"));
+        if to != from {
+            let _ = std::fs::remove_file(&to);
+        }
+        e
+    })?;
+    let marks = kept_bookmarks(&kept, &source.bookmarks_ms);
+
+    if edit.overwrite {
+        if to != from {
+            std::fs::remove_file(&from).map_err(|e| {
+                let _ = std::fs::remove_file(&to);
+                format!("The clip is in use, nothing was changed: {e}")
+            })?;
+        }
+        let picture = rewind::library::thumb_path_for(&root, &to);
+        let _ = std::fs::remove_file(&picture);
+        rewind::library::ensure_thumbnail(&to, &picture, meta.duration_secs);
+        let size = std::fs::metadata(&to).map_or(0, |m| m.len());
+
+        let mut g = lock(core)?;
+        if to != from {
+            g.library.replace_file(edit.id, &to, &picture).map_err(|e| format!("Update clip: {e}"))?;
+            let _ = std::fs::remove_file(&source.thumb_path);
+        }
+        g.library
+            .update_clip_after_edit(edit.id, &meta, size)
+            .map_err(|e| format!("Update clip metadata: {e}"))?;
+        let _ = g.library.set_bookmarks(edit.id, &marks);
+        g.clips_dirty = true;
+        let message = format!("Saved edits to {}", source.title);
+        g.push_event(message.clone());
+        return done(&mut g, message);
+    }
+
+    let title = format!("{} ({})", source.title, kind.1);
+    // Made here, so that the core is not locked for it.
+    rewind::library::ensure_thumbnail(&to, &rewind::library::thumb_path_for(&root, &to), meta.duration_secs);
+    let mut g = lock(core)?;
+    let clip = g
+        .library
+        .register_clip(&to, &root, &title, &source.game, &meta, now)
+        .map_err(|e| format!("The clip was saved as {} but could not be added to the library: {e}", to.display()))?;
+    let _ = g.library.set_bookmarks(clip.id, &marks);
+    g.clips_dirty = true;
+    g.push_event(format!("Exported edited clip: {}", clip.title));
+    done(&mut g, format!("Saved {}", clip.title))
+}
+
+/// Where the edited file goes. Edits are always MP4, so a changed MKV gets a
+/// new file too.
+fn target(from: &Path, overwrite: bool, suffix: &str, now: i64) -> PathBuf {
+    let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("clip");
+    if !overwrite {
+        return from.with_file_name(format!("{stem}_{suffix}_{now}.mp4"));
+    }
+    if !from.extension().is_some_and(|e| e.eq_ignore_ascii_case("mkv")) {
+        return from.to_path_buf();
+    }
+    let same_name = from.with_extension("mp4");
+    if same_name.exists() { from.with_file_name(format!("{stem}_{now}.mp4")) } else { same_name }
+}
+
+/// Enters a file of the editor into the library, in the folder of its source.
+pub(super) fn add_edited(core: &Core, path: &Path, source_id: i64, title: &str) -> Answer {
+    let failed = |e| format!("Could not add the edited clip: {e}");
+    let meta = probe_mp4_metadata(path).map_err(failed)?;
+    let (source, root) = source_of(core, source_id)?;
+    let game = source.as_ref().map_or("Desktop", |s| s.game.as_str());
+    let title = if title.is_empty() { format!("{game} Clip") } else { title.to_owned() };
+    rewind::library::ensure_thumbnail(path, &rewind::library::thumb_path_for(&root, path), meta.duration_secs);
+
+    let mut g = lock(core)?;
+    let clip = g.library.register_clip(path, &root, &title, game, &meta, unix_now_secs()).map_err(failed)?;
+    if let Some(folder) = source.as_ref().and_then(|s| s.collection.as_deref()) {
+        let _ = g.library.set_collection(clip.id, Some(folder));
+    }
+    g.clips_dirty = true;
+    g.push_event(format!("Edited clip saved: {}", clip.title));
+    done(&mut g, "Your edit is in the library".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edits_go_to_a_file_that_is_not_taken() {
+        let (mp4, mkv) = (Path::new(r"C:\clips\a.mp4"), Path::new(r"C:\clips\a.MKV"));
+        assert_eq!(target(mp4, true, "trim", 7), mp4);
+        assert_eq!(target(mp4, false, "trim", 7), Path::new(r"C:\clips\a_trim_7.mp4"));
+        assert_eq!(target(mkv, true, "trim", 7), Path::new(r"C:\clips\a.mp4"));
+    }
+}

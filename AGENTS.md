@@ -1,0 +1,96 @@
+# Working on Rewind
+
+Instructions for anyone (human or AI agent) changing this repo. Read
+`docs/ARCHITECTURE.md` for how the pieces fit and `DESIGN.md` for how it should
+look.
+
+## Check before you commit
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/check.ps1
+```
+
+It runs `cargo check --all-targets` with warnings as errors, then
+`cargo test --workspace`. Both must pass.
+
+Do not run `cargo fmt` on whole files: the existing code is not rustfmt-clean
+and a whole-file format buries the real change. Format only what you touch.
+
+## Branches
+
+- One branch per change, named `fix/...`, `feat/...`, `perf/...`,
+  `refactor/...` or `docs/...`, cut from `main`.
+- Each branch should make sense as its own pull request: one topic, a short
+  description of what changed and why, and how it was tested.
+
+## UI rules
+
+1. **Build screens from `src/ui_kit/`.** Buttons, dialogs, toggles and icons
+   come from the kit. If a screen needs a widget the kit lacks, add it to the
+   kit first, then use it.
+2. **Theme tokens only.** Colours, spacing, radii and font sizes come from
+   `ui_kit::theme`. No new `Color32::from_rgb(..)` or magic numbers in screens.
+3. **Icons by name.** Use `ui_kit::icons::SETTINGS`, not raw glyphs, so an icon
+   can be swapped in one place.
+4. **Every confirmation is a `ConfirmDialog`.** Title is a question, buttons
+   name the action, destructive actions use `.destructive()`. Any other dialog
+   window uses `ui_kit::modal` (dimmed backdrop, Esc and outside-click close,
+   one card style); numeric −/+ pills use `clean::widgets::stepper`.
+5. **One look everywhere.** Menus use `clean::widgets::popup_menu` /
+   `menu_item` / `submenu`; pop-outs use `widgets::popout`; dropdowns use
+   `widgets::dropdown`; every "x" is `ui_kit::close_button`. Hover must be visibly lighter (`color::HOVER` or
+   `MENU_HOVER` on dark fills). No white outlines; tone-on-tone panels.
+6. **Green means "chosen" or "go".** Lime (`ACCENT_DEFAULT`, `ACCENT_SOFT`
+   behind it) is for switches that are on, ticks, the chosen tile or filter,
+   the icon of the open tool, the first entry of a menu and the main action of
+   a screen (`Button::accent`, one at a time). Sliders, handles and frames are
+   white. Timeline tracks have their own colours (`theme::track`); red (`DANGER`) only for destructive actions
+   and live recording.
+7. **Own wording.** Plain, short, our own words; never copy another app's
+   text. Made-up clip names show as "Untitled"; unknown games as "Unknown".
+8. **Nothing jumps.** Text keeps its position across states (no padding that
+   only appears on hover); animations are short (≤ 0.16 s) and never block. A
+   window placed by its own size (centred, growing upwards) calls
+   `ui_kit::settle`; scrolling pages use `clean::widgets::page_scroll`.
+9. **Don't ask what nobody needs to decide.** No formats, codecs or quality
+   choices when saving; pick the best and do it. Descriptions in the settings
+   are one short sentence.
+
+## Code layout rules
+
+- New files stay under about 800 lines. `src/ui.rs` is being split up; when
+  you work on a screen, move it into its own module under `src/ui/` rather than
+  growing `ui.rs`.
+- Shared logic goes in the lib crate (`src/lib.rs` modules) so the app, the
+  daemon and the installer can all use it.
+- The UI process never blocks on disk, network or the daemon. Slow work runs
+  in the daemon or a background thread and reports back.
+
+## Performance rules
+
+Rewind runs next to games, so the UI must be cheap.
+
+- Don't rebuild lists every frame. Cache derived data (filtered clips, game
+  lists) and rebuild it only when the inputs change.
+- Long lists must be virtualised (`ScrollArea::show_rows` or equivalent).
+- Don't clone large data out of a mutex every frame.
+- Only request repaints while something is actually animating or playing.
+- Keep IPC messages small: send changes, not the whole state, when possible.
+  Snapshot polls use `GetSnapshotSince(clips_rev)`, which leaves the clip
+  lists out when unchanged.
+- Audio: everything audible goes through `audio_out` (one steady stream).
+  Volume and mute are a live gain there, skips use `flush`; never open a
+  second output or reset the device. Track mixing ramps its gains and goes
+  through `soft_limit`, never a hard clamp.
+- The daemon runs next to games: work under its core lock must be short
+  (no long file I/O or loops there); background work goes on its own
+  low-priority thread.
+- Video previews use the GPU reader (`player::video_reader`) at the size shown;
+  never decode full-size frames for small tiles.
+
+## Windows specifics
+
+- File and folder pickers must be owned by the visible window
+  (`win_ffi::pick_*_dialog` handles this). Never open a picker from the daemon;
+  it has no window.
+- Test fullscreen and maximised states when touching window code.

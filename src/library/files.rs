@@ -1,0 +1,104 @@
+//! Renames and moves clips, in the list and on disk.
+
+use super::*;
+
+impl ClipLibrary {
+    /// Renames a clip. With `real_files` the file on disk is renamed too, to
+    /// "Your-name_2026-12-19_14-05-33.mp4" (the name plus when the clip was
+    /// taken, so equal names rarely collide; a number is added if they do).
+    /// Without it, only the name shown in Rewind changes.
+    pub fn rename_clip(&self, id: i64, title: &str, real_files: bool) -> Result<ClipRecord, String> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err("Title cannot be empty".to_owned());
+        }
+        if real_files {
+            let clip = self.clip(id)?;
+            let old = Path::new(&clip.file_path);
+            let dir = old.parent().unwrap_or(Path::new(""));
+            self.relocate(&clip, &unique_path(dir, &real_file_stem(title, clip.created_at_unix), extension(old), old))?;
+        }
+        self.change("UPDATE clips SET title = ?1 WHERE id = ?2", params![title, id])?;
+        self.clip(id)
+    }
+
+    /// Files a clip into `collection` (a folder path like "A/B", or None).
+    /// With `real_files` the file also moves: into `clips_root/A/B/`, or back
+    /// to its game's folder when it leaves every folder. Empty folders left
+    /// behind are removed.
+    pub fn move_clip(&self, id: i64, collection: Option<&str>, clips_root: &Path, real_files: bool) -> Result<(), String> {
+        self.set_collection(id, collection)?;
+        if !real_files {
+            return Ok(());
+        }
+        let rec = self.clip(id)?;
+        let dir = folder_dir(clips_root, collection.map(str::trim).filter(|s| !s.is_empty()), &rec.game);
+        let old = PathBuf::from(&rec.file_path);
+        if old.parent() == Some(dir.as_path()) {
+            return Ok(());
+        }
+        fs::create_dir_all(&dir).map_err(|e| format!("create folder: {e}"))?;
+        let stem = old.file_stem().and_then(|s| s.to_str()).unwrap_or("clip").to_owned();
+        let target = unique_path(&dir, &stem, extension(&old), &old);
+        self.relocate(&rec, &target)?;
+        if let Some(prev) = old.parent() {
+            remove_empty_dirs(prev, clips_root);
+        }
+        Ok(())
+    }
+
+    /// Writes the clip's Rewind info (game, name, folder, favourite) into its
+    /// file. Fails quietly-ish if the file is busy; the caller may retry.
+    pub fn write_tag(&self, id: i64) -> Result<(), String> {
+        let rec = self.clip(id)?;
+        let tag = crate::clip_tag::ClipTag::from(&rec);
+        crate::clip_tag::write(Path::new(&rec.file_path), &tag).map_err(|e| e.to_string())
+    }
+
+    /// Takes a clip's info from the tag in its file (a clip Rewind did not
+    /// know yet, e.g. after a reinstall or files moved outside Rewind).
+    pub fn apply_tag(&self, id: i64, tag: &crate::clip_tag::ClipTag) -> Result<(), String> {
+        let known = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+        self.change(
+            "UPDATE clips SET game = COALESCE(?1, game), title = COALESCE(?2, title), collection = ?3, favorite = ?4,
+                 created_at_unix = CASE WHEN ?5 > 0 THEN ?5 ELSE created_at_unix END
+             WHERE id = ?6",
+            params![known(&tag.game), known(&tag.title), tag.collection.as_deref().and_then(known), tag.favorite, tag.created_unix, id],
+        )?;
+        if !tag.bookmarks_ms.is_empty() {
+            self.set_bookmarks(id, &tag.bookmarks_ms)?;
+        }
+        Ok(())
+    }
+
+    /// Moves a clip's file and picture, and records it.
+    fn relocate(&self, clip: &ClipRecord, target: &Path) -> Result<(), String> {
+        let old = Path::new(&clip.file_path);
+        if old == target {
+            return Ok(());
+        }
+        if !old.exists() {
+            return Err("Clip file is missing on disk".to_owned());
+        }
+        fs::rename(old, target).map_err(|e| format!("move file: {e}"))?;
+        let mut picture = PathBuf::from(&clip.thumb_path);
+        if let Some(root) = picture.parent().and_then(Path::parent) {
+            let moved = thumb_path_for(root, target);
+            if !picture.exists() || fs::rename(&picture, &moved).is_ok() {
+                picture = moved;
+            }
+        }
+        self.replace_file(clip.id, target, &picture).inspect_err(|_| {
+            let _ = fs::rename(target, old);
+        })
+    }
+
+    pub fn set_collection(&self, id: i64, collection: Option<&str>) -> Result<(), String> {
+        let folder = collection.map(str::trim).filter(|s| !s.is_empty());
+        self.change("UPDATE clips SET collection = ?1 WHERE id = ?2", params![folder, id])
+    }
+}
+
+fn extension(file: &Path) -> &str {
+    file.extension().and_then(|s| s.to_str()).unwrap_or("mp4")
+}

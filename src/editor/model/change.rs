@@ -1,0 +1,361 @@
+//! Cutting, trimming, moving: everything that changes an edit.
+
+use super::*;
+
+impl Project {
+    /// Makes a video ready to be used. Returns its place in [`Self::media`].
+    pub fn import(&mut self, media: Media) -> usize {
+        let known = self.media.iter().position(|m| m.path == media.path);
+        known.unwrap_or_else(|| {
+            self.media.push(media);
+            self.media.len() - 1
+        })
+    }
+
+    /// Takes an imported video out again, unless a part shows it.
+    pub fn forget_media(&mut self, media: usize) -> bool {
+        if self.uses(media) || media >= self.media.len() {
+            return false;
+        }
+        self.media.remove(media);
+        self.all_parts_mut().filter(|p| p.media > media).for_each(|p| p.media -= 1);
+        true
+    }
+
+    pub(super) fn new_part(&mut self, media: Media) -> Part {
+        let end = media.whole();
+        let media = self.import(media);
+        Part {
+            id: self.id(),
+            media,
+            start: 0.0,
+            end,
+            speed: 1.0,
+            volume: 1.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            zoom: 1.0,
+            pos: middle(),
+            turn: 0.0,
+            look: Look::default(),
+            sounds: Vec::new(),
+            focus: None,
+        }
+    }
+
+    /// Adds a whole video as a part of the main track at place `index`.
+    /// Returns the part's id.
+    pub fn add_media(&mut self, media: Media, index: usize) -> u64 {
+        let part = self.new_part(media);
+        self.insert_part(part, index)
+    }
+
+    pub(super) fn insert_part(&mut self, part: Part, index: usize) -> u64 {
+        let id = part.id;
+        let index = index.min(self.parts.len());
+        self.parts.insert(index, part);
+        if self.parts.len() > 1 {
+            self.pull(self.start_of(index), -self.parts[index].len());
+        }
+        id
+    }
+
+    /// Adds a whole video on a track above the main one.
+    pub fn add_layer(&mut self, media: Media, at: f64, lane: usize) -> u64 {
+        let part = self.new_part(media);
+        let id = part.id;
+        self.layers.push(Layer { part, at: at.max(0.0), lane: lane.max(1) });
+        self.settle_lane(id);
+        id
+    }
+
+    /// Puts a part of any track at a time of a track above the main one.
+    pub fn lift(&mut self, id: u64, at: f64, lane: usize) {
+        if let Some(i) = self.part(id) {
+            let (from, part) = (self.start_of(i), self.parts.remove(i));
+            self.pull(from, part.len());
+            self.layers.push(Layer { part, at: 0.0, lane: 1 });
+        }
+        if let Some(l) = self.layers.iter_mut().find(|l| l.part.id == id) {
+            (l.at, l.lane) = (at.max(0.0), lane.max(1));
+        }
+        self.settle_lane(id);
+    }
+
+    /// Puts a part from above into the main track at place `index`.
+    pub fn lower(&mut self, id: u64, index: usize) {
+        if let Some(n) = self.layers.iter().position(|l| l.part.id == id) {
+            let l = self.layers.remove(n);
+            self.insert_part(l.part, index);
+            self.tidy_lanes();
+        }
+    }
+
+    /// Nothing overlaps on one track: what does goes one further up. Tracks
+    /// left empty go away.
+    pub(super) fn settle_lane(&mut self, id: u64) {
+        let Some(n) = self.layers.iter().position(|l| l.part.id == id) else { return };
+        let (at, end) = (self.layers[n].at, self.layers[n].end());
+        let taken = |lane: usize| self.layers.iter().any(|l| l.part.id != id && l.lane == lane && l.at < end - 0.001 && at < l.end() - 0.001);
+        let lane = (self.layers[n].lane..).find(|&l| !taken(l)).unwrap_or(1);
+        self.layers[n].lane = lane;
+        self.tidy_lanes();
+    }
+
+    pub(super) fn tidy_lanes(&mut self) {
+        let mut used: Vec<usize> = self.layers.iter().map(|l| l.lane).collect();
+        used.sort_unstable();
+        used.dedup();
+        for l in &mut self.layers {
+            l.lane = used.iter().position(|u| *u == l.lane).map_or(1, |i| i + 1);
+        }
+    }
+
+    pub fn add_title(&mut self, text: &str, at: f64) -> u64 {
+        let id = self.id();
+        let video = self.all_parts().next().is_some();
+        let at = if video { at.clamp(0.0, (self.total() - 1.0).max(0.0)) } else { at.max(0.0) };
+        let secs = if video { (self.total() - at).clamp(MIN_LEN, 3.0) } else { 3.0 };
+        self.titles.push(Title { id, text: text.to_owned(), at, secs, pos: (0.5, 0.82), size: 0.08, style: TitleStyle::Bold, color: [255, 255, 255], turn: 0.0, lettering: None });
+        id
+    }
+
+    pub fn add_music(&mut self, path: String, name: String, total: f64, at: f64) -> u64 {
+        let id = self.id();
+        let video = self.all_parts().next().is_some();
+        let at = if video { at.clamp(0.0, (self.total() - MIN_LEN).max(0.0)) } else { at.max(0.0) };
+        let secs = if video { total.min(self.total() - at).max(MIN_LEN) } else { total };
+        self.music.push(Music { id, path, name, total, at, start: 0.0, secs, volume: 0.5, fade_in: 0.0, fade_out: 0.5, speed: 1.0, of_clip: false });
+        id
+    }
+
+    /// Puts the sound of a part on its own below the video; the part goes
+    /// silent. Returns the id of the sound.
+    pub fn detach_sound(&mut self, part: u64) -> Option<u64> {
+        let p = self.any(part).filter(|p| p.volume > 0.0 && !self.media[p.media].still)?.clone();
+        let at = self.begins(part)?;
+        let id = self.id();
+        let m = &self.media[p.media];
+        self.music.push(Music {
+            id,
+            path: m.path.clone(),
+            name: m.name.clone(),
+            total: m.secs,
+            at,
+            start: p.start,
+            secs: p.len(),
+            volume: p.volume,
+            fade_in: p.fade_in,
+            fade_out: p.fade_out,
+            speed: p.speed,
+            of_clip: true,
+        });
+        if let Some(p) = self.any_mut(part) {
+            p.volume = 0.0;
+        }
+        Some(id)
+    }
+
+    pub fn set_track(&mut self, i: usize, volume: f32) {
+        self.tracks.retain(|t| t.0 != i);
+        if volume != 1.0 {
+            self.tracks.push((i, volume));
+        }
+    }
+
+    // --- edits -----------------------------------------------------------
+
+    /// Cuts the part of the main track at `t` in two. Returns the id of the
+    /// second half.
+    pub fn split(&mut self, t: f64) -> Option<u64> {
+        let (i, _) = self.part_at(t)?;
+        self.split_one(self.parts[i].id, t)
+    }
+
+    /// Cuts a part of any track, or a sound, in two at `t`.
+    pub fn split_one(&mut self, id: u64, t: f64) -> Option<u64> {
+        let new = self.id();
+        if let Some(n) = self.music.iter().position(|m| m.id == id) {
+            let a = &mut self.music[n];
+            let cut = t - a.at;
+            if cut < MIN_LEN || a.secs - cut < MIN_LEN {
+                return None;
+            }
+            let mut b = a.clone();
+            (b.id, b.at, b.start, b.secs, b.fade_in) = (new, t, a.source_at(cut), a.secs - cut, 0.0);
+            (a.secs, a.fade_out) = (cut, 0.0);
+            self.music.push(b);
+            return Some(new);
+        }
+        let cut = t - self.begins(id)?;
+        let a = self.any_mut(id)?;
+        if cut < MIN_LEN || a.len() - cut < MIN_LEN {
+            return None;
+        }
+        let mut b = a.clone();
+        let mid = a.source_at(cut);
+        (b.id, b.start, b.fade_in) = (new, mid, 0.0);
+        (a.end, a.fade_out) = (mid, 0.0);
+        if let Some(i) = self.part(id) {
+            self.parts.insert(i + 1, b);
+        } else if let Some(lane) = self.layer(id).map(|l| l.lane) {
+            self.layers.push(Layer { part: b, at: t, lane });
+        }
+        Some(new)
+    }
+
+    /// Removes everything with this id. Nothing has to stay.
+    pub fn delete(&mut self, id: u64) -> bool {
+        if self.layer(id).is_some() {
+            self.layers.retain(|l| l.part.id != id);
+            self.tidy_lanes();
+            return true;
+        }
+        if let Some(i) = self.part(id) {
+            let (at, len) = (self.start_of(i), self.parts[i].len());
+            self.parts.remove(i);
+            self.pull(at, len);
+            return true;
+        }
+        let n = self.titles.len() + self.music.len();
+        self.titles.retain(|t| t.id != id);
+        self.music.retain(|m| m.id != id);
+        n != self.titles.len() + self.music.len()
+    }
+
+    /// After `len` seconds went at `at` (or came, when negative): titles and
+    /// music placed later move along.
+    pub fn pull(&mut self, at: f64, len: f64) {
+        let total = self.total();
+        for l in self.layers.iter_mut().filter(|l| l.at >= at && l.at > 0.01) {
+            l.at = (l.at - len).max(at);
+        }
+        for t in self.titles.iter_mut().map(|t| &mut t.at).chain(self.music.iter_mut().filter(|m| m.at > 0.01).map(|m| &mut m.at)) {
+            if *t >= at {
+                *t = (*t - len).max(at);
+            }
+            *t = t.clamp(0.0, (total - MIN_LEN).max(0.0));
+        }
+        // What moved unevenly may overlap now.
+        for id in self.layers.iter().map(|l| l.part.id).collect::<Vec<_>>() {
+            self.settle_lane(id);
+        }
+    }
+
+    /// Drops what is before (`left`) or after `t`: in the layer or sound `id`
+    /// when `t` is inside it, else in the part of the main track.
+    pub fn trim_to(&mut self, t: f64, left: bool, id: Option<u64>) -> bool {
+        let inside = |at: f64, len: f64| t - at >= MIN_LEN && at + len - t >= MIN_LEN;
+        if let Some(m) = self.music.iter_mut().find(|m| Some(m.id) == id).filter(|m| inside(m.at, m.secs)) {
+            let cut = t - m.at;
+            if left {
+                (m.start, m.at, m.secs) = (m.source_at(cut), t, m.secs - cut);
+            } else {
+                m.secs = cut;
+            }
+            return true;
+        }
+        if let Some(l) = self.layers.iter_mut().find(|l| Some(l.part.id) == id).filter(|l| inside(l.at, l.part.len())) {
+            let mid = l.part.source_at(t - l.at);
+            if left {
+                (l.part.start, l.at) = (mid, t);
+            } else {
+                l.part.end = mid;
+            }
+            return true;
+        }
+        let Some((i, at)) = self.part_at(t) else { return false };
+        let (cut, len) = (t - at, self.parts[i].len());
+        let gone = if left { cut } else { len - cut };
+        if gone < 0.001 || len - gone < MIN_LEN {
+            return false;
+        }
+        let mid = self.parts[i].source_at(cut);
+        if left {
+            self.parts[i].start = mid;
+        } else {
+            self.parts[i].end = mid;
+        }
+        self.pull(if left { at } else { t }, gone);
+        true
+    }
+
+    /// Changes how fast a part plays. Titles and music over it stay with the
+    /// same moment, later ones move along.
+    pub fn set_speed(&mut self, id: u64, speed: f32) {
+        if let Some(l) = self.layers.iter_mut().find(|l| l.part.id == id) {
+            l.part.speed = speed;
+            self.settle_lane(id);
+            return;
+        }
+        let Some(i) = self.part(id) else { return };
+        let (at, old) = (self.start_of(i), self.parts[i].len());
+        self.parts[i].speed = speed;
+        let new = self.parts[i].len();
+        let last = (self.total() - MIN_LEN).max(0.0);
+        let music = self.music.iter_mut().filter(|m| m.at > 0.01).map(|m| &mut m.at);
+        for t in self.titles.iter_mut().map(|t| &mut t.at).chain(music) {
+            if *t >= at + old {
+                *t += new - old;
+            } else if *t > at {
+                *t = at + (*t - at) * new / old;
+            }
+            *t = t.clamp(0.0, last);
+        }
+    }
+
+    /// Moves one edge of a part to a time of its file, within the file.
+    /// On a track above, the other edge stays where it is.
+    pub fn set_edge(&mut self, id: u64, left: bool, source: f64) {
+        let Some(max) = self.any(id).map(|p| self.media[p.media].secs) else { return };
+        let layer = self.layers.iter().position(|l| l.part.id == id);
+        let Some(p) = self.any_mut(id) else { return };
+        let min = MIN_LEN * f64::from(p.speed);
+        if left {
+            let (old, speed) = (p.start, f64::from(p.speed));
+            p.start = source.clamp(0.0, (p.end - min).max(0.0));
+            let by = (p.start - old) / speed;
+            if let Some(l) = layer.map(|n| &mut self.layers[n]) {
+                if l.at + by < 0.0 {
+                    // Not before the beginning.
+                    l.part.start = old - l.at * speed;
+                    l.at = 0.0;
+                } else {
+                    l.at += by;
+                }
+            }
+        } else {
+            p.end = source.clamp(p.start + min, max.max(p.start + min));
+        }
+    }
+
+    pub fn duplicate(&mut self, id: u64) -> Option<u64> {
+        let new = self.id();
+        if let Some(i) = self.part(id) {
+            let copy = Part { id: new, ..self.parts[i].clone() };
+            let len = copy.len();
+            self.parts.insert(i + 1, copy);
+            self.pull(self.start_of(i + 1), -len);
+        } else if let Some(l) = self.layer(id).cloned() {
+            self.layers.push(Layer { at: l.end(), lane: l.lane, part: Part { id: new, ..l.part } });
+            self.settle_lane(new);
+        } else if let Some(t) = self.titles.iter().find(|t| t.id == id).cloned() {
+            let at = (t.at + t.secs).min((self.total() - MIN_LEN).max(0.0));
+            self.titles.push(Title { id: new, at, ..t });
+        } else if let Some(m) = self.music.iter().find(|m| m.id == id).cloned() {
+            let at = (m.at + m.secs).min((self.total() - MIN_LEN).max(0.0));
+            self.music.push(Music { id: new, at, ..m });
+        } else {
+            return None;
+        }
+        Some(new)
+    }
+
+    /// Puts a part at another place in the order.
+    pub fn move_part(&mut self, id: u64, to: usize) {
+        if let Some(i) = self.part(id) {
+            let p = self.parts.remove(i);
+            self.parts.insert(to.min(self.parts.len()), p);
+        }
+    }
+}

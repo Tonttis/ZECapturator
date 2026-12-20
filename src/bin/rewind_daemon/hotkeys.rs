@@ -1,0 +1,272 @@
+//! Hotkeys: registered with Windows, and read from raw keyboard input as well
+//! because some games swallow the registered ones. Push to talk lives here too.
+
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY};
+use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
+
+use super::*;
+
+pub(super) const WM_REBIND_HOTKEYS: u32 = WM_APP + 3;
+
+/// What a hotkey does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    SaveClip,
+    Microphone,
+    Bookmark,
+    Record,
+    Replay,
+    Screenshot,
+}
+
+const ACTIONS: [Action; 6] =
+    [Action::SaveClip, Action::Microphone, Action::Bookmark, Action::Record, Action::Replay, Action::Screenshot];
+
+impl Action {
+    fn combo(self, cfg: &AppConfig) -> &str {
+        match self {
+            Self::SaveClip => &cfg.hotkey_save_clip,
+            Self::Microphone => &cfg.hotkey_toggle_mic,
+            Self::Bookmark => &cfg.hotkey_add_bookmark,
+            Self::Record => &cfg.hotkey_toggle_recording,
+            Self::Replay => &cfg.hotkey_toggle_replay,
+            Self::Screenshot => &cfg.hotkey_screenshot,
+        }
+    }
+
+    /// The number Windows knows it by.
+    fn id(self) -> i32 {
+        self as i32 + 1
+    }
+}
+
+/// Keys that are held down with others, and all the ways they come in.
+const MODIFIERS: [(u32, [VIRTUAL_KEY; 3]); 4] = [
+    (MOD_SHIFT.0, [VK_SHIFT, VK_LSHIFT, VK_RSHIFT]),
+    (MOD_CONTROL.0, [VK_CONTROL, VK_LCONTROL, VK_RCONTROL]),
+    (MOD_ALT.0, [VK_MENU, VK_LMENU, VK_RMENU]),
+    (MOD_WIN.0, [VK_LWIN, VK_RWIN, VK_RWIN]),
+];
+
+/// The modifiers for which `is_down` holds.
+fn modifiers(is_down: impl Fn(u16) -> bool) -> u32 {
+    MODIFIERS.iter().filter(|(_, keys)| keys.iter().any(|k| is_down(k.0))).map(|(bit, _)| bit).sum()
+}
+
+fn key_is_down(vk: u16) -> bool {
+    unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+}
+
+/// The hotkeys in use: modifiers and key.
+static HOTKEYS: Mutex<Vec<(Action, u32, u32)>> = Mutex::new(Vec::new());
+
+pub(super) unsafe fn register_raw_keyboard_input(hwnd: HWND) {
+    // Any keyboard, also while another program is in front.
+    let keyboards = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x06, dwFlags: RIDEV_INPUTSINK, hwndTarget: hwnd };
+    let _ = RegisterRawInputDevices(&[keyboards], std::mem::size_of::<RAWINPUTDEVICE>() as u32);
+}
+
+pub(super) unsafe fn unregister_all_hotkeys(hwnd: HWND) {
+    for action in ACTIONS {
+        let _ = UnregisterHotKey(hwnd, action.id());
+    }
+}
+
+pub(super) unsafe fn register_all_hotkeys(hwnd: HWND, cfg: &AppConfig) {
+    unregister_all_hotkeys(hwnd);
+    let talk = parse_hotkey_combo(&cfg.hotkey_push_to_talk).filter(|_| cfg.mic_push_to_talk);
+    PTT_VK.store(talk.map_or(0, |(_, vk)| vk), Ordering::Relaxed);
+    PTT_MODS.store(talk.map_or(0, |(mods, _)| mods), Ordering::Relaxed);
+    // Without a key the microphone stays open rather than silent for good.
+    rewind::mic_fx::set_gate_open(talk.is_none());
+
+    let mut in_use = Vec::new();
+    let held = MODIFIERS.iter().fold(0, |all, (bit, _)| all | bit);
+    for action in ACTIONS {
+        let combo = action.combo(cfg);
+        let Some((mods, vk)) = parse_hotkey_combo(combo) else { continue };
+        in_use.push((action, mods & held, vk));
+        if let Err(e) = RegisterHotKey(hwnd, action.id(), HOT_KEY_MODIFIERS(mods), vk) {
+            let text = format!("Hotkey \"{combo}\" failed to register: {e}");
+            rewind::log::warn("hotkeys", &text);
+            if let Some(mut g) = TRAY_CORE.get().and_then(|core| core.lock().ok()) {
+                g.push_event(text);
+            }
+        }
+    }
+    if let Ok(mut hotkeys) = HOTKEYS.lock() {
+        *hotkeys = in_use;
+    }
+}
+
+/// Virtual key of push to talk, 0 when it is off.
+static PTT_VK: AtomicU32 = AtomicU32::new(0);
+/// Modifier keys (MOD_*) that must be down with it.
+static PTT_MODS: AtomicU32 = AtomicU32::new(0);
+
+/// Opens the microphone at once and watches the key itself until it is let
+/// go: a key-up message can get lost (lock screen, admin prompt), and the
+/// microphone must never stay open because of that. Closes a moment later so
+/// the end of a word is not cut off.
+fn push_to_talk_pressed(vk: u16) {
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+    let wanted = PTT_MODS.load(Ordering::Relaxed) & (MOD_SHIFT.0 | MOD_CONTROL.0 | MOD_ALT.0);
+    if modifiers(key_is_down) & wanted != wanted || WATCHING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    rewind::mic_fx::set_gate_open(true);
+    thread::spawn(move || {
+        let mut up_for = 0;
+        while up_for < 5 {
+            thread::sleep(Duration::from_millis(50));
+            up_for = if key_is_down(vk) { 0 } else { up_for + 1 };
+        }
+        // Push to talk may have been switched off meanwhile: then stay open.
+        rewind::mic_fx::set_gate_open(PTT_VK.load(Ordering::Relaxed) == 0);
+        WATCHING.store(false, Ordering::Release);
+    });
+}
+
+/// Windows says a registered hotkey was pressed.
+pub(super) fn hotkey_message(id: i32) {
+    if let Some(action) = ACTIONS.into_iter().find(|a| a.id() == id) {
+        pressed(action);
+    }
+}
+
+/// A key press arrives twice (hotkey and raw input); both carry the time of the
+/// press, which tells them apart from a second press even when this thread was
+/// held up in between. The action runs on its own thread: the message loop must
+/// never wait, or keys get lost.
+fn pressed(action: Action) {
+    static LAST: Mutex<[Option<u32>; ACTIONS.len()]> = Mutex::new([None; ACTIONS.len()]);
+    let time = unsafe { GetMessageTime() } as u32;
+    if let Ok(mut last) = LAST.lock() {
+        let last = &mut last[action as usize];
+        if last.is_some_and(|prev| same_press(prev, time)) {
+            return;
+        }
+        *last = Some(time);
+    }
+    let at = qpc_now_100ns();
+    if let Some(core) = TRAY_CORE.get() {
+        thread::spawn(move || run(action, core, at));
+    }
+}
+
+/// Whether two message times (ms, wrapping) belong to one key press.
+fn same_press(prev: u32, time: u32) -> bool {
+    (time.wrapping_sub(prev) as i32).unsigned_abs() < 250
+}
+
+/// `at`: capture clock when the key went down.
+fn run(action: Action, core: &'static Arc<Mutex<DaemonCore>>, at: i64) {
+    let with_core = |change: &dyn Fn(&mut DaemonCore)| {
+        if let Ok(mut g) = core.lock() {
+            change(&mut g);
+        }
+    };
+    match action {
+        Action::SaveClip => {
+            if let Err(e) = trigger_save_clip(core) {
+                with_core(&|g| g.push_event(format!("Clip not saved: {e}")));
+            }
+        }
+        Action::Microphone => with_core(&|g| {
+            let on = !g.config.mic_enabled;
+            g.set_microphone(on);
+            g.push_event(if on { "Microphone unmuted" } else { "Microphone muted" });
+        }),
+        Action::Bookmark => {
+            with_core(&|g| g.add_bookmark(at));
+            play(Chime::Bookmark);
+        }
+        Action::Record => drop(toggle_recording(core)),
+        // Runs on its own worker; the result lands in recent_events.
+        Action::Screenshot => drop(take_screenshot(core)),
+        Action::Replay => {
+            with_core(&|g| g.set_replay(!g.config.replay_on));
+            play(Chime::Clip);
+        }
+    }
+}
+
+/// Which keys are down, going by raw input.
+struct Keys {
+    down: [bool; 256],
+    /// Time of each key's last "down" message. A held key repeats them; after
+    /// a longer pause its "up" got lost (lock screen, admin prompt).
+    down_at: [u32; 256],
+}
+
+impl Keys {
+    /// Takes in a message. For a key that was just pressed: the modifiers held
+    /// with it.
+    fn change(&mut self, vk: u8, is_up: bool, time: u32) -> Option<u32> {
+        let key = usize::from(vk);
+        let was_down = std::mem::replace(&mut self.down[key], !is_up);
+        let is_modifier = MODIFIERS.iter().any(|(_, keys)| keys.iter().any(|k| k.0 == u16::from(vk)));
+        if is_modifier || is_up {
+            return None;
+        }
+        let last = std::mem::replace(&mut self.down_at[key], time);
+        let repeats = was_down && time.wrapping_sub(last) < 1_200;
+        (!repeats).then(|| modifiers(|k| self.down[usize::from(k)]))
+    }
+}
+
+pub(super) unsafe fn handle_raw_input(lparam: LPARAM) {
+    static KEYS: Mutex<Keys> = Mutex::new(Keys { down: [false; 256], down_at: [0; 256] });
+
+    // One RAWINPUT holds any keyboard packet, so a single fixed-size read is
+    // enough and avoids the usual two-call size negotiation.
+    let mut raw: RAWINPUT = std::mem::zeroed();
+    let head = std::mem::size_of::<RAWINPUTHEADER>() as u32;
+    let mut size = std::mem::size_of::<RAWINPUT>() as u32;
+    let handle = HRAWINPUT(lparam.0 as *mut _);
+    let copied = GetRawInputData(handle, RID_INPUT, Some(std::ptr::from_mut(&mut raw).cast()), &mut size, head);
+    if copied == u32::MAX || copied < head || raw.header.dwType != RIM_TYPEKEYBOARD.0 {
+        return;
+    }
+    let key = raw.data.keyboard;
+    let Some(vk) = u8::try_from(key.VKey).ok().filter(|vk| *vk != 0) else { return };
+    let is_up = u32::from(key.Flags) & RI_KEY_BREAK != 0;
+    if !is_up && u32::from(vk) == PTT_VK.load(Ordering::Relaxed) {
+        push_to_talk_pressed(vk.into());
+    }
+    let held = KEYS.lock().ok().and_then(|mut keys| keys.change(vk, is_up, GetMessageTime() as u32));
+    // A modifier whose "up" got lost does not count.
+    let Some(held) = held.map(|held| held & modifiers(key_is_down)) else { return };
+    let hotkeys = HOTKEYS.lock().map(|h| h.clone()).unwrap_or_default();
+    if let Some((action, ..)) = hotkeys.iter().find(|(_, mods, key)| *mods == held && *key == u32::from(vk)) {
+        pressed(*action);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_press_is_not_taken_for_two() {
+        assert!(same_press(1_000, 1_000));
+        assert!(same_press(1_016, 1_000), "raw input may carry the earlier time");
+        assert!(!same_press(1_000, 1_400));
+        assert!(same_press(u32::MAX - 5, 10), "the clock wraps after 49 days");
+    }
+
+    #[test]
+    fn keys_count_once_and_with_what_is_held() {
+        let mut keys = Keys { down: [false; 256], down_at: [0; 256] };
+        let (ctrl, shift, c) = (VK_LCONTROL.0 as u8, VK_SHIFT.0 as u8, b'C');
+        assert_eq!(keys.change(ctrl, false, 10), None);
+        assert_eq!(keys.change(shift, false, 20), None);
+        assert_eq!(keys.change(c, false, 30), Some(MOD_CONTROL.0 | MOD_SHIFT.0));
+        assert_eq!(keys.change(c, false, 530), None, "held down");
+        assert_eq!(keys.change(c, false, 560), None);
+        assert_eq!(keys.change(c, true, 600), None);
+        assert_eq!(keys.change(ctrl, true, 610), None);
+        assert_eq!(keys.change(c, false, 700), Some(MOD_SHIFT.0));
+        assert_eq!(keys.change(c, false, 5_000), Some(MOD_SHIFT.0), "its \"up\" got lost");
+    }
+}

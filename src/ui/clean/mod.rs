@@ -1,0 +1,100 @@
+//! The app's interface: icon rail, library panel with folders, top bar, clip
+//! grid, settings and first-run setup.
+//!
+//! The clip viewer, dialogs and toasts live in the sibling modules of
+//! `src/ui/`.
+
+mod folders;
+mod clip_audio;
+mod home;
+pub mod hover_play;
+mod library;
+mod selection;
+pub(in crate::ui) mod projects;
+pub(in crate::ui) use library::{open_clip_menu, render_clip_menu as show_clip_menu};
+mod settings;
+mod setup;
+mod shell;
+mod stills;
+mod topbar;
+pub(in crate::ui) mod trash;
+pub(crate) mod widgets;
+
+
+
+pub(super) use settings::settings_slider;
+pub(super) use topbar::{window_controls, WINDOW_CONTROLS_W};
+pub(super) use shell::{render_shell, title_line};
+pub(super) use setup::render as render_setup;
+pub(super) use selection::render as render_selection_bar;
+pub(super) use clip_audio::{push_edit_state, track_ticks as audio_track_ticks, ticks_width as audio_ticks_width};
+pub(super) use library::{game_label, is_unknown_game};
+
+/// What the library is showing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub enum LibraryView {
+    #[default]
+    All,
+    Favorites,
+    /// A user-created folder (matches `ClipRecord::collection`).
+    Folder(String),
+    /// Deleted clips, kept for 30 days.
+    Trash,
+}
+
+/// Everything the Clean interface remembers between frames.
+#[derive(Default)]
+pub struct CleanState {
+    pub view: LibraryView,
+    /// Only show clips of this game (library filter).
+    pub game_filter: Option<String>,
+    /// Smaller clip cards (the "Style" toggle).
+    pub compact: bool,
+    /// Recorder pop-out in the top bar is open.
+    pub recorder_open: bool,
+    /// Clips (save-clip hotkey) pop-out in the top bar is open.
+    pub clips_open: bool,
+    /// Updates / activity pop-out in the top bar is open.
+    pub updates_open: bool,
+    /// Full-recording pop-out in the top bar is open.
+    pub record_open: bool,
+    /// Quality pop-out in the top bar is open.
+    pub quality_open: bool,
+    /// "Empty trash" waiting for confirmation.
+    pub confirm_empty_trash: bool,
+    /// Inline "new folder" name being typed in the library panel.
+    /// Folder being renamed: (current name, edit buffer).
+    pub rename_folder: Option<(String, String)>,
+    /// Folder waiting for delete confirmation.
+    pub delete_folder: Option<String>,
+    /// Right-click menu on empty library space, at this position.
+    pub panel_menu: Option<egui::Pos2>,
+    /// Right-click menu on a folder row: (folder, position).
+    pub folder_menu: Option<(String, egui::Pos2)>,
+    /// Clip right-click menu: (clip id, position).
+    pub clip_menu: Option<(i64, egui::Pos2)>,
+    /// Waits for a yes before it is deleted for good.
+    pub forever: Option<trash::Forever>,
+    /// Clips waiting to be moved into a folder that is being created.
+    pub pending_move: Vec<i64>,
+    /// Muted preview of the card under the pointer.
+    pub hover: Option<hover_play::HoverPlay>,
+    /// Set while drawing when some card is hovered this frame.
+    pub hover_seen: bool,
+    /// Clip whose Details window is open.
+    pub details: Option<i64>,
+    /// Clip name being edited on its card: (clip id, text).
+    pub title_edit: Option<(i64, String)>,
+    /// Running "Test microphone" meter, if any.
+    pub mic_test: Option<rewind::mic_meter::MicMeter>,
+    /// Free and total bytes of the drive with the clips, looked up in the
+    /// background when the storage page opens.
+    pub drive: Option<std::sync::Arc<std::sync::OnceLock<Option<(u64, u64)>>>>,
+    /// "Reset settings" waiting for a yes.
+    pub confirm_reset: bool,
+    pub projects: projects::Projects,
+    /// Backups page of the settings.
+    pub backups: settings::Backups,
+    list_cache: library::ClipListCache,
+    home_cache: library::ClipListCache,
+}

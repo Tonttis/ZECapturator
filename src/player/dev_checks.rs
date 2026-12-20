@@ -1,0 +1,435 @@
+//! Ignored developer aids that need a real clip: frame dumps, timings and preview checks.
+//! Must not hold tests that CI relies on.
+
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use super::decoder::VideoDecoder;
+use super::blitter::{Blitter, Picture};
+use super::frame_pool::FrameBufferPool;
+use super::video_reader::VideoReader;
+
+#[cfg(test)]
+mod frame_dump {
+    use super::*;
+    /// Dev aid: `REWIND_DUMP_CLIP=<mp4> REWIND_DUMP_DIR=<dir> cargo test --lib
+    /// dump_frames -- --ignored` writes a frame every `REWIND_DUMP_STEP` s.
+    #[test]
+    #[ignore]
+    fn dump_frames() {
+        let (Ok(clip), Ok(dir)) = (std::env::var("REWIND_DUMP_CLIP"), std::env::var("REWIND_DUMP_DIR")) else { return };
+        let step: f32 = std::env::var("REWIND_DUMP_STEP").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
+        let mut r = VideoReader::open_cpu(Path::new(&clip)).expect("open");
+        r.set_target_dims(960, 960);
+        println!("size {:?}", r.size());
+        let (pool, go_on) = (FrameBufferPool::new(), AtomicBool::new(false));
+        let mut next = 0.0_f32;
+        let mut n = 0;
+        while let Some((pts, Picture::Image(f))) = r.next_frame_at(0.0, &pool, &go_on) {
+            if pts + 0.001 >= next {
+                let img = image::RgbaImage::from_raw(f.size[0] as u32, f.size[1] as u32, f.as_raw().to_vec()).expect("img");
+                img.save(format!("{dir}/f{n:03}_{pts:06.2}.png")).expect("save");
+                n += 1;
+                next += step;
+            }
+        }
+        println!("{n} frames");
+    }
+}
+
+#[cfg(test)]
+mod viewer_bench {
+    use super::*;
+    /// Measures the clip viewer's decoder on a real clip:
+    /// `REWIND_TEST_CLIP=<mp4> cargo test --release --lib viewer_playback_bench -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn viewer_playback_bench() {
+        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let t0 = Instant::now();
+        let d = VideoDecoder::open_with_ctx(Path::new(&path), 30.0, None, false).expect("open");
+        d.set_target_dims(1190, 670);
+        d.set_audio_gain(0.0);
+        let mut seq = 0;
+        // Wait for the first frame.
+        while d.take_latest_frame(&mut seq).is_none() && t0.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(2));
+        }
+        println!("first frame after {:?} (preload {:?})", t0.elapsed(), d.preload_progress());
+        d.set_playing(true);
+        let t = Instant::now();
+        let mut gaps = Vec::new();
+        let mut last = Instant::now();
+        let mut n = 0;
+        while t.elapsed() < Duration::from_secs(3) {
+            if d.take_latest_frame(&mut seq).is_some() {
+                gaps.push(last.elapsed().as_secs_f32() * 1000.0);
+                last = Instant::now();
+                n += 1;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        gaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let p = |q: f32| gaps.get(((gaps.len() as f32 - 1.0) * q) as usize).copied().unwrap_or(0.0);
+        println!("play: {n} frames in 3 s (~{:.0} fps), gap p50 {:.1} ms p95 {:.1} ms max {:.1} ms, pos {:.2}", n as f32 / 3.0, p(0.5), p(0.95), p(1.0), d.current_pos_secs());
+
+        for r in [0.5_f32, 2.0, 1.0] {
+            d.set_rate(r);
+            thread::sleep(Duration::from_millis(100));
+            let p0 = d.current_pos_secs();
+            let t = Instant::now();
+            let mut frames = 0;
+            while t.elapsed() < Duration::from_secs(1) {
+                if d.take_latest_frame(&mut seq).is_some() {
+                    frames += 1;
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+            println!("speed {r}x: moved {:.2} s in 1 s, {frames} frames", d.current_pos_secs() - p0);
+        }
+
+        // Click: one seek, time until a frame lands near it.
+        for target in [12.0_f32, 4.5, 20.0] {
+            let t = Instant::now();
+            d.seek(target);
+            let mut landed = None;
+            while t.elapsed() < Duration::from_secs(2) && landed.is_none() {
+                if d.take_latest_frame(&mut seq).is_some() && (d.current_pos_secs() - target).abs() < 0.2 {
+                    landed = Some(t.elapsed());
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+            println!("click seek to {target}: {landed:?} (pos {:.2})", d.current_pos_secs());
+        }
+    }
+}
+
+#[cfg(test)]
+mod open_cost {
+    use super::*;
+    #[test]
+    #[ignore]
+    fn hw_open_cost() {
+        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        for round in 0..3 {
+            let t = Instant::now();
+            let b = Blitter::new();
+            let dev = t.elapsed();
+            drop(b);
+            let t = Instant::now();
+            let mut r = VideoReader::open(Path::new(&path), false).expect("open");
+            let open = t.elapsed();
+            r.set_target_dims(480, 480);
+            let pool = FrameBufferPool::new();
+            let never = AtomicBool::new(false);
+            let t = Instant::now();
+            let f = r.read_next_frame_paced(&pool, 0.0, Duration::from_millis(40), &never);
+            println!("round {round}: device {dev:?}, open {open:?}, first frame {:?} ok={}", t.elapsed(), matches!(f, Ok(Some(_))));
+        }
+    }
+}
+
+#[cfg(test)]
+mod export_checks {
+    use std::sync::atomic::AtomicU32;
+    use std::sync::Arc;
+
+    use super::*;
+
+    /// A size-capped export of a clip with a part cut out, with and without
+    /// sound: `REWIND_TEST_CLIP=<mp4 of 10 s or more> cargo test --release --lib
+    /// cut_parts_stay_out_of_exports -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn cut_parts_stay_out_of_exports() {
+        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let src = Path::new(&path);
+        let full = crate::remuxer::probe_mp4_metadata(src).expect("probe").duration_secs;
+        let dir = std::env::temp_dir().join(format!("rewind_cut_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        for muted in [&[][..], &[0, 1, 2, 3, 4][..]] {
+            let (tmp, out) = (dir.join("cut.mp4"), dir.join("out.mp4"));
+            let cuts = [(3.0, 7.0)];
+            let spec = crate::remuxer::ClipEditSpec {
+                start_secs: 0.0,
+                end_secs: full,
+                cut_ranges: &cuts,
+                muted_audio_tracks: muted,
+                audio_mute_ranges: &[],
+                track_volumes: &[],
+                cancel: None,
+            };
+            let meta = crate::remuxer::edit_mp4_lossless(src, &tmp, &spec).expect("cut");
+            let (made, _) = crate::transcoder::compress(
+                &tmp,
+                &out,
+                crate::transcoder::CompressOptions { max_mb: 20, height: 0, fps: 0, codec: crate::transcoder::CompressCodec::Auto },
+                None,
+                meta.duration_secs,
+                &Arc::new(AtomicU32::new(0)),
+                &AtomicBool::new(false),
+                None,
+            )
+            .expect("encode");
+            let got = crate::remuxer::probe_mp4_metadata(&made).expect("probe out").duration_secs;
+            let want = crate::remuxer::kept_secs(0.0, full, &cuts);
+            println!("full {full:.2} wanted {want:.2} cut file {:.2} export {got:.2}", meta.duration_secs);
+            let _ = std::fs::remove_file(&made);
+            assert!(got < full - 2.0);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod sound_checks {
+    use super::*;
+
+    /// Plays nothing audible (volume 0) but runs the real output: the clock
+    /// must follow time, a flush must reset it, and dropping must not hang.
+    /// `cargo test --release --lib output_clock -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn output_clock() {
+        let out = crate::audio_out::PcmOut::open(std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0)));
+        out.push_pcm(&vec![0_u8; 48_000 * 4 * 2]);
+        let t = Instant::now();
+        while out.played_bytes() == 0 && t.elapsed() < Duration::from_secs(2) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        println!("first sound after {:?}", t.elapsed());
+        let (a, t) = (out.played_bytes(), Instant::now());
+        thread::sleep(Duration::from_millis(1000));
+        let ms = (out.played_bytes() - a) as f64 / 192.0;
+        println!("{ms:.0} ms played in {:?}", t.elapsed());
+        assert!((ms - 1000.0).abs() < 40.0);
+        out.flush();
+        assert!(out.played_bytes() < 200);
+    }
+}
+
+#[cfg(test)]
+mod quality_checks {
+    use std::sync::atomic::AtomicU32;
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::transcoder::source::{probe, Info, Pixels, Source};
+    use crate::transcoder::{CompressCodec, CompressOptions, Force};
+    use crate::video_out::{Backend, MediaFoundation, Tune};
+
+    /// Brightness of a clip's frames one after the other, at the clip's size.
+    struct Luma(Source, Info);
+
+    impl Luma {
+        fn open(path: &Path) -> Self {
+            let info = probe(path, 1.0).expect("probe");
+            Self(Source::open(path, &info, None, 0.0).expect("open"), info)
+        }
+
+        fn next(&mut self) -> Option<(f64, Vec<u8>)> {
+            let f = self.0.next().expect("decode")?;
+            let Pixels::Memory(mut px, w, h) = self.0.pixels(&f).expect("pixels") else { panic!("texture") };
+            px.truncate((w * h) as usize);
+            Some((f.pts_100ns as f64 / 1e7, px))
+        }
+    }
+
+    /// Bilinear resize, as a player does when it shows a smaller video.
+    fn resize(a: &[u8], (w, h): (usize, usize), (ow, oh): (usize, usize)) -> Vec<u8> {
+        if (w, h) == (ow, oh) {
+            return a.to_vec();
+        }
+        let at = |i: usize, n: usize, on: usize| {
+            let p = ((i as f32 + 0.5) * n as f32 / on as f32 - 0.5).clamp(0.0, (n - 1) as f32);
+            (p as usize, (p as usize + 1).min(n - 1), p.fract())
+        };
+        let cols: Vec<_> = (0..ow).map(|x| at(x, w, ow)).collect();
+        let mut out = Vec::with_capacity(ow * oh);
+        for y in 0..oh {
+            let (y0, y1, fy) = at(y, h, oh);
+            for &(x0, x1, fx) in &cols {
+                let p = |x: usize, y: usize| f32::from(a[y * w + x]);
+                let top = p(x0, y0) * (1.0 - fx) + p(x1, y0) * fx;
+                let low = p(x0, y1) * (1.0 - fx) + p(x1, y1) * fx;
+                out.push((top * (1.0 - fy) + low * fy + 0.5) as u8);
+            }
+        }
+        out
+    }
+
+    /// Mean structural similarity over 8x8 blocks (1 is identical) and the
+    /// mean squared error.
+    fn compare(a: &[u8], b: &[u8], w: usize) -> (f64, f64) {
+        let h = a.len() / w;
+        let (mut sum, mut n, mut err) = (0.0, 0, 0_u64);
+        for by in (0..h - 7).step_by(8) {
+            for bx in (0..w - 7).step_by(8) {
+                let (mut sa, mut sb, mut aa, mut bb, mut ab) = (0_u32, 0_u32, 0_u32, 0_u32, 0_u32);
+                for y in by..by + 8 {
+                    let (ra, rb) = (&a[y * w + bx..][..8], &b[y * w + bx..][..8]);
+                    for (p, q) in ra.iter().zip(rb) {
+                        let (p, q) = (u32::from(*p), u32::from(*q));
+                        sa += p;
+                        sb += q;
+                        aa += p * p;
+                        bb += q * q;
+                        ab += p * q;
+                    }
+                }
+                err += u64::from(aa + bb) - 2 * u64::from(ab);
+                let (ma, mb) = (f64::from(sa) / 64.0, f64::from(sb) / 64.0);
+                let (va, vb, cov) = (f64::from(aa) / 64.0 - ma * ma, f64::from(bb) / 64.0 - mb * mb, f64::from(ab) / 64.0 - ma * mb);
+                sum += (2.0 * ma * mb + 6.5) * (2.0 * cov + 58.5) / ((ma * ma + mb * mb + 6.5) * (va + vb + 58.5));
+                n += 1;
+            }
+        }
+        (sum / f64::from(n), err as f64 / (f64::from(n) * 64.0))
+    }
+
+    /// `20`, `20:720`, `20:1080:30`, `20:0:0:h264`.
+    fn options(s: &str) -> CompressOptions {
+        let mut p = s.split(':');
+        let mut num = || p.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let (max_mb, height, fps) = (num(), num(), num());
+        let codec = match p.next() {
+            Some("h264") => CompressCodec::H264,
+            Some("av1") => CompressCodec::Av1,
+            _ => CompressCodec::Auto,
+        };
+        CompressOptions { max_mb, height, fps, codec }
+    }
+
+    /// `preset=7 ultra=1 pass=2 la=32 b=4 aq=8 taq=1 vbv=4 peak=3 hardware software cpu`
+    fn force(s: &str) -> Force {
+        let mut f = Force::default();
+        let mut t = Tune::best();
+        for (k, v) in s.split_whitespace().map(|w| w.split_once('=').unwrap_or((w, "1"))) {
+            let n: f64 = v.parse().expect("number");
+            match k {
+                "hardware" => f.backend = Some(Backend::Hardware),
+                "software" => f.backend = Some(Backend::Software),
+                "cpu" => f.cpu_frames = true,
+                "preset" => t.preset = n as u32,
+                "ultra" => t.ultra = n > 0.0,
+                "pass" => t.passes = n as u32,
+                "la" => t.lookahead = n as u16,
+                "b" => t.b_frames = n as u32,
+                "aq" => t.aq = n as u32,
+                "taq" => t.temporal_aq = n > 0.0,
+                "vbv" => t.vbv_secs = n,
+                "peak" => t.peak = n,
+                _ => panic!("{k}?"),
+            }
+            if s.contains('=') {
+                f.tune = Some(t);
+            }
+        }
+        f
+    }
+
+    /// How close compressed clips come to the original, and how long it takes.
+    /// `REWIND_TEST_CLIP` is a list of clips split by `;`, `REWIND_TEST_MB` of
+    /// `options` and `REWIND_TEST_ENC` of `force` split by `,`:
+    /// `REWIND_TEST_CLIP=<mp4> REWIND_TEST_MB=10,20:720 cargo test --release
+    /// --lib compress_quality -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn compress_quality() {
+        let Ok(paths) = std::env::var("REWIND_TEST_CLIP") else { return };
+        let sizes = std::env::var("REWIND_TEST_MB").unwrap_or_else(|_| "10,20".into());
+        let encoders = std::env::var("REWIND_TEST_ENC").unwrap_or_default();
+        let keep = std::env::var("REWIND_TEST_KEEP").is_ok();
+        let _mf = MediaFoundation::start().expect("mf");
+        for path in paths.split(';') {
+            let src = Path::new(path);
+            let meta = crate::remuxer::probe_mp4_metadata(src).expect("probe");
+            let total = crate::remuxer::probe_mp4_frame_times(src).len();
+            println!("\n{} {}x{} {} {:.2} s, {total} frames", src.display(), meta.width, meta.height, meta.codec, meta.duration_secs);
+            println!("| options | encoder | result | size MB | of limit | frames | avg fps | matched | SSIM | worst 5% | PSNR | time s |\n|---|---|---|---|---|---|---|---|---|---|---|---|");
+            for what in sizes.split(',') {
+                for enc in encoders.split(',') {
+                    measure(src, what, enc, total, meta.duration_secs, keep);
+                }
+            }
+        }
+    }
+
+    fn measure(src: &Path, what: &str, enc: &str, total: usize, secs: f32, keep: bool) {
+        let o = options(what);
+        let out = std::env::temp_dir().join(format!("rewind_q_{}_{}.mp4", what.replace(':', "_"), enc.replace([' ', '='], "_")));
+        let t = Instant::now();
+        let progress = Arc::new(AtomicU32::new(0));
+        let made = crate::transcoder::compress_with(src, &out, o, None, secs, &progress, &AtomicBool::new(false), None, force(enc));
+        let took = t.elapsed().as_secs_f32();
+        let (made, bytes) = match made {
+            Ok(v) => v,
+            Err(e) => return println!("| {what} | {enc} | failed: {e} |"),
+        };
+        let got = crate::remuxer::probe_mp4_metadata(&made).expect("probe out");
+        let times = crate::remuxer::probe_mp4_frame_times(&made);
+        // Walk both clips, pairing frames shown at the same time.
+        let (mut a, mut b) = (Luma::open(src), Luma::open(&made));
+        let (aw, ah) = (a.1.width as usize & !1, a.1.height as usize & !1);
+        let small = (b.1.width as usize & !1, b.1.height as usize & !1);
+        let (mut scores, mut err, mut decoded, mut first) = (Vec::new(), 0.0, 0, None);
+        let mut orig = a.next();
+        while let Some((bt, bp)) = b.next() {
+            decoded += 1;
+            while orig.as_ref().is_some_and(|(at, _)| at - *first.get_or_insert(*at) < bt - 0.004) {
+                orig = a.next();
+            }
+            let Some((at, ap)) = &orig else { break };
+            if (at - first.unwrap_or(*at) - bt).abs() > 0.004 || decoded % 3 != 0 {
+                continue;
+            }
+            let (s, e) = compare(ap, &resize(&bp, small, (aw, ah)), aw);
+            scores.push(s);
+            err += e;
+        }
+        let limit = f64::from(o.max_mb) * 1_048_576.0;
+        let n = scores.len().max(1);
+        let mean = scores.iter().sum::<f64>() / n as f64;
+        scores.sort_by(f64::total_cmp);
+        let low = &scores[..(n / 20).max(1).min(scores.len())];
+        println!(
+            "| {what} | {enc} | {}x{}@{} {} | {:.2} | {:.1}% | {}/{total} ({decoded} decoded) | {:.2} | {} | {mean:.4} | {:.4} | {:.2} | {took:.1} |",
+            got.width,
+            got.height,
+            got.fps,
+            got.codec,
+            bytes as f64 / 1_048_576.0,
+            bytes as f64 / limit * 100.0,
+            times.len(),
+            times.len() as f64 / f64::from(got.duration_secs),
+            scores.len() * 3,
+            low.iter().sum::<f64>() / low.len().max(1) as f64,
+            10.0 * (255.0 * 255.0 / (err / n as f64)).log10(),
+        );
+        if !keep {
+            let _ = std::fs::remove_file(&made);
+        }
+    }
+}
+
+#[cfg(test)]
+mod sound_level {
+    use super::*;
+
+    /// Prints how loud each sound track of a clip is, second by second:
+    /// `REWIND_TEST_CLIP=<mp4> cargo test --release --lib clip_sound_level -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn clip_sound_level() {
+        let Ok(path) = std::env::var("REWIND_TEST_CLIP") else { return };
+        for (name, pcm) in crate::player::decode_audio_tracks_for_export(Path::new(&path), 600.0) {
+            let peaks: Vec<u16> = pcm
+                .chunks(192_000)
+                .map(|s| s.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b).unsigned_abs()).max().unwrap_or(0))
+                .collect();
+            println!("{name}: {peaks:?}");
+        }
+    }
+}

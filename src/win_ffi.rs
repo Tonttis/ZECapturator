@@ -56,6 +56,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 mod clock;
+mod curtain;
 mod dialogs;
 mod files;
 mod icons;
@@ -67,6 +68,7 @@ mod timer;
 mod window;
 
 pub use clock::*;
+pub use curtain::Curtain;
 pub use dialogs::*;
 pub use files::*;
 pub use icons::*;

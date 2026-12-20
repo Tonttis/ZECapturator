@@ -22,7 +22,7 @@ use viewer::{format_file_size, render_clip_modal};
 pub(crate) use viewer::film::FilmCache;
 pub(crate) use viewer::scrub::ScrubView;
 pub(crate) use viewer::swap::ClipSwap;
-pub(crate) use viewer::full_motion::{sync_window, FullMotion};
+pub(crate) use viewer::full_motion::{sync_window, Cover, FullMotion};
 pub(crate) use viewer::compress::{saved_options as compress_options, size_now_mb, SIZES as COMPRESS_SIZES};
 
 use crate::art::{paint_empty_thumb_surface, paint_game_badge_initial, paint_rounded_image};

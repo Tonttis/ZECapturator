@@ -1,5 +1,6 @@
 //! Small programs for the graphics card that a captured picture goes through:
-//! sharpening, and turning HDR into ordinary colours.
+//! sharpening, and turning HDR into ordinary colours. And one for the player,
+//! that makes pictures smaller.
 
 use windows::core::{s, PCSTR};
 use windows::Win32::Graphics::Direct3D::Fxc::{D3DCompile, D3DCOMPILE_OPTIMIZATION_LEVEL3};
@@ -8,9 +9,9 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BIND_UNORDERED_ACCESS,
     D3D11_BUFFER_DESC, D3D11_SUBRESOURCE_DATA, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_IMMUTABLE,
 };
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC};
 
-/// What both programs get: the size of the picture and one number.
+/// What all programs get: the size of the picture they make and one number.
 const HEAD: &str = r#"
 cbuffer Params : register(b0) { uint2 Size; float Amount; float Unused; };
 Texture2D<float4> Src : register(t0);
@@ -60,6 +61,43 @@ void main(uint3 id : SV_DispatchThreadID)
 }
 "#;
 
+/// A smaller picture, neither soft nor sharpened (bicubic over every pixel that
+/// counts). The video processor shrinks brightness and colour apart from
+/// each other, which gives thin lines the wrong colour.
+const SHRINK: &str = r#"
+float weight(float x)
+{
+    x = abs(x);
+    if (x < 1.0) return (1.25 * x - 2.25) * x * x + 1.0;
+    return x < 2.0 ? ((-0.75 * x + 3.75) * x - 6.0) * x + 3.0 : 0.0;
+}
+
+[numthreads(16, 16, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= Size.x || id.y >= Size.y) return;
+    uint2 from;
+    Src.GetDimensions(from.x, from.y);
+    float2 step = float2(from) / float2(Size);
+    float2 wide = max(step, 1.0);
+    float2 mid = (float2(id.xy) + 0.5) * step - 0.5;
+    int2 a = int2(ceil(mid - 2.0 * wide)), b = int2(floor(mid + 2.0 * wide));
+    float3 sum = 0.0;
+    float all = 0.0;
+    for (int y = a.y; y <= b.y; y++)
+    {
+        float wy = weight((y - mid.y) / wide.y);
+        for (int x = a.x; x <= b.x; x++)
+        {
+            float w = wy * weight((x - mid.x) / wide.x);
+            sum += w * Src.Load(int3(clamp(int2(x, y), int2(0, 0), int2(from) - 1), 0)).rgb;
+            all += w;
+        }
+    }
+    Dst[id.xy] = float4(saturate(sum / all), 1.0);
+}
+"#;
+
 #[repr(C)]
 struct Params {
     size: [u32; 2],
@@ -79,15 +117,20 @@ pub struct GpuEffect {
 impl GpuEffect {
     /// `strength` from 0 to 1; `None` at 0, when there is nothing to do.
     pub fn sharpen(device: &ID3D11Device, size: (u32, u32), strength: f32) -> Option<Self> {
-        if strength > 0.0 { Self::new(device, SHARPEN, size, strength) } else { None }
+        if strength > 0.0 { Self::new(device, SHARPEN, size, strength, DXGI_FORMAT_B8G8R8A8_UNORM) } else { None }
     }
 
     pub fn tone_map(device: &ID3D11Device, size: (u32, u32)) -> Option<Self> {
         // Ordinary white is 200 nits.
-        Self::new(device, TONE_MAP, size, 1.0 / 2.5)
+        Self::new(device, TONE_MAP, size, 1.0 / 2.5, DXGI_FORMAT_B8G8R8A8_UNORM)
     }
 
-    fn new(device: &ID3D11Device, code: &str, size: (u32, u32), amount: f32) -> Option<Self> {
+    /// Takes pictures of any size and makes them this large, as R8G8B8A8.
+    pub fn shrink(device: &ID3D11Device, to: (u32, u32)) -> Option<Self> {
+        Self::new(device, SHRINK, to, 0.0, DXGI_FORMAT_R8G8B8A8_UNORM)
+    }
+
+    fn new(device: &ID3D11Device, code: &str, size: (u32, u32), amount: f32, format: DXGI_FORMAT) -> Option<Self> {
         if size.0 < 2 || size.1 < 2 {
             return None;
         }
@@ -113,7 +156,7 @@ impl GpuEffect {
                 Height: size.1,
                 MipLevels: 1,
                 ArraySize: 1,
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                Format: format,
                 SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
                 Usage: D3D11_USAGE_DEFAULT,
                 BindFlags: uses as u32,
@@ -127,7 +170,7 @@ impl GpuEffect {
         }
     }
 
-    /// The size of the pictures it takes.
+    /// The size of the pictures it makes.
     pub fn dimensions(&self) -> (u32, u32) {
         self.size
     }
@@ -186,8 +229,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_programs_compile() {
+    fn all_programs_compile() {
         assert!(compile(SHARPEN).is_some());
         assert!(compile(TONE_MAP).is_some());
+        assert!(compile(SHRINK).is_some());
     }
 }

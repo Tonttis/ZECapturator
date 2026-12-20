@@ -18,6 +18,7 @@ use windows::Win32::Media::MediaFoundation::{IMFDXGIBuffer, IMFDXGIDeviceManager
 
 use super::frame_pool::FrameBufferPool;
 use super::pixels::{from_bgra, Crop};
+use crate::enhance::GpuEffect;
 use crate::gpu::{create_device, share_with_media_foundation, vendor_of};
 
 /// Pictures a zero-copy player needs: those that wait, the one on screen and
@@ -227,6 +228,8 @@ struct Pipeline {
     keep: Keep,
     displayed: Arc<AtomicUsize>,
     bgra: bool,
+    /// Makes the picture as small as it is wanted, when that is not its size.
+    shrink: Option<GpuEffect>,
     /// For the CPU to read from, in turns.
     staging: [ID3D11Texture2D; 2],
     stage: usize,
@@ -239,6 +242,15 @@ struct Pipeline {
 impl Pipeline {
     unsafe fn new(gpu: &Gpu, blit: Blit, stored: (u32, u32), targets: usize) -> Option<Self> {
         static MADE: AtomicU64 = AtomicU64::new(1);
+        let wanted = (blit.out_w, blit.out_h);
+        let smaller = targets == 1 && wanted.0 < blit.see.w && wanted.1 < blit.see.h;
+        let shrink = smaller.then(|| GpuEffect::shrink(&gpu.device, wanted)).flatten();
+        // It gets twice the size at most; from there it is quick.
+        let whole = blit;
+        let blit = match &shrink {
+            Some(_) => Blit { out_w: blit.see.w.min(wanted.0 * 2), out_h: blit.see.h.min(wanted.1 * 2), ..blit },
+            None => blit,
+        };
         let Blit { see, out_w, out_h, fps, .. } = blit;
         let rate = DXGI_RATIONAL { Numerator: fps.max(1), Denominator: 1 };
         let same_size = (see.w, see.h) == (out_w, out_h);
@@ -262,7 +274,8 @@ impl Pipeline {
 
         let make = |format| -> Option<(Vec<Target>, [ID3D11Texture2D; 2])> {
             let made: Option<Vec<Target>> = (0..targets).map(|_| Target::new(gpu, &enumerator, &blit, format)).collect();
-            let staging = || gpu.texture(out_w, out_h, format, true);
+            let format = if shrink.is_some() { DXGI_FORMAT_R8G8B8A8_UNORM } else { format };
+            let staging = || gpu.texture(wanted.0, wanted.1, format, true);
             Some((made?, [staging()?, staging()?]))
         };
         let (bgra, (targets, staging)) = match make(DXGI_FORMAT_R8G8B8A8_UNORM) {
@@ -271,7 +284,7 @@ impl Pipeline {
         };
         let textures: Vec<ID3D11Texture2D> = targets.iter().map(|t| t.texture.clone()).collect();
         Some(Self {
-            blit,
+            blit: whole,
             stored,
             ring_no: MADE.fetch_add(1, Ordering::Relaxed),
             enumerator,
@@ -281,7 +294,8 @@ impl Pipeline {
             keep: Arc::new(AnyThread((gpu.device.clone(), textures))),
             displayed: Arc::new(AtomicUsize::new(usize::MAX)),
             targets,
-            bgra,
+            bgra: bgra && shrink.is_none(),
+            shrink,
             staging,
             stage: 0,
             waiting: false,
@@ -356,7 +370,9 @@ impl Pipeline {
     }
 
     unsafe fn read_back(&mut self, gpu: &Gpu, slot: usize, pool: &FrameBufferPool, exact: bool) -> Option<ColorImage> {
-        gpu.context.CopyResource(&self.staging[self.stage], &self.targets[slot].texture);
+        let made = &self.targets[slot].texture;
+        let made = self.shrink.as_ref().map_or(made, |s| s.apply(&gpu.context, made));
+        gpu.context.CopyResource(&self.staging[self.stage], made);
         let other = 1 - self.stage;
         let ready = &self.staging[if exact || !self.waiting { self.stage } else { other }];
         self.waiting = !exact;

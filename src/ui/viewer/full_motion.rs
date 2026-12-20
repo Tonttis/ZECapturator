@@ -4,7 +4,10 @@
 
 use super::*;
 
-const SECS: f32 = 0.22;
+const SECS: f32 = 0.15;
+/// Frames that follow the first one in the new size before the curtain lifts,
+/// so that one is on the screen for sure.
+const BEHIND_CURTAIN: u8 = 1;
 /// The most one frame moves it on. The frames around a change of the window's
 /// size take long; the motion waits for them instead of jumping ahead.
 const STEP_SECS: f32 = 0.018;
@@ -19,9 +22,23 @@ pub(crate) struct FullMotion {
     entering: bool,
 }
 
+/// Lies over the screen while the window changes its size.
+#[derive(Default)]
+pub(crate) struct Cover {
+    curtain: Option<rewarp::win_ffi::Curtain>,
+    frames: u8,
+}
+
 /// Puts the OS window in or out of borderless fullscreen to match the viewer
 /// (or F11). Runs before the frame and corrects its size.
 pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewarpUiState, raw: &mut egui::RawInput) {
+    if state.cover.curtain.is_some() {
+        if state.cover.frames == 0 {
+            state.cover.curtain = None;
+        }
+        state.cover.frames = state.cover.frames.saturating_sub(1);
+        ctx.request_repaint();
+    }
     if let Some(on) = state.want_maximized.take().filter(|_| !state.viewport_fullscreen_applied) {
         rewarp::win_ffi::set_own_window_maximized(on);
         take_size(ctx, raw);
@@ -37,6 +54,7 @@ pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewarpUiState, raw: &
     }
     let ppp = ctx.pixels_per_point().max(0.1);
     let before = rewarp::win_ffi::own_client_origin();
+    state.cover = Cover { curtain: rewarp::win_ffi::Curtain::raise(), frames: BEHIND_CURTAIN };
     rewarp::win_ffi::set_active_window_borderless_fullscreen(want);
     state.viewport_fullscreen_applied = want;
     let after = rewarp::win_ffi::own_client_origin();
@@ -59,12 +77,16 @@ fn take_size(ctx: &egui::Context, raw: &mut egui::RawInput) {
 /// Where the video is now on its way to `to`, and how far along it is (0-1).
 pub(super) fn step(ctx: &egui::Context, state: &mut RewarpUiState, to: Rect, now: f64) -> (Rect, f32) {
     let full = state.modal_fullscreen;
+    let covered = state.cover.curtain.is_some();
     let Some(m) = state.full_motion.as_mut().filter(|m| m.entering == full) else {
         state.full_motion = None;
         return (to, 1.0);
     };
     let since = m.drawn.replace(now).map_or(0.0, |at| (now - at) as f32);
-    m.done = advance(m.done, since);
+    // It starts when it can be seen.
+    if !covered {
+        m.done = advance(m.done, since);
+    }
     let t = crate::dev::motion_at().unwrap_or(m.done);
     if t >= 1.0 {
         state.full_motion = None;
@@ -73,7 +95,7 @@ pub(super) fn step(ctx: &egui::Context, state: &mut RewarpUiState, to: Rect, now
         return (to, 1.0);
     }
     ctx.request_repaint();
-    let e = ease(t);
+    let e = ease_out_cubic(t);
     let at = |a: Pos2, b: Pos2| a + (b - a) * e;
     (Rect::from_min_max(at(m.from.min, to.min), at(m.from.max, to.max)), e)
 }
@@ -82,35 +104,15 @@ fn advance(done: f32, since: f32) -> f32 {
     (done + since.clamp(0.0, STEP_SECS) / SECS).min(1.0)
 }
 
-/// Starts softly and ends softly, with most of the way in between.
-fn ease(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// How far the video moves from frame to frame.
-    fn steps(frames: impl Iterator<Item = f32>) -> Vec<f32> {
-        let (mut t, mut out) = (0.0, Vec::new());
-        for since in frames {
-            let next = advance(t, since);
-            out.push(ease(next) - ease(t));
-            t = next;
-        }
-        assert!(t >= 1.0, "ends");
-        out
-    }
-
     #[test]
     fn a_slow_frame_does_not_make_it_jump() {
-        let even = steps(std::iter::repeat_n(1.0 / 60.0, 20));
-        let slow = steps([0.09, 1.0 / 60.0, 0.05].into_iter().chain(std::iter::repeat_n(1.0 / 60.0, 20)));
-        let most = |s: &[f32]| s.iter().copied().fold(0.0, f32::max);
-        assert!(most(&even) < 0.16, "{even:?}");
-        assert!(most(&slow) < 0.16, "{slow:?}");
-        assert!(even[0] < 0.01 && slow[0] < 0.01, "starts softly");
+        let even = advance(0.0, 1.0 / 60.0);
+        assert!(advance(0.0, 0.09) < even * 1.1, "waits for a slow frame");
+        let frames = (0..).scan(0.0, |t, _| { *t = advance(*t, 1.0 / 60.0); Some(*t) }).take_while(|t| *t < 1.0).count() + 1;
+        assert!(frames <= 10, "quick: {frames}");
     }
 }

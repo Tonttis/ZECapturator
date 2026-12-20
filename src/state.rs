@@ -156,6 +156,7 @@ pub struct RewarpUiState {
     pub viewport_fullscreen_applied: bool,
     /// Going in or out of fullscreen, while it shows.
     pub full_motion: Option<crate::ui::FullMotion>,
+    pub cover: crate::ui::Cover,
     pub modal_blur_tex: Option<TextureHandle>,
     pub modal_blur_requested_at: Option<f64>,
     pub selected_clips: Vec<i64>,
@@ -330,6 +331,7 @@ impl RewarpUiState {
             want_maximized: None,
             viewport_fullscreen_applied: false,
             full_motion: None,
+            cover: crate::ui::Cover::default(),
             selected_clips: Vec::new(),
             clip_select_anchor: None,
             bulk_delete_confirm: false,

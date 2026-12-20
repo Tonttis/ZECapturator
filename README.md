@@ -2,15 +2,15 @@
 
 <img src="docs/images/banner.png" alt="Rewind: clip your games, cut them, share them" width="100%" />
 
-<br /><br />
-
-**A fast, lightweight game clipper for Windows, written in Rust.**<br />
-No account. No ads. No uploads.
+<br />
 
 <a href="https://github.com/reqonn/Rewind/releases/latest"><img src="https://img.shields.io/github/v/release/reqonn/Rewind?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
 <a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&labelColor=1c1c1f&logo=discord&logoColor=white" alt="Join the Discord" height="30" /></a>
 <a href="https://github.com/reqonn/Rewind"><img src="https://img.shields.io/github/stars/reqonn/Rewind?style=for-the-badge&labelColor=1c1c1f&label=Stars&color=3a3a40&logo=github&logoColor=white" alt="Stars on GitHub" height="30" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-3a3a40?style=for-the-badge&labelColor=1c1c1f" alt="License: GPL v3" height="30" /></a>
+
+**A fast, lightweight game clipper for Windows, written in Rust.**<br />
+No account. No ads. No uploads.
 
 </div>
 

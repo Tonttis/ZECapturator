@@ -66,10 +66,11 @@ const REST_SECS: f64 = 0.12;
 /// Asks the decoder for pictures of exactly the size shown, so they are never
 /// stretched.
 pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect, ppp: f32) {
-    // Not while it moves: that takes time, and the motion would stutter. Once
-    // in fullscreen there is no size to wait for.
+    // On the way to fullscreen `rect` is where it ends up: asked for at once, the
+    // large picture is there in time. On the way back the large one stays until
+    // the end.
     let full = state.modal_fullscreen;
-    if state.full_motion.is_none() {
+    if full || state.full_motion.is_none() {
         let most = if state.is_eco_active() { 1920 } else { 3840 };
         let px = |points: f32| ((points * ppp).round() as u32).clamp(64, most);
         let target = (px(rect.width()), px(rect.height()));
@@ -82,7 +83,8 @@ pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect
             now - last.1
         });
         let first = state.player.target == (0, 0);
-        if first || full || since >= REST_SECS {
+        let landed = std::mem::take(&mut state.cover.landed);
+        if first || full || landed || since >= REST_SECS {
             state.scrub.set_size(target);
             let player = &mut state.player;
             // Zero-copy pictures always have their full size.

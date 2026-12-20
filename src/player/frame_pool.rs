@@ -53,10 +53,13 @@ impl FrameBufferPool {
 }
 
 /// How many frames of this size may wait to be shown.
+/// Small ones are kept few: going to fullscreen, those that wait are still
+/// small and look blurry there.
 pub(super) fn buffer_capacity_for_dims(w: u32, h: u32) -> usize {
     const BUDGET: u64 = 96 * 1024 * 1024;
     let frame = u64::from(w.max(1)) * u64::from(h.max(1)) * 4;
-    (BUDGET / frame).clamp(2, 16) as usize
+    let most = if frame < 1920 * 1080 * 4 { 6 } else { 12 };
+    (BUDGET / frame).clamp(2, most) as usize
 }
 
 #[cfg(test)]
@@ -75,6 +78,6 @@ mod tests {
         assert_eq!(pool.take(200).len(), 200);
         pool.recycle(Vec::new());
         assert_eq!(buffer_capacity_for_dims(1920, 1080), 12);
-        assert_eq!(buffer_capacity_for_dims(64, 64), 16);
+        assert_eq!(buffer_capacity_for_dims(64, 64), 6);
     }
 }

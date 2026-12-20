@@ -509,5 +509,12 @@ mod paused_resize {
             d.set_target_dims(size[0] as u32, size[1] as u32);
             println!("{size:?} after {:?}", wait_for(size));
         }
+        d.set_playing(true);
+        thread::sleep(Duration::from_millis(1000));
+        for size in [[1920, 1080], [984, 554], [1920, 1080]] {
+            d.set_target_dims(size[0] as u32, size[1] as u32);
+            println!("{size:?} while playing after {:?}", wait_for(size));
+            thread::sleep(Duration::from_millis(700));
+        }
     }
 }

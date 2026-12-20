@@ -4,10 +4,13 @@
 
 use super::*;
 
-const SECS: f32 = 0.15;
-/// Frames that follow the first one in the new size before the curtain lifts,
-/// so that one is on the screen for sure.
-const BEHIND_CURTAIN: u8 = 1;
+const SECS: f32 = 0.12;
+/// Frames drawn in the new size before the curtain lifts, so that the first is
+/// on the screen for sure.
+const BEHIND_CURTAIN: u8 = 2;
+/// How long it may wait for a picture as large as the screen. After that the
+/// motion starts with the small one.
+const WAIT: std::time::Duration = std::time::Duration::from_millis(90);
 /// The most one frame moves it on. The frames around a change of the window's
 /// size take long; the motion waits for them instead of jumping ahead.
 const STEP_SECS: f32 = 0.018;
@@ -25,18 +28,21 @@ pub(crate) struct FullMotion {
 /// Lies over the screen while the window changes its size.
 #[derive(Default)]
 pub(crate) struct Cover {
-    curtain: Option<rewarp::win_ffi::Curtain>,
+    curtain: Option<(rewarp::win_ffi::Curtain, std::time::Instant)>,
     frames: u8,
+    /// The video just arrived where it belongs in the window.
+    pub(super) landed: bool,
 }
 
 /// Puts the OS window in or out of borderless fullscreen to match the viewer
 /// (or F11). Runs before the frame and corrects its size.
 pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewarpUiState, raw: &mut egui::RawInput) {
-    if state.cover.curtain.is_some() {
-        if state.cover.frames == 0 {
+    if let Some((_, since)) = &state.cover.curtain {
+        let sharp = !state.modal_fullscreen || state.player.is_sharp();
+        if state.cover.frames >= BEHIND_CURTAIN && (sharp || since.elapsed() >= WAIT) {
             state.cover.curtain = None;
         }
-        state.cover.frames = state.cover.frames.saturating_sub(1);
+        state.cover.frames = state.cover.frames.saturating_add(1);
         ctx.request_repaint();
     }
     if let Some(on) = state.want_maximized.take().filter(|_| !state.viewport_fullscreen_applied) {
@@ -54,7 +60,8 @@ pub(crate) fn sync_window(ctx: &egui::Context, state: &mut RewarpUiState, raw: &
     }
     let ppp = ctx.pixels_per_point().max(0.1);
     let before = rewarp::win_ffi::own_client_origin();
-    state.cover = Cover { curtain: rewarp::win_ffi::Curtain::raise(), frames: BEHIND_CURTAIN };
+    let curtain = rewarp::win_ffi::Curtain::raise().map(|c| (c, std::time::Instant::now()));
+    state.cover = Cover { curtain, frames: 1, landed: false };
     rewarp::win_ffi::set_active_window_borderless_fullscreen(want);
     state.viewport_fullscreen_applied = want;
     let after = rewarp::win_ffi::own_client_origin();
@@ -90,7 +97,8 @@ pub(super) fn step(ctx: &egui::Context, state: &mut RewarpUiState, to: Rect, now
     let t = crate::dev::motion_at().unwrap_or(m.done);
     if t >= 1.0 {
         state.full_motion = None;
-        // The picture may still have to be asked for in its new size.
+        // Back in the window the picture is asked for in its small size now.
+        state.cover.landed = !full;
         ctx.request_repaint();
         return (to, 1.0);
     }

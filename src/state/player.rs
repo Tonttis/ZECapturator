@@ -65,6 +65,12 @@ impl Player {
         on_card.or_else(|| self.texture.as_ref().map(|t| t.size()))
     }
 
+    /// The picture is as large as it was asked for.
+    pub fn is_sharp(&self) -> bool {
+        let asked = [self.target.0 as usize, self.target.1 as usize];
+        self.is_zero_copy() || !self.has_picture() || self.picture_size() == Some(asked)
+    }
+
     /// The clip's own size, for the shape on screen: pictures come smaller, so
     /// their shape is a little off. They are believed when the library is wrong.
     pub fn shape(&self, clip: &ClipRecord) -> Option<[usize; 2]> {

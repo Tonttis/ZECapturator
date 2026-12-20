@@ -44,7 +44,7 @@ pub(in crate::ui) fn folder_tile(ui: &mut Ui, state: &mut RewarpUiState, name: &
     let moving = held.as_ref().is_some_and(|h| h.0 == name);
     let dropping = resp.dnd_hover_payload::<DraggedClips>().is_some();
     let hover_t = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || dropping, 0.12);
-    let fill = widgets::lerp(color::SURFACE, color::RAISED, hover_t);
+    let fill = widgets::lerp(color::SURFACE, color::HOVER, hover_t);
     ui.painter().rect_filled(rect, Rounding::same(radius::MD), fill);
     if dropping {
         ui.painter().rect_filled(rect, Rounding::same(radius::MD), color::HOVER);

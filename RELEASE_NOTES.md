@@ -1,4 +1,6 @@
 - The player shows clips as they were recorded, without extra sharpening
+- No more blurry picture when you go full screen
+- Clip previews always start muted
 - Updates install by themselves with one click
 - A short "What's new" after each update
 - An About page in the settings

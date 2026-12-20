@@ -284,7 +284,7 @@ fn latest(ui: &mut Ui, state: &mut RewarpUiState, rect: Rect, at: Pos2, clip: &C
     if over {
         // How far the preview is and its sound, level with the buttons.
         let sound = Rect::from_center_size(Pos2::new(row.right() - 10.0, row.center().y), Vec2::splat(28.0));
-        pressed = library::sound_toggle(ui, state, sound, Id::new("clean_home_latest_sound"), now_secs);
+        pressed = library::sound_toggle(ui, state, sound, Id::new("clean_home_latest_sound"));
         let end = sound.left() - space::SM;
         rewarp::ui_kit::progress_line(ui.painter(), end - 180.0_f32.min(rect.width() * 0.2), end, row.center().y, played, 0.0);
     }

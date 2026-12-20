@@ -36,7 +36,7 @@ pub(in crate::ui) fn filter_button(ui: &mut Ui, label: &str, active: bool) -> eg
     // An active filter is green, so nobody wonders where the clips went.
     let fill = match (active, resp.hovered()) {
         (true, _) => color::ACCENT_SOFT,
-        (false, true) => color::RAISED,
+        (false, true) => color::HOVER,
         (false, false) => color::SURFACE,
     };
     ui.painter().rect_filled(rect, Rounding::same(radius::MD), fill);
@@ -138,18 +138,16 @@ pub(in crate::ui) fn style_toggle(ui: &mut Ui, state: &mut RewarpUiState) {
 }
 
 /// Preview sound on or off; for every preview. True when pressed.
-pub(in crate::ui) fn sound_toggle(ui: &Ui, state: &mut RewarpUiState, r: Rect, id: Id, now_secs: f64) -> bool {
+pub(in crate::ui) fn sound_toggle(ui: &Ui, state: &mut RewarpUiState, r: Rect, id: Id) -> bool {
     let resp = ui.interact(r, id, Sense::click());
-    let on = state.snapshot.config.preview_sound;
+    let on = state.clean.preview_sound;
     let icon = if on { icons::AUDIO } else { icons::MUTED };
     let fg = if resp.hovered() { Color32::WHITE } else { Color32::from_gray(225) };
     icons::paint(ui.painter(), r.center() + Vec2::new(0.0, 1.0), icon, 21.0, Color32::from_black_alpha(140));
     icons::paint(ui.painter(), r.center(), icon, 21.0, fg);
     let pressed = resp.on_hover_cursor(CursorIcon::PointingHand).clicked();
     if pressed {
-        state.snapshot.config.preview_sound = !on;
-        state.push_config_update(now_secs);
-        state.quiet_config_toast_until = now_secs + 3.0;
+        state.clean.preview_sound = !on;
     }
     pressed
 }

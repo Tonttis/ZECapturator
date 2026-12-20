@@ -2,7 +2,7 @@
 //! frame preview on hover (see `scrub`), play, mute, volume, time, speed and fullscreen.
 
 use super::*;
-use rewarp::ui_kit::theme::{radius, text};
+use rewarp::ui_kit::theme::{color, radius, text};
 use rewarp::ui_kit::{icon_button, icons, level_slider, progress_line};
 
 /// Height of the see-through strip behind the controls.
@@ -131,14 +131,13 @@ fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect
 }
 
 fn buttons(ui: &mut Ui, state: &mut RewarpUiState, dur: f32, speed: f32) {
-    let hover = Color32::from_white_alpha(28);
     ui.spacing_mut().item_spacing.x = 6.0;
     let play = if state.player.playing { icons::PAUSE } else { icons::PLAY };
-    if icon_button(ui, play, ICON_BTN, ICON, Color32::WHITE, hover).clicked() {
+    if icon_button(ui, play, ICON_BTN, ICON, Color32::WHITE).clicked() {
         toggle_play(state);
     }
     let sound = if state.player.muted { icons::MUTED } else { icons::AUDIO };
-    if icon_button(ui, sound, ICON_BTN, ICON, Color32::WHITE, hover).clicked() {
+    if icon_button(ui, sound, ICON_BTN, ICON, Color32::WHITE).clicked() {
         state.player.muted = !state.player.muted;
         if !state.player.muted && state.player.volume <= 0.01 {
             state.player.volume = 0.85;
@@ -162,13 +161,13 @@ fn buttons(ui: &mut Ui, state: &mut RewarpUiState, dur: f32, speed: f32) {
         } else {
             (icons::FULLSCREEN, "Fullscreen (F)")
         };
-        if icon_button(ui, fs, ICON_BTN, ICON, Color32::WHITE, hover).on_hover_text(tr_ui(tip)).clicked() {
+        if icon_button(ui, fs, ICON_BTN, ICON, Color32::WHITE).on_hover_text(tr_ui(tip)).clicked() {
             state.modal_fullscreen = !state.modal_fullscreen;
         }
 
         let open_id = Id::new(SPEED_MENU);
         let open = ui.ctx().data(|d| d.get_temp::<Pos2>(open_id)).is_some();
-        let resp = speed_button(ui, speed, hover);
+        let resp = speed_button(ui, speed);
         let at = resp.rect;
         if resp.on_hover_text(tr_ui("Playback speed")).clicked() {
             if open {
@@ -182,14 +181,14 @@ fn buttons(ui: &mut Ui, state: &mut RewarpUiState, dur: f32, speed: f32) {
 }
 
 /// The current speed as its own button: "1x", green when it is not normal.
-fn speed_button(ui: &mut Ui, speed: f32, hover: Color32) -> Response {
+fn speed_button(ui: &mut Ui, speed: f32) -> Response {
     let normal = (speed - 1.0).abs() < 0.001;
     let label = if normal { "1x".to_owned() } else { speed_label(speed) };
-    let fg = if normal { Color32::WHITE } else { rewarp::ui_kit::theme::color::ACCENT_DEFAULT };
+    let fg = if normal { Color32::WHITE } else { color::ACCENT_DEFAULT };
     let g = ui.painter().layout_no_wrap(label, text::title(), fg);
     let (r, resp) = ui.allocate_exact_size(Vec2::new((g.size().x + 14.0).max(ICON_BTN + 6.0), ICON_BTN), Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(r, Rounding::same(radius::MD), hover);
+        ui.painter().rect_filled(r, Rounding::same(radius::MD), color::HOVER_VEIL);
     }
     ui.painter().galley(r.center() - g.size() / 2.0, g, fg);
     resp.on_hover_cursor(CursorIcon::PointingHand)

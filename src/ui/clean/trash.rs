@@ -120,7 +120,7 @@ fn folder_tile(ui: &mut Ui, state: &mut RewarpUiState, t: &rewarp::config::Trash
     let (rect, _) = ui.allocate_exact_size(Vec2::new(TILE_W, TILE_H), Sense::hover());
     let resp = ui.interact(rect, Id::new(("clean_trash_folder", t.name.as_str())), Sense::click());
     let hover_t = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
-    ui.painter().rect_filled(rect, Rounding::same(radius::MD), widgets::lerp(color::SURFACE, color::RAISED, hover_t));
+    ui.painter().rect_filled(rect, Rounding::same(radius::MD), widgets::lerp(color::SURFACE, color::HOVER, hover_t));
     icons::paint(ui.painter(), Pos2::new(rect.left() + 24.0, rect.center().y), icons::FOLDER, 20.0, color::TEXT_DIM);
     let x = rect.left() + 46.0;
     // Full path, so a folder that was inside another says where it was.

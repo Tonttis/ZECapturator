@@ -477,3 +477,37 @@ mod shrink {
         image::imageops::resize(&full, w, h, image::imageops::FilterType::CatmullRom).save(format!("{dir}/ideal.png")).unwrap();
     }
 }
+
+#[cfg(test)]
+mod paused_resize {
+    use super::*;
+    /// A paused clip that goes to fullscreen gets a picture of the new size:
+    /// `REWARP_TEST_CLIP=<mp4> cargo test --lib paused_resize -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn paused_resize() {
+        let Ok(path) = std::env::var("REWARP_TEST_CLIP") else { return };
+        let d = VideoDecoder::open_with_ctx(Path::new(&path), 30.0, None, false).expect("open");
+        d.set_audio_gain(0.0);
+        d.set_target_dims(984, 554);
+        let mut seq = 0;
+        let mut wait_for = |size: [usize; 2]| {
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_secs(5) {
+                if d.take_latest_frame(&mut seq).is_some_and(|f| f.size == size) {
+                    return t.elapsed();
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+            panic!("never came in {size:?}");
+        };
+        wait_for([984, 554]);
+        d.set_playing(true);
+        thread::sleep(Duration::from_millis(1500));
+        d.set_playing(false);
+        for size in [[1920, 1080], [984, 554], [1920, 1080], [1398, 786]] {
+            d.set_target_dims(size[0] as u32, size[1] as u32);
+            println!("{size:?} after {:?}", wait_for(size));
+        }
+    }
+}

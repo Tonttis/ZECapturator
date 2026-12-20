@@ -5,7 +5,7 @@ use egui::{
 };
 
 use super::icons;
-use super::theme::{color, radius, size, space, text};
+use super::theme::{color, grey_button, radius, size, space, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -22,16 +22,16 @@ pub enum ButtonKind {
 }
 
 impl ButtonKind {
-    fn colors(self, hovered: bool) -> (Color32, Color32) {
+    fn colors(self, hovered: bool, grey: (Color32, Color32)) -> (Color32, Color32) {
         match (self, hovered) {
             (Self::Primary, false) => (color::PRIMARY, color::ON_PRIMARY),
             (Self::Primary, true) => (color::PRIMARY_HOVER, color::ON_PRIMARY),
             (Self::Accent, false) => (color::ACCENT_DEFAULT, color::ON_PRIMARY),
             (Self::Accent, true) => (color::ACCENT_HOVER, color::ON_PRIMARY),
-            (Self::Secondary, false) => (color::RAISED, color::TEXT),
-            (Self::Secondary, true) => (color::HOVER, color::TEXT),
+            (Self::Secondary, false) => (grey.0, color::TEXT),
+            (Self::Secondary, true) => (grey.1, color::TEXT),
             (Self::Ghost, false) => (Color32::TRANSPARENT, color::TEXT_MUTED),
-            (Self::Ghost, true) => (color::RAISED, color::TEXT),
+            (Self::Ghost, true) => (color::HOVER_VEIL, color::TEXT),
             (Self::Danger, false) => (color::DANGER_BG, color::DANGER),
             (Self::Danger, true) => (color::DANGER_BG_HOVER, color::DANGER),
         }
@@ -111,10 +111,11 @@ impl Widget for Button<'_> {
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.enabled, self.label));
 
         if ui.is_rect_visible(rect) {
+            let grey = grey_button(ui);
             let (fill, fg) = if self.enabled {
-                self.kind.colors(response.hovered())
+                self.kind.colors(response.hovered(), grey)
             } else {
-                (color::RAISED, color::TEXT_DIM)
+                (grey.0, color::TEXT_DIM)
             };
             let painter = ui.painter();
             painter.rect_filled(rect, Rounding::same(radius::MD), fill);
@@ -155,4 +156,28 @@ pub fn right_aligned_row(ui: &mut Ui, buttons: Vec<Button<'_>>) -> Option<usize>
         }
     });
     clicked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a see-through colour looks like on `under`.
+    fn on(top: Color32, under: Color32) -> i32 {
+        i32::from(top.g()) + i32::from(under.g()) * (255 - i32::from(top.a())) / 255
+    }
+
+    #[test]
+    fn hovering_makes_lighter_everywhere() {
+        let greys = [(color::RAISED, color::HOVER), (color::GREY_BUTTON, color::GREY_BUTTON_HOVER)];
+        for under in [color::SIDE, color::BG, color::SURFACE, color::MENU, color::POPOVER] {
+            for grey in greys {
+                for kind in [ButtonKind::Secondary, ButtonKind::Ghost] {
+                    let (rest, hover) = (kind.colors(false, grey).0, kind.colors(true, grey).0);
+                    assert!(on(hover, under) >= on(rest, under) + 8, "{kind:?} on {under:?}");
+                }
+            }
+        }
+        assert!(color::GREY_BUTTON.g() >= color::POPOVER.g() + 8);
+    }
 }

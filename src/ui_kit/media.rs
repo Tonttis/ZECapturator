@@ -31,10 +31,10 @@ pub fn progress_line(p: &Painter, left: f32, right: f32, y: f32, frac: f32, acti
 }
 
 /// Flat square icon button: no fill at rest, `hover_fill` under the pointer.
-pub fn icon_button(ui: &mut Ui, icon: &str, size: f32, icon_size: f32, fg: Color32, hover_fill: Color32) -> Response {
+pub fn icon_button(ui: &mut Ui, icon: &str, size: f32, icon_size: f32, fg: Color32) -> Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let fg = if resp.hovered() {
-        ui.painter().rect_filled(r, Rounding::same(radius::SM), hover_fill);
+        ui.painter().rect_filled(r, Rounding::same(radius::SM), color::HOVER_VEIL);
         if fg == color::TEXT_MUTED { color::TEXT } else { fg }
     } else {
         fg
@@ -46,7 +46,7 @@ pub fn icon_button(ui: &mut Ui, icon: &str, size: f32, icon_size: f32, fg: Color
 /// The one "x" of the app: closes, clears or dismisses. Bare at rest, a
 /// rounded back under the pointer.
 pub fn close_button(ui: &mut Ui, size: f32) -> Response {
-    icon_button(ui, icons::CLOSE, size, if size < 26.0 { 11.0 } else { 13.0 }, color::TEXT_MUTED, color::HOVER)
+    icon_button(ui, icons::CLOSE, size, if size < 26.0 { 11.0 } else { 13.0 }, color::TEXT_MUTED)
 }
 
 /// [`close_button`] at a fixed place.

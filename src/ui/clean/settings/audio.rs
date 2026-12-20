@@ -359,7 +359,7 @@ fn one_sound(ui: &mut Ui, state: &mut RewarpUiState, sound: UiSound, now: f64) {
         }
         commit(state, now);
     }
-    let play = icon_button(ui, icons::PLAY, 30.0, 13.0, color::TEXT_MUTED, color::HOVER);
+    let play = icon_button(ui, icons::PLAY, 30.0, 13.0, color::TEXT_MUTED);
     if play.on_hover_text(tr_ui("Listen")).clicked() {
         rewarp::audio::preview_sound(sound, state.snapshot.config.ui_sound_volume);
     }

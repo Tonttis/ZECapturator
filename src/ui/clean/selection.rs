@@ -170,8 +170,8 @@ fn bar_button(ui: &mut Ui, icon: &str, label: &str, danger: bool) -> egui::Respo
     let g = ui.painter().layout_no_wrap(tr_ui(label).to_owned(), text::label(), color::TEXT);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 40.0, 36.0), Sense::click());
     let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.10);
-    let base = if danger { color::DANGER_BG } else { color::POPOVER };
-    let hover = if danger { color::DANGER_BG_HOVER } else { color::RAISED };
+    let base = if danger { color::DANGER_BG } else { Color32::TRANSPARENT };
+    let hover = if danger { color::DANGER_BG_HOVER } else { color::HOVER_VEIL };
     if hov > 0.0 || danger {
         ui.painter().rect_filled(rect, Rounding::same(radius::SM), widgets::lerp(base, hover, hov));
     }

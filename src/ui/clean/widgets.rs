@@ -6,7 +6,7 @@ use egui::{
     RichText, Rounding, Sense, Stroke, Ui, Vec2,
 };
 use rewarp::ui_kit::icons;
-use rewarp::ui_kit::theme::{color, radius, space, text};
+use rewarp::ui_kit::theme::{color, on_popover, radius, space, text};
 
 use crate::ui::tr_ui;
 
@@ -420,6 +420,7 @@ pub(super) fn popout(
                 .show(ui, |ui| {
                     ui.set_width(width - space::LG * 2.0);
                     ui.spacing_mut().item_spacing = Vec2::new(space::SM, space::SM);
+                    on_popover(ui);
                     build(ui);
                 });
         });

@@ -144,7 +144,7 @@ const GAME_W: f32 = 170.0;
 fn nav_arrow(ui: &mut Ui, icon: &str, enabled: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(32.0, CHIP_H), Sense::click());
     if enabled && resp.hovered() {
-        ui.painter().rect_filled(rect, Rounding::same(radius::MD), color::RAISED);
+        ui.painter().rect_filled(rect, Rounding::same(radius::MD), color::HOVER);
     }
     let fg = if enabled { color::TEXT_MUTED } else { color::HOVER };
     icons::paint(ui.painter(), rect.center(), icon, 16.0, fg);

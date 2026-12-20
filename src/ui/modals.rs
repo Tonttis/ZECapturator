@@ -92,7 +92,7 @@ pub(in crate::ui) fn render_daemon_connecting_overlay(
                     ui.add_space(space::MD);
 
                     let (track, _) = ui.allocate_exact_size(Vec2::new(220.0, 4.0), Sense::hover());
-                    ui.painter().rect_filled(track, Rounding::same(2.0), color::RAISED);
+                    ui.painter().rect_filled(track, Rounding::same(2.0), color::GREY_BUTTON);
                     let phase = ((now_secs as f32) * sweep).rem_euclid(1.0);
                     let e = phase * phase * (3.0 - 2.0 * phase);
                     let band_w = track.width() * 0.35;
@@ -177,7 +177,7 @@ pub(in crate::ui) fn render_encoder_capacity_alert(ctx: &egui::Context, state: &
                     ui.add_space(6.0);
                     let (bar, _) = ui.allocate_exact_size(Vec2::new(250.0, 3.0), Sense::hover());
                     ui.painter()
-                        .rect_filled(bar, Rounding::same(2.0), color::RAISED);
+                        .rect_filled(bar, Rounding::same(2.0), color::GREY_BUTTON);
                     let frac = (remaining / ALERT_SECS).clamp(0.0, 1.0);
                     let fill_r = Rect::from_min_size(bar.left_top(), Vec2::new(bar.width() * frac, 3.0));
                     ui.painter().rect_filled(fill_r, Rounding::same(2.0), color::WARNING);

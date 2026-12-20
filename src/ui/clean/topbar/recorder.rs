@@ -193,7 +193,7 @@ pub(super) fn game_pick_row(ui: &mut Ui, state: &mut RewarpUiState, id: Id, game
     let resp = ui.interact(rect, id, Sense::click());
     let t = ui.ctx().animate_bool_with_time(id, resp.hovered() || selected, 0.10);
     if t > 0.0 {
-        let fill = if selected { color::HOVER } else { widgets::lerp(color::POPOVER, color::HOVER, t) };
+        let fill = if selected { color::GREY_BUTTON } else { widgets::lerp(Color32::TRANSPARENT, color::HOVER_VEIL, t) };
         ui.painter().rect_filled(rect, Rounding::same(radius::SM), fill);
     }
     let fg = if selected { color::ACCENT_DEFAULT } else { color::TEXT };

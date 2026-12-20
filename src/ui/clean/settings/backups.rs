@@ -104,7 +104,7 @@ fn file_row(ui: &mut Ui, state: &mut RewarpUiState, f: &BackupFile) {
     }
     // Automatic ones go by themselves.
     if f.kind == Kind::Manual {
-        let bin = icon_button(&mut right, icons::TRASH, 32.0, 15.0, color::TEXT_MUTED, color::HOVER);
+        let bin = icon_button(&mut right, icons::TRASH, 32.0, 15.0, color::TEXT_MUTED);
         if bin.on_hover_text(tr_ui("Delete")).clicked() {
             state.clean.backups.delete = Some(f.path.clone());
         }

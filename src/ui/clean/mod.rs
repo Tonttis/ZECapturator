@@ -80,7 +80,9 @@ pub struct CleanState {
     pub forever: Option<trash::Forever>,
     /// Clips waiting to be moved into a folder that is being created.
     pub pending_move: Vec<i64>,
-    /// Muted preview of the card under the pointer.
+    /// Previews play with sound. Never saved: each start begins muted.
+    pub preview_sound: bool,
+    /// Preview of the card under the pointer.
     pub hover: Option<hover_play::HoverPlay>,
     /// Set while drawing when some card is hovered this frame.
     pub hover_seen: bool,

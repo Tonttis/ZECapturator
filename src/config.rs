@@ -129,8 +129,6 @@ pub struct AppConfig {
     pub real_files: bool,
     /// Back up names, folders and favorites after changes.
     pub auto_backup: bool,
-    /// Clip previews (hovering a card) play with sound.
-    pub preview_sound: bool,
     /// Short sounds when a clip is saved, recording starts or stops, or the
     /// microphone is muted.
     pub ui_sounds: bool,
@@ -231,7 +229,6 @@ impl Default for AppConfig {
             trash_retention_days: 5,
             real_files: false,
             auto_backup: true,
-            preview_sound: false,
             ui_sounds: true,
             ui_sound_volume: 100,
             // Long enough to notice and stop a start by mistake.

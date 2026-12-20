@@ -167,7 +167,7 @@ pub(in crate::ui) fn clip_card(
         // it readable.
         if hovered && !selection_mode {
             let r = Rect::from_center_size(Pos2::new(tick.center().x, thumb.bottom() - (tick.center().y - thumb.top())), Vec2::splat(28.0));
-            clicked |= sound_toggle(ui, state, r, Id::new(("clean_card_sound", clip.id)), now_secs);
+            clicked |= sound_toggle(ui, state, r, Id::new(("clean_card_sound", clip.id)));
         }
     }
 

@@ -62,6 +62,8 @@ pub(super) fn step(ctx: &egui::Context, state: &mut RewarpUiState, to: Rect, now
     let t = crate::dev::motion_at().unwrap_or(((now - *m.started.get_or_insert(now)) as f32 / SECS).clamp(0.0, 1.0));
     if t >= 1.0 {
         state.full_motion = None;
+        // The picture may still have to be asked for in its new size.
+        ctx.request_repaint();
         return (to, 1.0);
     }
     ctx.request_repaint();

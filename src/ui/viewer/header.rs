@@ -43,10 +43,10 @@ pub(super) fn render_header(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFr
             } else {
                 (icons::FAVORITE_OUTLINE, color::TEXT_MUTED, "Add to favorites")
             };
-            if icon_button(ui, star, BTN, 18.0, star_col, color::RAISED).on_hover_text(tr_ui(tip)).clicked() {
+            if icon_button(ui, star, BTN, 18.0, star_col).on_hover_text(tr_ui(tip)).clicked() {
                 state.dispatch_ipc(IpcRequest::ToggleFavorite { id: clip.id }, now_secs);
             }
-            let more = icon_button(ui, icons::MORE, BTN, 18.0, color::TEXT_MUTED, color::RAISED);
+            let more = icon_button(ui, icons::MORE, BTN, 18.0, color::TEXT_MUTED);
             more_menu(ui.ctx(), state, f, &more);
             if close_button(ui, BTN).clicked() {
                 out.close = true;

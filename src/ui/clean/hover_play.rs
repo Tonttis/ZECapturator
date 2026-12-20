@@ -4,7 +4,7 @@
 //! plays on from there.
 //!
 //! One engine for every preview: the clip viewer's decoder, at the card's
-//! size. Preview sound (the speaker on a card, remembered in the config) only
+//! size. Preview sound (the speaker on a card, off at each start) only
 //! changes its volume, so switching it on or off is instant, with no reopen
 //! or restart. Only one preview exists at a time; leaving a card drops it.
 
@@ -75,7 +75,7 @@ pub(super) fn frame_for(
     want_w: u32,
 ) -> (Option<TextureHandle>, f32) {
     state.clean.hover_seen = true;
-    let sound = state.snapshot.config.preview_sound && !state.player.muted;
+    let sound = state.clean.preview_sound && !state.player.muted;
     let gain = if sound { state.player.volume.clamp(0.0, 1.0) } else { 0.0 };
     let same_clip = state.clean.hover.as_ref().is_some_and(|h| h.clip_id == clip.id);
     if !same_clip {

@@ -70,7 +70,10 @@ const REST_SECS: f64 = 0.12;
 /// Asks the decoder for pictures of exactly the size shown, so they are never
 /// stretched, and has the one on screen drawn with the right filter.
 pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect, nearest: bool, ppp: f32) {
-    if state.full_motion.is_none() {
+    // On the way to fullscreen `rect` is where it ends up: the large picture is
+    // made meanwhile. On the way back it still moves.
+    let full = state.modal_fullscreen;
+    if full || state.full_motion.is_none() {
         let most = if state.is_eco_active() { 1920 } else { 3840 };
         let px = |points: f32| ((points * ppp).round() as u32).clamp(64, most);
         let target = (px(rect.width()), px(rect.height()));
@@ -83,7 +86,7 @@ pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect
             now - last.1
         });
         let first = state.player.target == (0, 0);
-        if first || since >= REST_SECS {
+        if first || full || since >= REST_SECS {
             state.scrub.set_size(target);
             let player = &mut state.player;
             // Zero-copy pictures always have their full size.
@@ -96,6 +99,8 @@ pub(super) fn prepare(ctx: &egui::Context, state: &mut RewarpUiState, rect: Rect
         }
     }
     let player = &mut state.player;
+    // One that is still too small is drawn smoothly, not in blocks.
+    let nearest = nearest && player.picture_size().is_some_and(|[w, h]| (w as u32, h as u32) == player.target);
     if let Some(texture) = player.texture.as_mut().filter(|_| nearest != player.nearest) {
         player.nearest = nearest;
         if let Some(frame) = &player.frame {

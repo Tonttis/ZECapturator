@@ -9,6 +9,20 @@
 
 use egui::{Color32, FontFamily, FontId};
 
+/// Tells the buttons in `ui` that they lie on `color::POPOVER`.
+pub fn on_popover(ui: &mut egui::Ui) {
+    ui.visuals_mut().widgets.inactive.weak_bg_fill = color::GREY_BUTTON;
+}
+
+/// What grey buttons are filled with here: at rest and under the pointer.
+pub fn grey_button(ui: &egui::Ui) -> (Color32, Color32) {
+    if ui.visuals().widgets.inactive.weak_bg_fill == color::GREY_BUTTON {
+        (color::GREY_BUTTON, color::GREY_BUTTON_HOVER)
+    } else {
+        (color::RAISED, color::HOVER)
+    }
+}
+
 /// Surface and text colours, darkest to lightest.
 pub mod color {
     use egui::Color32;
@@ -25,6 +39,9 @@ pub mod color {
     pub const RAISED: Color32 = Color32::from_rgb(29, 29, 31);
     /// Hover state for anything on `RAISED` or `SURFACE`.
     pub const HOVER: Color32 = Color32::from_rgb(38, 38, 41);
+    /// Back of a button without one of its own (icon buttons, Cancel) under the
+    /// pointer. Let through, so it is lighter than whatever it lies on.
+    pub const HOVER_VEIL: Color32 = Color32::from_rgba_premultiplied(24, 24, 26, 24);
     /// Dialogs, menus, popovers.
     pub const POPOVER: Color32 = Color32::from_rgb(30, 30, 33);
     /// Right-click menus and dropdown lists: darker than pop-outs, with a
@@ -44,7 +61,8 @@ pub mod color {
     pub const LINE_SOFT: Color32 = Color32::from_rgb(27, 27, 30);
     /// Thin edge around a hovered clip card.
     pub const CARD_EDGE_HOVER: Color32 = Color32::from_rgb(72, 72, 78);
-    /// Solid grey button on a pop-out (Start recording), and its hover.
+    /// Grey buttons on dialogs and pop-outs, where `RAISED` would not be seen,
+    /// and their hover.
     pub const GREY_BUTTON: Color32 = Color32::from_rgb(48, 48, 53);
     pub const GREY_BUTTON_HOVER: Color32 = Color32::from_rgb(60, 60, 66);
     /// Key caps in the top bar and settings.

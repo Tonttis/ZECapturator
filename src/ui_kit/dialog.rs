@@ -12,7 +12,7 @@
 use egui::{Align2, Context, Frame, Id, Key, Margin, Order, Rounding, Sense, Ui, Vec2};
 
 use super::button::{Button, ButtonKind};
-use super::theme::{color, radius, size, space, text};
+use super::theme::{color, on_popover, radius, size, space, text};
 
 /// Call with the response of a window that is centred or grows upwards. egui
 /// places those by the size they had a frame ago; when the size changed this
@@ -53,6 +53,7 @@ pub fn modal<R>(ctx: &Context, id: Id, width: f32, add: impl FnOnce(&mut Ui) -> 
                 .shadow(egui::epaint::Shadow { offset: Vec2::new(0.0, 14.0), blur: 40.0, spread: 0.0, color: egui::Color32::from_black_alpha(150) })
                 .show(ui, |ui| {
                     ui.set_width(width - space::XL * 2.0);
+                    on_popover(ui);
                     add(ui)
                 })
                 .inner

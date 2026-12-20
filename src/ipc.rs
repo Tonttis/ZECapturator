@@ -126,6 +126,8 @@ pub enum IpcRequest {
     /// Pin a game for capture even when another game is in front; `None`
     /// goes back to following the foreground game.
     SetPreferredGame(Option<String>),
+    /// Checks that the configured Fireshare token works.
+    FireshareCheckToken,
     /// Write a library backup now (into the clips folder).
     BackupNow,
     /// Restore names, folders and favourites from a backup file. With
@@ -189,7 +191,7 @@ impl IpcRequest {
             | Self::RestoreBackup { .. }
             | Self::AddEdited { .. }
             | Self::EmptyTrash => 60,
-            Self::ReprobeEncoder | Self::UpdateConfig(_) | Self::BackupNow => 15,
+            Self::ReprobeEncoder | Self::UpdateConfig(_) | Self::BackupNow | Self::FireshareCheckToken => 15,
             _ => 3,
         })
     }

@@ -40,6 +40,7 @@ Shared by all three binaries.
 | `audio` | Audio capture: system, game and microphone tracks. |
 | `remuxer`, `transcoder` | Writing clips to disk, lossless trims, compressing to a size limit. |
 | `enhance` | Programs for the graphics card: sharpening and HDR to ordinary colours. |
+| `fireshare` | Sends saved clips to the user's Fireshare server with an upload token; the token stays out of the process command line. |
 | `gpu` | Makes graphics devices; capture, playback and encoding have one each. |
 | `video_out` | Encodes D3D11 textures or BGRA pictures plus sound into an MP4: NVENC, then Media Foundation, then the CPU. Used by `transcoder`. |
 | `remuxer::mp4_mux`, `mkv` | Writing captured packets to a new MP4 or MKV; `remuxer/mod.rs` picks between them. |

@@ -4,6 +4,7 @@
 - Compress shows how small a clip gets with a lower resolution or frame rate
 - Updates install by themselves with one click
 - An About page in the settings
+- Saved clips can go to your own Fireshare library
 
 **To install or update:** download `Rewarp-Setup-x64.exe` below and run it. Your clips and settings stay.
 

@@ -63,6 +63,7 @@ fn answer(req: IpcRequest, core: &Core, stop: &Arc<AtomicBool>) -> Answer {
             done(&mut *lock(core)?, message)
         }
         IpcRequest::UpdateConfig(new) => settings::update(core, new),
+        IpcRequest::FireshareCheckToken => settings::check_fireshare(core),
         IpcRequest::ReprobeEncoder => settings::measure_encoder(core),
 
         IpcRequest::ToggleFavorite { id } => {

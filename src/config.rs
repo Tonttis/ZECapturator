@@ -95,6 +95,12 @@ pub struct AppConfig {
     pub onboarding_completed: bool,
     pub discord_rich_presence: bool,
     pub discord_app_id: String,
+    /// Saved clips go to a Fireshare server with an upload token.
+    pub fireshare_enabled: bool,
+    pub fireshare_url: String,
+    pub fireshare_token: String,
+    /// The Fireshare folder clips land in. Empty: the server's default.
+    pub fireshare_folder: String,
     pub clip_post_buffer_secs: u32,
     pub suppress_recording_close_prompt: bool,
     pub capture_sharpen: SharpenLevel,
@@ -206,6 +212,10 @@ impl Default for AppConfig {
             onboarding_completed: false,
             discord_rich_presence: true,
             discord_app_id: DEFAULT_DISCORD_APP_ID.to_owned(),
+            fireshare_enabled: false,
+            fireshare_url: String::new(),
+            fireshare_token: String::new(),
+            fireshare_folder: String::new(),
             clip_post_buffer_secs: 0,
             suppress_recording_close_prompt: false,
             capture_sharpen: SharpenLevel::Off,
@@ -273,6 +283,9 @@ pub fn normalize_loaded_config(mut cfg: AppConfig) -> AppConfig {
     for (name, usual) in names {
         *name = if name.trim().is_empty() { usual } else { name.trim().to_owned() };
     }
+    cfg.fireshare_url = cfg.fireshare_url.trim().to_owned();
+    cfg.fireshare_token = cfg.fireshare_token.trim().to_owned();
+    cfg.fireshare_folder = cfg.fireshare_folder.trim().to_owned();
     // 0 means no limit.
     if cfg.max_storage_gb != 0 {
         cfg.max_storage_gb = cfg.max_storage_gb.max(10);
@@ -510,5 +523,23 @@ mod tests {
         let old = "ui_style = \"Classic\"\nbuffer_mode = \"LocalDisk\"\naccent_color = \"Coral\"\nmulti_track_audio = true\n";
         let cfg: AppConfig = toml::from_str(old).expect("old settings");
         assert!(cfg.separate_audio_tracks && !normalize_loaded_config(cfg).separate_audio_tracks);
+    }
+
+    #[test]
+    fn fireshare_settings_survive_the_file() {
+        let cfg = AppConfig {
+            fireshare_enabled: true,
+            fireshare_url: "https://clips.example.com".to_owned(),
+            fireshare_token: "fsk_abc".to_owned(),
+            fireshare_folder: "uploads".to_owned(),
+            ..AppConfig::default()
+        };
+        let t = toml::to_string_pretty(&cfg).unwrap();
+        assert_eq!(normalize_loaded_config(toml::from_str::<AppConfig>(&t).unwrap()), cfg);
+        let j = serde_json::to_string(&cfg).unwrap();
+        assert_eq!(normalize_loaded_config(serde_json::from_str::<AppConfig>(&j).unwrap()), cfg);
+        // Typo space is taken out when the file is read.
+        let dirty = AppConfig { fireshare_url: " https://clips.example.com ".to_owned(), ..AppConfig::default() };
+        assert_eq!(normalize_loaded_config(dirty).fireshare_url, "https://clips.example.com");
     }
 }

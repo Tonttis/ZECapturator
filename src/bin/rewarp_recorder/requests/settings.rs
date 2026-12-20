@@ -107,6 +107,29 @@ fn hotkeys(c: &AppConfig) -> (bool, [&str; 7]) {
     (c.mic_push_to_talk, keys.map(String::as_str))
 }
 
+/// Checks that the configured Fireshare token works, without uploading.
+pub(super) fn check_fireshare(core: &Core) -> Answer {
+    let (url, token) = {
+        let g = lock(core)?;
+        (g.config.fireshare_url.clone(), g.config.fireshare_token.clone())
+    };
+    let Some(url) = rewarp::fireshare::normalize_url(&url) else {
+        return Ok(IpcResponse::err("Fireshare address is missing or not a web address"));
+    };
+    let token = token.trim();
+    if token.is_empty() {
+        return Ok(IpcResponse::err("Enter the Fireshare upload token first"));
+    }
+    let target = rewarp::fireshare::Target { url, token: token.to_owned(), folder: String::new() };
+    match rewarp::fireshare::check_token(&target) {
+        Ok(user) => {
+            let msg = format!("Fireshare token works — {user}");
+            Ok(IpcResponse::ok(&msg))
+        }
+        Err(e) => Ok(IpcResponse::err(e)),
+    }
+}
+
 pub(super) fn measure_encoder(core: &Core) -> Answer {
     let (mut hardware, mut config) = {
         let g = lock(core)?;

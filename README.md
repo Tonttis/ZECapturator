@@ -79,102 +79,81 @@ All of them can be changed in the settings.
 Rewind began as [BioBuch's Rewind](https://github.com/BioBuch/Rewind). Since
 then almost everything has been redesigned and rewritten.
 
-<details>
-<summary><b>Comparison to Rewind V1 by BioBuch</b></summary>
-<br />
+<div align="center">
 
-Both apps with the same clips. Left is version 1.6.1, right is ours.
+## Comparison to Rewind V1 by BioBuch
 
-**Home**
+Same clips in both apps. Left is V1 (1.6.1), right is ours.
 
 <img src="docs/images/v1-home.png" alt="Home page: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
 
-**Player**
+<details>
+<summary><b>Show the player, the editor and everything new</b></summary>
+<br />
+
+### Player
 
 <img src="docs/images/v1-player.png" alt="Clip player: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
 
-**Editor**
+### Editor
 
 <img src="docs/images/v1-editor.png" alt="Editor: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
 
-**What we improved and added**
+### What V1 does not have
+
+<img src="docs/images/v1-new-editor.png" alt="New: a video editor with text, music, speed, colors and several tracks" width="100%" />
+
+<img src="docs/images/v1-new.png" alt="New: projects, upright videos with blurred sides, a Trash, folders inside folders, settings for each game, noise reduction and push to talk" width="100%" />
+
+### Side by side
 
 | | V1 by BioBuch | Ours |
-| --- | --- | --- |
-| **Editor** | Basic cuts | Full video editor |
-| **Clip length** | 5 minutes | 30 minutes |
-| **Deleted clips** | 8 seconds to undo | Trash |
-| **Game icons** | Needs an API key | ✅ Automatic |
-| **Backups** | ❌ | ✅ Automatic |
+| --- | :---: | :---: |
+| **Longest clip** | 5 minutes | 30 minutes |
+| **Cut a clip** | ✅ | ✅ |
+| **Text, music and pictures** | ❌ | ✅ |
+| **Speed, colors and fades** | ❌ | ✅ |
+| **Several clips in one video** | ❌ | ✅ |
+| **Projects** | ❌ | ✅ |
+| **Upright videos** | Cropped | Cropped or with blurred sides |
+| **Square videos** | ❌ | ✅ |
+| **Pictures on the timeline** | ❌ | ✅ |
+| **Folders inside folders** | ❌ | ✅ |
+| **Deleted clips** | 8 seconds to undo, then the Recycle Bin | Trash inside the app |
+| **Game icons** | Need an API key | Automatic |
+| **Settings for each game** | ❌ | ✅ |
 | **Noise reduction** | ❌ | ✅ |
 | **Push to talk** | ❌ | ✅ |
-| **Settings for each game** | ❌ | ✅ |
+| **Screenshots** | ❌ | ✅ |
+| **Backups** | ❌ | ✅ |
+| **Recording survives a crash** | ❌ | ✅ |
 
 </details>
 
-## Questions
-
-<details>
-<summary><b>Is Rewind a good alternative to Medal, ShadowPlay or Outplayed?</b></summary>
-<br />
-
-Yes, if you want your clips on your own PC. Rewind is a free and open source
-instant replay app for Windows 11 that works with NVIDIA, AMD and Intel graphics
-cards. It has a clip library and a full video editor, with no account and no ads.
-Medal is the better choice if you want a social feed and online hosting.
-
-</details>
-
-<details>
-<summary><b>Can I get banned for using it?</b></summary>
-<br />
-
-Rewind only records the picture Windows shows. It never touches the game: no
-reading its memory, nothing put inside it and no overlay. Every anti-cheat makes
-its own decisions though, so nobody can promise it for every game.
-
-</details>
-
-<details>
-<summary><b>Will it slow down my game?</b></summary>
-<br />
-
-The graphics card has its own part for making videos, and Rewind uses that. When
-you close the window, only a small recorder keeps running.
-
-</details>
-
-<details>
-<summary><b>Where are my clips?</b></summary>
-<br />
-
-In a normal folder on your PC, as normal video files. You choose the folder.
-
-</details>
-
-<details>
-<summary><b>How do I build it myself?</b></summary>
-<br />
-
-Install [Rust](https://rustup.rs) and the Windows SDK, then:
-
-```powershell
-git clone https://github.com/reqonn/Rewind.git
-cd Rewind
-cargo build --release --bin rewind --bin rewind-recorder
-cargo build --release --bin Rewind-Setup
-```
-
-[How it is put together](docs/ARCHITECTURE.md) ·
-[How to help](CONTRIBUTING.md)
-
-</details>
+</div>
 
 ## Made with AI
 
 Rewind was made by [reqonn](https://github.com/reqonn) together with AI coding
 tools. The ideas, the design choices and the testing in real games are human;
 much of the code was written by AI.
+
+## FAQ
+
+**Is it a good alternative to Medal, ShadowPlay or Outplayed?**<br />
+Yes, if you want your clips on your own PC. Rewind is a free and open source
+instant replay app for Windows 11. Medal is the better choice if you want a
+social feed and online hosting.
+
+**Can I get banned for using it?**<br />
+Rewind only records the picture Windows shows and never touches the game. Every
+anti-cheat makes its own decisions though, so nobody can promise it for every game.
+
+**Where are my clips?**<br />
+In a normal folder on your PC, as normal video files. You choose the folder.
+
+**Can I build it myself?**<br />
+Yes, [here is how](CONTRIBUTING.md#build-it).
 
 <div align="center">
 <br />

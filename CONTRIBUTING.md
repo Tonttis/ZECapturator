@@ -1,11 +1,17 @@
 # Contributing to Rewind
 
-You need Windows 11 (x64) and stable Rust (`x86_64-pc-windows-msvc`).
+## Build it
+
+You need Windows 11 (x64), stable [Rust](https://rustup.rs) and the Windows SDK.
 
 ```powershell
+git clone https://github.com/reqonn/Rewind.git
+cd Rewind
 cargo build --release --bin rewind --bin rewind-recorder
 powershell -ExecutionPolicy Bypass -File tools/check.ps1
 ```
+
+## Change it
 
 `tools/check.ps1` has to pass before every commit. [AGENTS.md](AGENTS.md) has
 the rules for code and design, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

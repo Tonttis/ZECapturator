@@ -4,7 +4,7 @@
 
 <a href="https://github.com/reqonn/Rewarp/releases/latest"><img src="https://img.shields.io/github/v/release/reqonn/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
 <a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&labelColor=1c1c1f&logo=discord&logoColor=white" alt="Join the Discord" height="30" /></a>
-<a href="https://github.com/reqonn/Rewarp"><img src="https://img.shields.io/github/stars/reqonn/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Stars&color=3a3a40&logo=github&logoColor=white" alt="Stars on GitHub" height="30" /></a>
+<a href="https://github.com/reqonn/Rewarp"><img src="https://img.shields.io/github/stars/reqonn/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Star%20on%20GitHub&color=3a3a40&logo=github&logoColor=white" alt="Star on GitHub" height="30" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-3a3a40?style=for-the-badge&labelColor=1c1c1f" alt="License: GPL v3" height="30" /></a>
 
 **A fast, lightweight game clipper for Windows, written in Rust.**<br />
@@ -139,6 +139,15 @@ then almost everything has been redesigned and rewritten.
 ## FAQ
 
 <details>
+<summary><b>What happened to Rewind?</b></summary>
+<br />
+
+It is called Rewarp now. Already have it? Click the bell in the app to update.
+Your clips and settings stay.
+
+</details>
+
+<details>
 <summary><b>Is it a good alternative to Medal, ShadowPlay or Outplayed?</b></summary>
 <br />
 
@@ -194,6 +203,8 @@ much of the code was written by AI.
 <a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-1c1c1f?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="30" /></a>
 <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-1c1c1f?style=for-the-badge" alt="Privacy" height="30" /></a>
 <a href="docs/CODE_SIGNING.md"><img src="https://img.shields.io/badge/Code%20signing-1c1c1f?style=for-the-badge" alt="Code signing" height="30" /></a>
+
+Like Rewarp? A ⭐ helps others find it.
 
 <sub>Open source under the <a href="LICENSE">GPL v3</a> with <a href="NOTICE.md">extra terms</a>: keep the credit, use your own name and logo. Based on an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
 

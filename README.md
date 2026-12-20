@@ -137,5 +137,7 @@ much of the code was written by AI.
 
 <div align="center">
 <br />
+<sub><a href="docs/PRIVACY.md">Privacy</a> · <a href="docs/CODE_SIGNING.md">Code signing policy</a></sub>
+<br />
 <sub>Open source under the <a href="LICENSE">GPL v3</a>. Rebuilt in December 2026 from an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
 </div>

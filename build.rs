@@ -118,7 +118,7 @@ BEGIN
       VALUE "FileDescription", "{shown_as}\0"
       VALUE "FileVersion", "{ver}.0\0"
       VALUE "InternalName", "{bin}\0"
-      VALUE "LegalCopyright", "GPL-3.0-only\0"
+      VALUE "LegalCopyright", "Copyright 2026 reqonn and contributors. Parts by BioBuch. GPL-3.0-only\0"
       VALUE "OriginalFilename", "{bin}.exe\0"
       VALUE "ProductName", "Rewind\0"
       VALUE "ProductVersion", "{ver}.0\0"

@@ -405,6 +405,13 @@ pub(super) fn help(ui: &mut Ui, state: &mut RewindUiState, now: f64) {
             }
         });
         divider(ui);
+        // The credit the license asks for, see NOTICE.md.
+        row(ui, "About this app", tr_ui("Made by reqonn, based on Rewind by BioBuch. Free software under the GPL v3, without warranty."), |ui| {
+            if ui.add(Button::secondary(tr_ui("License"))).clicked() {
+                open_url("https://github.com/reqonn/Rewind/blob/main/NOTICE.md");
+            }
+        });
+        divider(ui);
         row(ui, "Reset settings", tr_ui("Your clips and folders stay."), |ui| {
             if ui.add(Button::new(tr_ui("Reset"), ButtonKind::Danger)).clicked() {
                 state.clean.confirm_reset = true;

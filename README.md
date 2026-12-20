@@ -61,7 +61,7 @@ All of them can be changed in the settings.
 
 | | Rewind | Medal | Insights | Outplayed | NVIDIA App | OBS |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| No ads | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| No ads | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No paid plan | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No account needed | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | No watermark on shared clips | ✅ | ❌ | ✅ | With account | ✅ | ✅ |

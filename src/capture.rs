@@ -7,6 +7,8 @@ mod fullscreen_test;
 mod hardware;
 mod packets;
 mod probe;
+#[cfg(test)]
+mod quality_test;
 mod slots;
 mod sources;
 mod surface;

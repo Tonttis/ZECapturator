@@ -14,7 +14,7 @@ mod window_edges;
 use import::render_import_modal;
 use modals::{
     render_close_notice_modal, render_daemon_connecting_overlay, render_encoder_capacity_alert,
-    render_mandatory_update_modal, render_rename_clip_modal,
+    render_rename_clip_modal,
     render_zoom_indicator,
 };
 pub(crate) use modals::hold_zoom_notice;
@@ -26,7 +26,7 @@ pub(crate) use viewer::full_motion::{sync_window, FullMotion};
 pub(crate) use viewer::compress::{saved_options as compress_options, size_now_mb, SIZES as COMPRESS_SIZES};
 
 use crate::art::{paint_empty_thumb_surface, paint_game_badge_initial, paint_rounded_image};
-use crate::state::{RebindTarget, RewindUiState, UpdateStatus};
+use crate::state::{RebindTarget, RewindUiState};
 use egui::{
     Align, Color32, CursorIcon, FontId, Id, Key, Layout, Margin, Order, Pos2, Rect, Response,
     RichText, Rounding, Sense, Shadow, Stroke, TextEdit, TextureOptions, Ui, Vec2,
@@ -35,7 +35,6 @@ use egui::{
 use rewind::ipc::IpcRequest;
 use rewind::library::ClipRecord;
 use rewind::ui_kit::theme::color;
-use rewind::updater::{open_url, CURRENT_VERSION};
 use rewind::win_ffi::{copy_file_to_clipboard};
 
 /// White at the given alpha, premultiplied. egui's unmultiplied constructor
@@ -179,7 +178,6 @@ pub fn render_app(ctx: &egui::Context, state: &mut RewindUiState) {
     toast::render_toast(ctx, state, now_secs, modal_blocking);
     render_encoder_capacity_alert(ctx, state);
     render_daemon_connecting_overlay(ctx, state, now_secs);
-    render_mandatory_update_modal(ctx, state);
     render_import_modal(ctx, state, now_secs);
     render_zoom_indicator(ctx);
     window_edges::render(ctx, state);
@@ -431,15 +429,6 @@ fn fit_text_width(painter: &egui::Painter, text: &str, font: FontId, max_w: f32)
     String::new()
 }
 
-fn truncate_text(s: &str, max_chars: usize) -> String {
-    if s.chars().count() <= max_chars || max_chars < 2 {
-        s.to_owned()
-    } else {
-        let mut out: String = s.chars().take(max_chars - 1).collect();
-        out.push('…');
-        out
-    }
-}
 
 fn paint_desktop_badge(painter: &egui::Painter, rect: Rect, color: Color32) {
     let s = rect.width().min(rect.height());

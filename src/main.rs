@@ -21,6 +21,8 @@ struct RewindApp {
     last_outer_pos: Option<(i32, i32)>,
     dev: dev::DevOverrides,
     script: dev::Script,
+    /// Last time somebody used the window; `None` once its spare memory is given back.
+    used_at: Option<std::time::Instant>,
 }
 
 impl RewindApp {
@@ -67,6 +69,26 @@ impl RewindApp {
             last_outer_pos: None,
             dev: dev::DevOverrides::from_env(),
             script: Default::default(),
+            used_at: Some(std::time::Instant::now()),
+        }
+    }
+
+    /// Loading the window takes a lot of memory that is not needed afterwards.
+    /// Windows gets it back once the window rests; clips and projects that are
+    /// open keep theirs, so playing never stutters.
+    fn give_back_memory(&mut self, ctx: &egui::Context) {
+        const REST: std::time::Duration = std::time::Duration::from_secs(4);
+        let busy = self.state.selected_clip_id.is_some() || self.state.editor.is_some();
+        if busy || ctx.input(|i| !i.events.is_empty() || i.pointer.any_down()) {
+            self.used_at = Some(std::time::Instant::now());
+        }
+        let Some(at) = self.used_at else { return };
+        match REST.checked_sub(at.elapsed()) {
+            Some(left) if !left.is_zero() => ctx.request_repaint_after(left),
+            _ => {
+                self.used_at = None;
+                rewind::win_ffi::trim_working_set();
+            }
         }
     }
 }
@@ -122,6 +144,7 @@ impl eframe::App for RewindApp {
         let now = ctx.input(|i| i.time);
         self.dev.apply(ctx, &mut self.state, now);
         ui::render_app(ctx, &mut self.state);
+        self.give_back_memory(ctx);
     }
 
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {

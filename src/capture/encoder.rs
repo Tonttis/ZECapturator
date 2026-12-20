@@ -221,9 +221,18 @@ unsafe fn set_input(mft: &IMFTransform, wanted: &Wanted, full_range: bool) -> wi
     last.map(|()| false)
 }
 
-/// The quality setting of the picture types: key frames a little better, the
-/// ones in between a little worse.
+/// The 0 to 100 scale some encoders use for `qp`. Measured with
+/// `quality_test`: below 80, moving surfaces get smeared; above 90, clips grow
+/// fast and look the same.
+pub(super) fn quality_for_qp(qp: u32) -> u32 {
+    118_u32.saturating_sub(qp * 2).clamp(40, 96)
+}
+
+/// The quality from here on. NVIDIA's encoder says yes to the QP and ignores
+/// it, it only follows the 0 to 100 scale; others follow the QP. Of the QPs,
+/// key frames get a little better one, the ones in between a little worse.
 pub(super) unsafe fn set_qp(api: &ICodecAPI, qp: u32) {
+    let _ = api.SetValue(&CODECAPI_AVEncCommonQuality, &VARIANT::from(quality_for_qp(qp)));
     let (key, between) = (u64::from(qp.saturating_sub(2).max(1)), u64::from((qp + 1).min(51)));
     let packed = key | u64::from(qp) << 16 | between << 32;
     if api.SetValue(&CODECAPI_AVEncVideoEncodeQP, &VARIANT::from(packed)).is_err() {
@@ -265,9 +274,7 @@ pub(super) unsafe fn set_quality(mft: &IMFTransform, wanted: &Wanted, full_range
     let mode = if wanted.by_quality() { eAVEncCommonRateControlMode_Quality } else { eAVEncCommonRateControlMode_CBR };
     set(&CODECAPI_AVEncCommonRateControlMode, VARIANT::from(mode.0 as u32));
     if wanted.by_quality() {
-        let qp = base_qp(wanted.cfg);
-        set(&CODECAPI_AVEncCommonQuality, VARIANT::from(100_u32.saturating_sub(qp * 2).clamp(35, 95)));
-        set_qp(&api, qp);
+        set_qp(&api, base_qp(wanted.cfg));
         set(&CODECAPI_AVEncCommonMaxBitRate, VARIANT::from(bits));
     } else {
         set(&CODECAPI_AVEncCommonMeanBitRate, VARIANT::from(bits));

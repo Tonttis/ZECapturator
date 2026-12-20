@@ -18,6 +18,7 @@
 //! | `REWIND_DEV_MOTION`   | `0.4`              | Freeze the fullscreen motion there (0-1). |
 //! | `REWIND_DEV_TOAST`    | `Clip deleted`     | Show this message at the bottom (a delete gets Undo). |
 //! | `REWIND_DEV_ZOOM`     | `1`                | Keep the zoom notice on screen. |
+//! | `REWIND_DEV_UPDATE`   | `9.0.0`            | Act as if this version was out. |
 //! | `REWIND_DEV_BOOT`    | `C:/x/boot.txt`    | Write how long each step of opening the window took. |
 //! | `REWIND_DEV_INPUT`    | `w 500;m 90 40;d;u;k S` | Pointer and keys for this window only, see [`Script`]. |
 //! | `REWIND_DEV_POPOUT`   | `recorder`         | Open a top-bar pop-out: `recorder`, `clips`, `record` or `compress` (with a clip). |
@@ -124,6 +125,10 @@ impl DevOverrides {
             }
             state.status_banner = Some((msg, now));
         }
+        if let Some(v) = var("REWIND_DEV_UPDATE") {
+            let info = rewind::updater::ReleaseInfo { tag_name: format!("v{v}"), version: v, ..Default::default() };
+            state.update_status = crate::state::UpdateStatus::Available(info);
+        }
         if var("REWIND_DEV_ZOOM").is_some() {
             crate::ui::hold_zoom_notice(ctx);
         }
@@ -161,6 +166,7 @@ impl DevOverrides {
             Some("recorder") => state.clean.recorder_open = true,
             Some("clips") => state.clean.clips_open = true,
             Some("record") => state.clean.record_open = true,
+            Some("updates") => state.clean.updates_open = true,
             Some("compress") => {}
             _ => {}
         }

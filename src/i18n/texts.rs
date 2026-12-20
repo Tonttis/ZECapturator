@@ -440,7 +440,7 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Adding…", "Wird hinzugefügt…", "Προσθήκη…"),
     ("No .mp4 or .mkv clips found in that folder", "Keine .mp4- oder .mkv-Clips in diesem Ordner gefunden", "Δεν βρέθηκαν κλιπ .mp4 ή .mkv σε αυτόν τον φάκελο"),
     ("more", "weitere", "ακόμα"),
-    ("This version is no longer supported. You have", "Diese Version wird nicht mehr unterstützt. Du hast", "Αυτή η έκδοση δεν υποστηρίζεται πια. Έχεις την"),
+    ("Couldn't install", "Nicht installiert:", "Δεν εγκαταστάθηκε:"),
     ("Downloads are checked against their SHA-256 digest.", "Downloads werden anhand ihres SHA-256-Hashes geprüft.", "Οι λήψεις ελέγχονται με το αποτύπωμα SHA-256."),
     ("Don't show this again", "Nicht mehr anzeigen", "Να μην εμφανιστεί ξανά"),
     ("Rename clip", "Clip umbenennen", "Μετονομασία κλιπ"),

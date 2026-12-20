@@ -6,6 +6,7 @@ and the clip is ready.
 No account. No ads. No uploads.
 
 **[Join the Discord](https://discord.gg/jTRsPrsqxh)** for help, ideas and your best clips.
+If you like Rewind, please leave a star on GitHub. It helps a lot.
 
 ## Features
 

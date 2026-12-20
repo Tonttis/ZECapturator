@@ -7,9 +7,10 @@ pub(super) fn bell_button(ui: &mut Ui, state: &mut RewindUiState) -> Rect {
     let open = state.clean.updates_open;
     let (rect, resp) = icon_chip(ui, icons::NOTIFICATIONS, if open { color::TEXT } else { color::TEXT_MUTED }, open);
     if has_update {
-        let red = if resp.hovered() { color::DANGER_HOVER } else { color::DANGER };
-        ui.painter().rect_filled(rect, Rounding::same(radius::SM), red);
-        icons::paint(ui.painter(), rect.center(), icons::NOTIFICATIONS, 18.0, color::TEXT_BRIGHT);
+        let at = rect.center() + Vec2::new(7.0, -7.0);
+        // A gap around it, so it reads as a dot and not as part of the bell.
+        ui.painter().circle_filled(at, 5.5, if open || resp.hovered() { color::SURFACE } else { color::SIDE });
+        ui.painter().circle_filled(at, 3.5, color::DANGER);
     }
     let tip = if has_update { "A new version is ready to install." } else { "Updates and activity" };
     if resp.on_hover_text(tr_ui(tip)).clicked() {
@@ -31,7 +32,8 @@ pub(super) fn updates_popout(ctx: &egui::Context, state: &mut RewindUiState, anc
             UpdateStatus::Available(info) => (format!("{} {}", tr_ui("Rewind"), info.version), tr_ui("A new version is ready to install.").to_owned()),
             UpdateStatus::Downloading(info) => (format!("{} {}", tr_ui("Installing"), info.version), tr_ui("Rewind restarts when it's done.").to_owned()),
             UpdateStatus::Checking => (tr_ui("Checking for updates…").to_owned(), format!("{} {current}", tr_ui("You have"))),
-            UpdateStatus::CheckFailed(e) | UpdateStatus::Error(_, e) => (tr_ui("Couldn't check for updates").to_owned(), e.clone()),
+            UpdateStatus::Error(info, e) => (format!("{} {}", tr_ui("Couldn't install"), info.version), e.clone()),
+            UpdateStatus::CheckFailed(e) => (tr_ui("Couldn't check for updates").to_owned(), e.clone()),
             _ => (tr_ui("You're up to date").to_owned(), format!("Rewind {current}")),
         };
         egui::Frame::none()
@@ -44,7 +46,7 @@ pub(super) fn updates_popout(ctx: &egui::Context, state: &mut RewindUiState, anc
                 ui.label(RichText::new(sub).font(text::caption()).color(color::TEXT_MUTED));
                 ui.add_space(space::XS);
                 match state.update_status.clone() {
-                    UpdateStatus::Available(info) => {
+                    UpdateStatus::Available(info) | UpdateStatus::Error(info, _) => {
                         if ui.add(Button::accent(tr_ui("Install update")).small()).clicked() {
                             state.start_update_install(info);
                         }

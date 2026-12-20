@@ -32,7 +32,7 @@ impl AppConfig {
                 };
                 let qp = self.cqp_qp.clamp(14, 28) as f32;
                 let qp_scale = 2.0_f32.powf((20.0 - qp) / 6.0);
-                (18.0 * res_scale * fps_scale * codec_scale * qp_scale).clamp(4.0, 120.0)
+                (24.0 * res_scale * fps_scale * codec_scale * qp_scale).clamp(4.0, 120.0)
             }
             RateControl::Cbr => self.bitrate_mbps as f32,
         };

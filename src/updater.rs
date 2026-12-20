@@ -41,7 +41,7 @@ fn is_trusted_github_url(url: &str) -> bool {
     )
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct ReleaseInfo {
     pub tag_name: String,
     pub version: String,

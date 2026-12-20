@@ -108,47 +108,6 @@ pub(in crate::ui) fn render_daemon_connecting_overlay(
     }
 }
 
-pub(in crate::ui) fn render_mandatory_update_modal(ctx: &egui::Context, state: &mut RewindUiState) {
-    let (info, is_downloading, err_msg) = match &state.update_status {
-        UpdateStatus::Available(info) => (info.clone(), false, None),
-        UpdateStatus::Downloading(info) => (info.clone(), true, None),
-        UpdateStatus::Error(info, err) => (info.clone(), false, Some(err.clone())),
-        _ => return,
-    };
-    // Required: Esc and the backdrop don't close it.
-    let ((update, releases), _) = modal(ctx, Id::new("mandatory_update"), 480.0, |ui| {
-        dialog_title(ui, &format!("{} {}", tr_ui("Update to"), info.tag_name));
-        ui.add_space(space::SM);
-        dialog_body(ui, &format!("{} v{CURRENT_VERSION}.", tr_ui("This version is no longer supported. You have")));
-        ui.add_space(space::MD);
-        let notes = info.notes.trim();
-        if !notes.is_empty() {
-            egui::Frame::none()
-                .fill(color::INSET)
-                .rounding(Rounding::same(radius::MD))
-                .inner_margin(Margin::symmetric(space::MD, space::SM + 2.0))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new(truncate_text(notes, 220)).font(text::caption()).color(color::TEXT));
-                });
-            ui.add_space(space::SM);
-        }
-        if let Some(err) = err_msg {
-            ui.label(RichText::new(err).font(text::caption()).color(color::DANGER));
-            ui.add_space(space::SM);
-        }
-        ui.label(RichText::new(tr_ui("Downloads are checked against their SHA-256 digest.")).font(text::caption()).color(color::TEXT_DIM));
-        ui.add_space(space::LG);
-        dialog_actions(ui, if is_downloading { "Downloading…" } else { "Update now" }, "Release notes")
-    });
-    if update && !is_downloading {
-        state.start_update_install(info.clone());
-    }
-    if releases {
-        open_url(&info.html_url);
-    }
-}
-
 pub(in crate::ui) fn render_encoder_capacity_alert(ctx: &egui::Context, state: &mut RewindUiState) {
     const ALERT_SECS: f32 = 6.5;
     let alert_id = Id::new("encoder_capacity_alert");

@@ -15,22 +15,29 @@ use super::video_reader::VideoReader;
 mod frame_dump {
     use super::*;
     /// Dev aid: `REWIND_DUMP_CLIP=<mp4> REWIND_DUMP_DIR=<dir> cargo test --lib
-    /// dump_frames -- --ignored` writes a frame every `REWIND_DUMP_STEP` s.
+    /// dump_frames -- --ignored` writes a frame every `REWIND_DUMP_STEP` s
+    /// (`REWIND_DUMP_FROM`, `_TO` in seconds, `_SIZE` in pixels).
     #[test]
     #[ignore]
     fn dump_frames() {
         let (Ok(clip), Ok(dir)) = (std::env::var("REWIND_DUMP_CLIP"), std::env::var("REWIND_DUMP_DIR")) else { return };
         let step: f32 = std::env::var("REWIND_DUMP_STEP").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
         let mut r = VideoReader::open_cpu(Path::new(&clip)).expect("open");
-        r.set_target_dims(960, 960);
+        let num = |name: &str| std::env::var(name).ok().and_then(|s| s.parse::<f32>().ok());
+        let side = num("REWIND_DUMP_SIZE").unwrap_or(960.0) as u32;
+        r.set_target_dims(side, side);
+        let (from, to) = (num("REWIND_DUMP_FROM").unwrap_or(0.0), num("REWIND_DUMP_TO").unwrap_or(f32::INFINITY));
         println!("size {:?}", r.size());
         let (pool, go_on) = (FrameBufferPool::new(), AtomicBool::new(false));
-        let mut next = 0.0_f32;
+        let mut next = from;
         let mut n = 0;
         while let Some((pts, Picture::Image(f))) = r.next_frame_at(0.0, &pool, &go_on) {
+            if pts > to {
+                break;
+            }
             if pts + 0.001 >= next {
                 let img = image::RgbaImage::from_raw(f.size[0] as u32, f.size[1] as u32, f.as_raw().to_vec()).expect("img");
-                img.save(format!("{dir}/f{n:03}_{pts:06.2}.png")).expect("save");
+                img.save(format!("{dir}/f{n:03}_{pts:07.3}.png")).expect("save");
                 n += 1;
                 next += step;
             }

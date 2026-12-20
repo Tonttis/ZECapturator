@@ -200,11 +200,11 @@ much of the code was written by AI.
 <div align="center">
 <br />
 
+Like Rewarp? A ⭐ helps others find it.
+
 <a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-1c1c1f?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="30" /></a>
 <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-1c1c1f?style=for-the-badge" alt="Privacy" height="30" /></a>
 <a href="docs/CODE_SIGNING.md"><img src="https://img.shields.io/badge/Code%20signing-1c1c1f?style=for-the-badge" alt="Code signing" height="30" /></a>
-
-Like Rewarp? A ⭐ helps others find it.
 
 <sub>Open source under the <a href="LICENSE">GPL v3</a> with <a href="NOTICE.md">extra terms</a>: keep the credit, use your own name and logo. Based on an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
 

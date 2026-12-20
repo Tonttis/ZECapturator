@@ -63,8 +63,8 @@ All of them can be changed in the settings.
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | No ads | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No paid plan | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| No account needed | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| No watermark on shared clips | ✅ | ❌ | ✅ | With account | ✅ | ✅ |
+| No account needed | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| No watermark on shared clips | ✅ | ❌ | ✅ | Can be turned off | ✅ | ✅ |
 | Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Any graphics card | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Clip library | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |

@@ -8,6 +8,6 @@ link="https://www.virustotal.com/gui/file/$hash"
 curl -sSf -o /dev/null -H "x-apikey: $VT_API_KEY" -F "file=@$file" https://www.virustotal.com/api/v3/files
 notes=$(gh release view "$tag" --json body --jq .body)
 if [[ $notes != *"$link"* ]]; then
-  gh release edit "$tag" --notes "$notes"$'\n\n'"**Check it yourself:** [scan on VirusTotal]($link)"
+  gh release edit "$tag" --notes "$notes"$'\n\n'"**VirusTotal scan:** $link"
 fi
 echo "$link"

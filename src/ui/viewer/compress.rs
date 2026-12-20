@@ -243,7 +243,7 @@ fn more_options(ui: &mut Ui, clip: &ClipRecord, o: &mut CompressOptions) {
     }
 }
 
-/// What you get: "1080p 60fps · 19.6 MB" and how good that looks.
+/// What you get, as an estimate: "1080p 60fps · ~19.6 MB" and how good that looks.
 fn result_line(ui: &mut Ui, p: &CompressPreview, pointless: bool) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::hover());
     ui.painter().rect_filled(r, Rounding::same(radius::MD), color::INSET);
@@ -252,7 +252,7 @@ fn result_line(ui: &mut Ui, p: &CompressPreview, pointless: bool) {
         ui.painter().text(left, egui::Align2::LEFT_CENTER, tr_ui("This clip is already smaller than that."), text::body(), color::TEXT_MUTED);
         return;
     }
-    let line = format!("{}p {}fps  \u{b7}  {}", p.width.min(p.height), p.fps, show_mb(p.mb));
+    let line = format!("{}p {}fps  \u{b7}  ~{}", p.width.min(p.height), p.fps, show_mb(p.mb));
     ui.painter().text(left, egui::Align2::LEFT_CENTER, line, text::label(), color::TEXT);
     let (word, bars) = match p.quality {
         q if q >= 0.9 => ("Like the original", 4),

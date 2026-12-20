@@ -43,19 +43,37 @@ pub(super) fn limit_bytes(max_mb: u32) -> u64 {
 /// `compress_quality` check: 1080p60 stays closest to the original down to
 /// about 2 Mbit/s in HEVC, 720p60 to about 1.
 fn quality(codec: CompressCodec, s: &CompressSource, w: u32, h: u32, fps: u32, bps: f64) -> f64 {
-    let pixels = f64::from(w) * f64::from(h) / (1920.0 * 1080.0);
-    let full = match codec {
-        CompressCodec::H264 => 3.2e6,
-        CompressCodec::Av1 => 2.0e6,
-        _ => 2.2e6,
-    };
-    let need = full * pixels.powf(0.6) * (f64::from(fps) / 60.0).powf(0.6);
+    let need = need(codec, w, h, fps);
     let clean = 1.0 - (-1.9 * bps / need).exp();
     let sharp = (f64::from(w.min(h)) / f64::from(s.width.min(s.height).clamp(1, 1440))).min(1.0).powf(0.4);
     // Above 60 fps the difference is small; below 30 it is ugly.
     let smooth = (f64::from(fps.min(60)) / f64::from(s.fps.clamp(1, 60))).min(1.0).powf(0.3)
         * (f64::from(fps) / f64::from(s.fps.max(1))).min(1.0).powf(0.03);
     (clean * sharp * smooth).clamp(0.0, 1.0)
+}
+
+/// The bitrate at which a fast game clip looks clean.
+fn need(codec: CompressCodec, w: u32, h: u32, fps: u32) -> f64 {
+    let full = match codec {
+        CompressCodec::H264 => 3.2e6,
+        CompressCodec::Av1 => 2.0e6,
+        _ => 2.2e6,
+    };
+    let pixels = f64::from(w) * f64::from(h) / (1920.0 * 1080.0);
+    full * pixels.powf(0.6) * (f64::from(fps) / 60.0).powf(0.6)
+}
+
+/// Somebody who picks a smaller picture or frame rate wants a smaller file: it
+/// gets the same share of what it needs as the full one would. Only where that
+/// would look bad it may use up to the whole limit.
+fn lighter(codec: CompressCodec, s: &CompressSource, o: &CompressOptions, (w, h): (u32, u32), fps: u32, bps: f64) -> f64 {
+    // What was not picked counts as it is in the clip.
+    let rate = if o.fps > 0 { fps } else { s.fps };
+    let (pw, ph) = if o.height > 0 { (w, h) } else { scaled(s, 0, codec) };
+    let (full_w, full_h) = scaled(s, 0, codec);
+    let share = need(codec, pw, ph, rate) / need(codec, full_w, full_h, s.fps);
+    let good = need(codec, w, h, fps) * 1.8;
+    (bps * share).max(good).min(bps)
 }
 
 /// Size for a height (a vertical clip goes by its short side), keeping the shape; both even, never larger than the
@@ -108,7 +126,10 @@ pub(super) fn make(s: CompressSource, o: CompressOptions, has_audio: bool) -> Pl
     for &h in &heights {
         let (width, height) = scaled(&s, h, codec);
         for &fps in &rates {
-            let video = ((aim - other_bytes(secs, fps, audio)) * 8.0 / secs).max(MIN_VIDEO_BPS);
+            let other = other_bytes(secs, fps, audio);
+            let most = ((aim - other) * 8.0 / secs).max(MIN_VIDEO_BPS);
+            let video = lighter(codec, &s, &o, (width, height), fps, most);
+            let aim = if video < most { video * secs / 8.0 + other } else { aim };
             let q = quality(codec, &s, width, height, fps, video) as f32;
             if best.is_none_or(|b| q > b.quality) {
                 best = Some(Plan { width, height, fps, video_bps: video as u32, audio_bps: audio, aim, quality: q });
@@ -219,6 +240,26 @@ mod tests {
             assert!((a / b - 1.0).abs() < 0.01, "{w}x{h} -> {}x{}", p.width, p.height);
             assert!(p.width <= 4096);
         }
+    }
+
+    #[test]
+    fn a_smaller_picture_or_rate_makes_a_smaller_file() {
+        let c = clip(1920, 1080, 60, 30.0, 33.0);
+        let mb = |max_mb, height, fps| preview_compress(c, CompressOptions { height, fps, ..auto(max_mb) }).mb;
+        for limit in [20, 50, 100] {
+            assert!((mb(limit, 1080, 60) - mb(limit, 0, 0)).abs() < 0.01, "the clip's own size and rate change nothing");
+            assert!(mb(limit, 720, 0) < mb(limit, 1080, 0) * 0.75, "{limit}");
+            assert!(mb(limit, 480, 0) < mb(limit, 720, 0) * 0.9, "{limit}");
+            assert!(mb(limit, 0, 30) < mb(limit, 0, 60) * 0.8, "{limit}");
+            assert!(mb(limit, 720, 30) < mb(limit, 720, 0), "{limit}");
+        }
+    }
+
+    #[test]
+    fn tight_limits_are_used_up() {
+        let c = clip(1920, 1080, 60, 300.0, 20.0);
+        let v = preview_compress(c, CompressOptions { height: 720, ..auto(20) });
+        assert!(v.mb > 19.0, "{}", v.mb);
     }
 
     #[test]

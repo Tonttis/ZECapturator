@@ -1,5 +1,7 @@
 - The player shows clips as they were recorded, without extra sharpening
 - No more blurry picture when you go full screen
+- Quicker, cleaner full screen, up to the edges of the screen
+- Compress shows how small a clip gets with a lower resolution or frame rate
 - Clip previews always start muted
 - Updates install by themselves with one click
 - A short "What's new" after each update

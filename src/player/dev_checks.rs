@@ -366,6 +366,10 @@ mod quality_checks {
 
     fn measure(src: &Path, what: &str, enc: &str, total: usize, secs: f32, keep: bool) {
         let o = options(what);
+        let meta = crate::remuxer::probe_mp4_metadata(src).expect("probe");
+        let bytes = std::fs::metadata(src).map_or(0, |m| m.len());
+        let source = crate::transcoder::CompressSource { width: meta.width, height: meta.height, fps: meta.fps, secs, bytes, full_secs: secs };
+        println!("{what}: shown as {:.1} MB", crate::transcoder::preview_compress(source, o).mb);
         let out = std::env::temp_dir().join(format!("rewarp_q_{}_{}.mp4", what.replace(':', "_"), enc.replace([' ', '='], "_")));
         let t = Instant::now();
         let progress = Arc::new(AtomicU32::new(0));

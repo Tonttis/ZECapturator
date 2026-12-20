@@ -89,6 +89,10 @@ then almost everything has been redesigned and rewritten.
 <summary><b>Show everything</b></summary>
 <br />
 
+### Library
+
+<img src="docs/images/v1-library.png" alt="Library: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+
 ### Player
 
 <img src="docs/images/v1-player.png" alt="Clip player: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
@@ -97,11 +101,17 @@ then almost everything has been redesigned and rewritten.
 
 <img src="docs/images/v1-editor.png" alt="Editor: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
 
+### Settings
+
+<img src="docs/images/v1-settings.png" alt="Video settings: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+
+<img src="docs/images/v1-audio.png" alt="Audio settings: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
+
 ### New in ours
 
 <img src="docs/images/v1-new-editor.png" alt="New: a video editor with text, music, speed, colors and several tracks" width="100%" />
 
-<img src="docs/images/v1-new.png" alt="New: projects, TikTok and Shorts videos with text, a Trash for clips and folders, settings for each game, noise reduction, push to talk and automatic backups" width="100%" />
+<img src="docs/images/v1-new.png" alt="New: projects, a Trash for clips and folders, settings for each game, noise reduction and push to talk" width="100%" />
 
 ### Side by side
 

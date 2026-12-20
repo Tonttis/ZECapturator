@@ -256,6 +256,7 @@ fn finalize_to_library(core: &Arc<Mutex<DaemonCore>>, part: &FootagePart, info: 
     rewarp::library::ensure_thumbnail(info.path, &thumb, duration);
 
     let mut saved_id = None;
+    let mut upload = None;
     if let Ok(mut g) = core.lock() {
         let codec = codec.short_name().to_owned();
         let meta = Mp4Metadata { duration_secs: duration, width, height, fps, codec, track_count: 0 };
@@ -273,9 +274,29 @@ fn finalize_to_library(core: &Arc<Mutex<DaemonCore>>, part: &FootagePart, info: 
                 g.push_event(format!("Saved to {} but library DB failed: {e}", info.path.display()));
             }
         }
+        upload = rewarp::fireshare::Target::from_config(&g.config);
         g.clips_dirty = true;
     }
     enforce_quota(core, saved_id);
+    // The clip is saved; sending it to Fireshare can fail without undoing that.
+    if let Some(target) = upload {
+        let outcome = rewarp::fireshare::upload_clip(info.path, info.title, info.created_unix, &target);
+        if let Ok(mut g) = core.lock() {
+            match outcome {
+                Ok(rewarp::fireshare::UploadOutcome::Uploaded) => {
+                    rewarp::log::info("fireshare", &format!("uploaded {}", info.path.display()));
+                    g.push_event(format!("Uploaded to Fireshare: {}", info.title));
+                }
+                Ok(rewarp::fireshare::UploadOutcome::AlreadyThere) => {
+                    g.push_event(format!("Already on Fireshare: {}", info.title));
+                }
+                Err(e) => {
+                    rewarp::log::warn("fireshare", &format!("upload failed: {e}"));
+                    g.push_event(format!("Fireshare upload failed: {e}"));
+                }
+            }
+        }
+    }
     Ok(())
 }
 

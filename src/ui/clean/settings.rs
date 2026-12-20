@@ -12,6 +12,7 @@ mod backups;
 mod kit;
 mod game_profiles;
 mod recording;
+mod sharing;
 pub(super) mod setup_pages;
 
 pub(crate) use backups::Backups;
@@ -44,7 +45,7 @@ const GROUPS: [(&str, &[SettingsCategory]); 3] = [
         ],
     ),
     ("Games", &[SettingsCategory::Games, SettingsCategory::Detection]),
-    ("App", &[SettingsCategory::Storage, SettingsCategory::General, SettingsCategory::About]),
+    ("App", &[SettingsCategory::Storage, SettingsCategory::General, SettingsCategory::Fireshare, SettingsCategory::About]),
 ];
 
 /// Icon, title, one-line description, tabs and search keywords of a page.
@@ -122,6 +123,13 @@ fn meta(cat: SettingsCategory) -> PageMeta {
             "Startup, language and help.",
             &[],
             "general help log reset language discord rich presence activity status startup windows boot close tour welcome",
+        ),
+        C::Fireshare => (
+            icons::UPLOAD,
+            "Fireshare",
+            "Saved clips go to your own Fireshare library.",
+            &[],
+            "fireshare upload token server share clips online cloud fileshare address folder automatic",
         ),
         C::About => (
             icons::INFO,
@@ -365,6 +373,7 @@ fn page_body(ui: &mut Ui, state: &mut RewarpUiState, cat: SettingsCategory, tab:
             app::general(ui, state, now);
             app::help(ui, state, now);
         }
+        (C::Fireshare, _) => sharing::page(ui, state, now),
     }
 }
 

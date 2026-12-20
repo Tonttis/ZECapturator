@@ -8,6 +8,7 @@ pub mod config;
 pub mod discord_rpc;
 pub mod editor;
 pub mod enhance;
+pub mod fireshare;
 pub mod game_detector;
 pub mod gpu;
 pub mod i18n;

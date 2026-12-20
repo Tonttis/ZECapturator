@@ -49,6 +49,7 @@ pub const MUTED: &str = glyph::SPEAKER_SLASH;
 pub const SPEED: &str = glyph::GAUGE;
 pub const MIC: &str = glyph::MICROPHONE;
 pub const EXPORT: &str = glyph::EXPORT;
+pub const UPLOAD: &str = glyph::CLOUD_ARROW_UP;
 pub const COMPRESS: &str = glyph::FILE_ARCHIVE;
 pub const MORE: &str = bold::DOTS_THREE;
 pub const WARNING: &str = glyph::WARNING;

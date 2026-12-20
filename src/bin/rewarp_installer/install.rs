@@ -64,12 +64,20 @@ fn usual_dir() -> PathBuf {
     env_dir("LOCALAPPDATA").map_or_else(|| PathBuf::from(r"C:\Rewarp"), |d| d.join("Programs").join("Rewarp"))
 }
 
+/// An update says which Rewarp it is for.
+fn asked_for() -> Option<PathBuf> {
+    std::env::args_os().skip_while(|a| a != "--dir").nth(1).map(PathBuf::from)
+}
+
+/// Whether Rewarp itself started this, to update the one at `target`.
+pub fn asked_to_update(target: &Target) -> bool {
+    target.exists() && asked_for().is_some_and(|dir| Target::at(&dir).dir == target.dir)
+}
+
 fn installed() -> Option<Target> {
-    // An update says which Rewarp it is for.
-    let asked_for = std::env::args_os().skip_while(|a| a != "--dir").nth(1).map(PathBuf::from);
     let beside_us = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
     let registered = reg_string(HKEY_CURRENT_USER, APP_KEY, "InstallLocation").map(PathBuf::from);
-    [asked_for, beside_us, registered, Some(usual_dir()), old_name::registered_dir()].into_iter().flatten().map(|d| Target::at(&d)).find(Target::exists)
+    [asked_for(), beside_us, registered, Some(usual_dir()), old_name::registered_dir()].into_iter().flatten().map(|d| Target::at(&d)).find(Target::exists)
 }
 
 /// The Rewarp that is installed, or the usual place for it.

@@ -257,7 +257,8 @@ fn lock_and_verify(file: &Path, info: &ReleaseInfo, url: &str) -> Result<std::fs
     Ok(locked)
 }
 
-/// For "Install update": the installer shows its own window.
+/// For "Install update": the installer does the rest by itself and opens the
+/// new Rewarp.
 pub fn download_and_launch_installer(info: &ReleaseInfo) -> Result<(), String> {
     if info.installer_url.is_none() {
         open_url(&info.html_url);

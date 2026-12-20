@@ -1,6 +1,7 @@
 //! Rewarp Setup: one small window that installs or updates Rewarp. The work is
 //! done in `install.rs`. `--uninstall` shows the one that removes it.
-//! With `--quiet` either happens without a window.
+//! With `--quiet` either happens without a window. With `--dir`, which is how
+//! Rewarp updates itself, it starts at once and closes by itself.
 
 #![windows_subsystem = "windows"]
 
@@ -47,6 +48,8 @@ struct Setup {
     job: Job,
     /// Rewarp was there before.
     update: bool,
+    /// Rewarp asked for this update: nothing is left to choose.
+    by_itself: bool,
     /// When removing: settings and backups stay.
     keep: bool,
     /// Where the clips are, to say that they stay.
@@ -68,9 +71,10 @@ impl Setup {
         let logo = rewarp::app_icon::render_icon_rgba(192);
         let logo = egui::ColorImage::from_rgba_unmultiplied([192, 192], &logo);
         let target = install::find_target();
-        Self {
+        let mut setup = Self {
             job,
             update: target.exists(),
+            by_itself: job == Job::Install && install::asked_to_update(&target),
             keep: true,
             clips: install::clips_folder().map(|p| p.to_string_lossy().into_owned()),
             target,
@@ -78,7 +82,11 @@ impl Setup {
             logo: ctx.load_texture("logo", logo, egui::TextureOptions::LINEAR),
             rounded: false,
             script: Script::default(),
+        };
+        if setup.by_itself {
+            setup.start(ctx);
         }
+        setup
     }
 
     fn start(&mut self, ctx: &Context) {
@@ -247,7 +255,7 @@ impl eframe::App for Setup {
         }
         let mut close = false;
         if let Phase::Done { at } = self.phase {
-            close = now - at > STAY_SECS;
+            close = self.by_itself || now - at > STAY_SECS;
             ctx.request_repaint_after(Duration::from_millis(500));
         }
 

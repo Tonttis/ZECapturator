@@ -124,7 +124,7 @@ pub struct AppConfig {
     /// folders are real folders in the clips folder. Off by default (names
     /// and folders then live only in Rewind).
     pub real_files: bool,
-    /// Back up names, folders and favorites once a day.
+    /// Back up names, folders and favorites after changes.
     pub auto_backup: bool,
     /// Clip previews (hovering a card) play with sound.
     pub preview_sound: bool,

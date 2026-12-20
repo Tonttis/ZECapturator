@@ -53,7 +53,13 @@ pub(super) fn of_clip(ctx: &Context, clip: &ClipRecord, want_w: u32) -> Option<T
     let last = Id::new(("home_poster_last", clip.id));
     match still(ctx, Id::new(("home_poster", clip.id, want_w / 256)), move || rewind::player::decode_poster(Path::new(&path), want_w, at)) {
         Ok(t) => {
-            ctx.data_mut(|d| d.insert_temp(last, t.clone()));
+            ctx.data_mut(|d| {
+                d.insert_temp(last, t.clone());
+                // Other sizes of it are not needed any more.
+                for other in (0..12).filter(|n| *n != want_w / 256) {
+                    d.remove::<Still>(Id::new(("home_poster", clip.id, other)));
+                }
+            });
             Some(t)
         }
         // The window changed size: the picture so far stays until the new one is there.

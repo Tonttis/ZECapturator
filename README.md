@@ -1,57 +1,42 @@
 <img src="docs/images/banner.png" alt="Rewind: clip your games, cut them, share them" width="100%" />
 
-Something great just happened in your game? Press one key and it is saved.
-Rewind is a small, fast clipping app for Windows with a library and a real
-video editor built in.
+A fast, lightweight game clipper for Windows, written in Rust. Press your hotkey
+and the clip is ready.
 
 No account. No ads. No uploads.
 
 ## Features
 
-### Everything in one place
+- **Instant clips:** save the last 15 seconds to 30 minutes, or record a whole session
+- **Any game:** full screen, borderless or windowed
+- **Library:** sorted by game, with folders, favorites and search
+- **Separate sound tracks:** game, microphone and other apps
+- **Small files:** choose a size and the clip fits
+- **Safe:** Trash, automatic backups and crash recovery
 
-Your latest clip is waiting when you open Rewind, with the others right below
-it. Hold the mouse over a clip and it plays. Everything is sorted by game, with
-folders, favorites and search.
+### Video editor
 
-### A real video editor
-
-Put clips together, split them, change the speed and colors, and add text, music
-and pictures. One click makes a clip upright for TikTok and Shorts. Your
-original clip always stays as it is.
+Several tracks, text, music, pictures, speed and colors. Upright videos for
+TikTok and Shorts in one click.
 
 <img src="docs/images/editor.png" alt="The video editor" width="100%" />
 
-### Quick cuts and small files
+### Viewer
 
-Drag the ends to trim. Too big to send? Choose a size and Rewind makes it fit.
+Watch, trim and share.
 
 <img src="docs/images/viewer.png" alt="Watching and trimming a clip" width="100%" />
 
-### And also
-
-- **Clips from 15 seconds to 30 minutes**, or record for as long as you like
-- **Full screen, borderless and windowed** games
-- **Separate sound tracks** for the game, your microphone and other apps
-- **A Trash**, so a deleted clip can come back
-- **Automatic backups** of your library after every change
-- **Recordings that survive a crash**
-- **English, German and Greek**
-
 ## Install
 
-1. Download **`Rewind-Setup-x64.exe`** from the [latest release](https://github.com/reqonn/Rewind/releases/latest).
-2. Open it and choose **Install**.
-3. Answer a few quick questions, and you are ready.
-
-Windows asks for permission once. Choose **Yes**, so that your keys also work
-in games that run as administrator.
+Download **[Rewind-Setup-x64.exe](https://github.com/reqonn/Rewind/releases/latest/download/Rewind-Setup-x64.exe)**
+and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 > [!NOTE]
-> Windows may say it does not know this app, because it is not signed yet.
-> Choose **More info**, then **Run anyway**.
-
-You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
+> Rewind is not signed yet, so Windows may show a warning: choose **More info**,
+> then **Run anyway**. It also asks for permission once, so that your hotkeys
+> work in every game. Every [release](https://github.com/reqonn/Rewind/releases/latest)
+> has a VirusTotal scan you can check.
 
 ## Keys
 
@@ -62,7 +47,7 @@ You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 | <kbd>F10</kbd> | Start or stop recording |
 | <kbd>Ctrl</kbd> + <kbd>M</kbd> | Microphone on or off |
 
-You can change all of them in the settings.
+All of them can be changed in the settings.
 
 ## How it compares
 
@@ -135,7 +120,7 @@ Install [Rust](https://rustup.rs) and the Windows SDK, then:
 ```powershell
 git clone https://github.com/reqonn/Rewind.git
 cd Rewind
-cargo build --release --bin rewind --bin rewind-daemon
+cargo build --release --bin rewind --bin rewind-recorder
 cargo build --release --bin Rewind-Setup
 ```
 

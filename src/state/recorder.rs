@@ -128,7 +128,7 @@ impl RewindUiState {
             let tex = img_opt.map(|img| {
                 ctx.load_texture(thumb_path.as_str(), img, TextureOptions::LINEAR)
             });
-            if self.thumb_cache.len() >= 96 && !self.thumb_cache.contains_key(&thumb_path) {
+            if self.thumb_cache.len() >= 64 && !self.thumb_cache.contains_key(&thumb_path) {
                 while let Some(oldest) = self.thumb_lru.pop_front() {
                     if self.thumb_cache.remove(&oldest).is_some() {
                         break;
@@ -247,6 +247,7 @@ impl RewindUiState {
                     ctx.request_repaint_after(std::time::Duration::from_millis(80));
                 }
             }
+        self.look_for_updates();
         if let Some(rx) = &self.update_rx {
             if let Ok(res) = rx.try_recv() {
                 self.update_rx = None;

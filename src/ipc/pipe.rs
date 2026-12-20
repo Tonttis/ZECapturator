@@ -73,7 +73,7 @@ impl Pipe {
 
     /// Opens the pipe of the recorder. It may be busy for a moment.
     fn connect(name: &str) -> Result<Self, String> {
-        const WHY: &str = "Daemon named pipe is not reachable";
+        const WHY: &str = "The recorder is not running";
         let name = to_wide_null(name);
         let name = PCWSTR(name.as_ptr());
         let access = (FILE_GENERIC_READ | FILE_GENERIC_WRITE).0;
@@ -226,7 +226,7 @@ fn user_sid() -> Option<String> {
 /// Whether the program at the other end is one of ours: from our own folder,
 /// or an installer, which runs from wherever it was downloaded to.
 fn is_trusted(pipe: &Handle) -> bool {
-    const INSTALLED: [&str; 3] = ["rewind.exe", "rewind-daemon.exe", "rewind-uninstall.exe"];
+    const INSTALLED: [&str; 3] = ["rewind.exe", super::RECORDER_EXE, "rewind-uninstall.exe"];
     let mut pid = 0;
     if unsafe { GetNamedPipeClientProcessId(pipe.0, &mut pid) }.is_err() {
         return false;

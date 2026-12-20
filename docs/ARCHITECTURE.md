@@ -5,14 +5,14 @@ Rewind is three Windows executables built from one Cargo package.
 | Binary | Source | Role |
 |---|---|---|
 | `rewind.exe` | `src/main.rs`, `src/ui.rs` + `src/ui/`, `src/state.rs` + `src/state/` | The window: library, player, editor, settings. |
-| `rewind-daemon.exe` | `src/bin/rewind_daemon/main.rs` | Windowless background service: capture, replay buffer, saving clips, the clip database. |
+| `rewind-recorder.exe` | `src/bin/rewind_recorder/main.rs` | Windowless background service: capture, replay buffer, saving clips, the clip database. |
 | `Rewind-Setup.exe` | `src/bin/rewind_installer/` | Installer (`main` is its window, `install` does the work). Never touches clips. |
 
 The UI and the daemon talk over a named pipe using the types in `src/ipc.rs`
 (`IpcRequest` → daemon, `IpcResponse` with a state snapshot ← daemon). The UI
 keeps running if the daemon restarts.
 
-## Recorder (`src/bin/rewind_daemon/`)
+## Recorder (`src/bin/rewind_recorder/`)
 
 | File | What it does |
 |---|---|

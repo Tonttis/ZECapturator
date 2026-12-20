@@ -28,7 +28,7 @@ fn snapshot() -> Option<DaemonSnapshot> {
 /// Starts the recorder if there is none, and one of another version anew,
 /// unless that is recording. Can take seconds.
 pub fn ensure_daemon_running() {
-    let recorder = std::env::current_exe().ok().map(|me| me.with_file_name("rewind-daemon.exe")).filter(|p| p.exists());
+    let recorder = std::env::current_exe().ok().map(|me| me.with_file_name(super::RECORDER_EXE)).filter(|p| p.exists());
     let Some(recorder) = recorder else { return };
     if let Some(running) = snapshot() {
         let busy = running.recording_active || (running.config.replay_on && running.ring_buffer_bytes > 0);

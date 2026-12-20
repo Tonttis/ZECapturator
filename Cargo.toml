@@ -1,6 +1,6 @@
 [package]
 name = "rewind"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Lightweight Windows 11 native instant-replay capture daemon and ephemeral UI host"
@@ -14,8 +14,8 @@ name = "rewind"
 path = "src/main.rs"
 
 [[bin]]
-name = "rewind-daemon"
-path = "src/bin/rewind_daemon/main.rs"
+name = "rewind-recorder"
+path = "src/bin/rewind_recorder/main.rs"
 
 [[bin]]
 name = "Rewind-Setup"
@@ -37,7 +37,6 @@ windows = { version = "0.58", features = [
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
-    "Win32_Storage_Compression",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",

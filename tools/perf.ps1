@@ -7,7 +7,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools/perf.ps1 -ExePath "$env:LOCALAPPDATA\Programs\Rewind\rewind.exe"
 #
 # Prints CPU as a percentage of one core, working set and thread counts for
-# the UI (rewind.exe) and the capture daemon (rewind-daemon.exe).
+# the UI (rewind.exe) and the recorder (rewind-recorder.exe).
 param(
     [string]$ExePath = "",
     [string]$Tab = "",
@@ -30,7 +30,7 @@ function Sample($name) {
     if (-not $p) { return $null }
     try { return @{ cpu = $p.TotalProcessorTime.TotalMilliseconds; ws = $p.WorkingSet64; th = $p.Threads.Count } } catch { return $null }
 }
-$names = "rewind", "rewind-daemon"
+$names = "rewind", "rewind-recorder"
 $before = @{}
 foreach ($n in $names) { $before[$n] = Sample $n }
 Start-Sleep -Seconds $Secs

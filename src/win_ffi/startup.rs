@@ -215,13 +215,13 @@ pub fn set_start_with_windows(enabled: bool, daemon_exe: &Path) -> Result<(), St
 mod tests {
     use super::*;
 
-    const EXE: &str = r"C:\Users\Jörg & Co\Programs\Rewind\rewind-daemon.exe";
+    const EXE: &str = r"C:\Users\Jörg & Co\Programs\Rewind\rewind-recorder.exe";
 
     /// What `schtasks /create /sc onlogon /rl highest` used to leave.
     const OLD: &str = r#"<Task><Principals><Principal id="Author"><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings><DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>true</StopIfGoingOnBatteries></Settings>
   <Triggers><LogonTrigger><StartBoundary>2026-12-19T21:31:00</StartBoundary></LogonTrigger></Triggers>
-  <Actions><Exec><Command>"C:\Rewind\rewind-daemon.exe"</Command></Exec></Actions></Task>"#;
+  <Actions><Exec><Command>"C:\Rewind\rewind-recorder.exe"</Command></Exec></Actions></Task>"#;
 
     #[test]
     fn our_task_is_healthy_also_after_the_console_garbled_it() {
@@ -235,12 +235,12 @@ mod tests {
 
     #[test]
     fn broken_tasks_are_noticed() {
-        let exe = Path::new(r"c:\rewind\Rewind-Daemon.exe");
+        let exe = Path::new(r"c:\rewind\Rewind-Recorder.exe");
         assert!(starts(OLD, exe));
         assert!(!is_healthy(OLD, exe), "battery and time limit");
         let good = task_xml(exe, r"PC\me");
         assert!(is_healthy(&good, exe));
-        assert!(!is_healthy(&good, Path::new(r"D:\New\rewind-daemon.exe")), "moved");
+        assert!(!is_healthy(&good, Path::new(r"D:\New\rewind-recorder.exe")), "moved");
         assert!(!is_healthy(&good.replacen("<Enabled>true", "<Enabled>false", 1), exe), "switched off");
         assert!(!is_healthy(&good.replace("PT0S", "PT72H"), exe));
         assert!(!is_healthy(&good.replace("LogonTrigger", "TimeTrigger"), exe));
@@ -257,6 +257,6 @@ mod tests {
     #[test]
     #[ignore]
     fn print_task_xml() {
-        println!("{}", task_xml(Path::new(r"C:\Rewind\rewind-daemon.exe"), &session_user().unwrap()));
+        println!("{}", task_xml(Path::new(r"C:\Rewind\rewind-recorder.exe"), &session_user().unwrap()));
     }
 }

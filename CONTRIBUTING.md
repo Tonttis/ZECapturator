@@ -3,7 +3,7 @@
 You need Windows 11 (x64) and stable Rust (`x86_64-pc-windows-msvc`).
 
 ```powershell
-cargo build --release --bin rewind --bin rewind-daemon
+cargo build --release --bin rewind --bin rewind-recorder
 powershell -ExecutionPolicy Bypass -File tools/check.ps1
 ```
 

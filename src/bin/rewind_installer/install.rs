@@ -12,22 +12,19 @@ use std::time::Duration;
 
 use windows::core::{Interface, PCWSTR};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::Storage::Compression::{
-    CloseDecompressor, CreateDecompressor, Decompress, COMPRESS_ALGORITHM_LZMS,
-};
 use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::Shell::{IShellLinkW, ShellExecuteW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, SW_HIDE, WM_CLOSE};
 
-use rewind::ipc::{send_request, IpcRequest};
+use rewind::ipc::{send_request, IpcRequest, OLD_RECORDER_EXE, RECORDER_EXE};
 use rewind::win_ffi::{
     is_hwnd_process_exe, reg_delete_key, reg_delete_value, reg_set_number, reg_set_string, reg_string, system_exe,
     to_wide_null, STARTUP_TASK_NAME,
 };
 
-const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewind.exe.lzms"));
-const RECORDER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewind-daemon.exe.lzms"));
+const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewind.exe"));
+const RECORDER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewind-recorder.exe"));
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// What Windows shows under "Installed apps".
@@ -63,9 +60,11 @@ fn usual_dir() -> PathBuf {
 }
 
 fn installed() -> Option<Target> {
+    // An update says which Rewind it is for.
+    let asked_for = std::env::args_os().skip_while(|a| a != "--dir").nth(1).map(PathBuf::from);
     let beside_us = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
     let registered = reg_string(HKEY_CURRENT_USER, APP_KEY, "InstallLocation").map(PathBuf::from);
-    [beside_us, registered, Some(usual_dir())].into_iter().flatten().map(|d| Target::at(&d)).find(Target::exists)
+    [asked_for, beside_us, registered, Some(usual_dir())].into_iter().flatten().map(|d| Target::at(&d)).find(Target::exists)
 }
 
 /// The Rewind that is installed, or the usual place for it.
@@ -83,16 +82,22 @@ pub fn install(to: &Target, progress: &AtomicU32, open: bool) -> Result<(), Stri
     let dir = PathBuf::from(dir);
     let update = to.exists();
     step(10);
-    // Both are unpacked before anything that works is replaced.
-    let (app, recorder) = (unpack(APP)?, unpack(RECORDER)?);
+    if APP.is_empty() || RECORDER.is_empty() {
+        return Err("This installer is damaged. Download it again.".to_owned());
+    }
     fs::create_dir_all(&dir).map_err(|e| format!("The folder could not be created: {e}"))?;
     step(25);
     close_rewind();
     step(45);
-    let (app_exe, recorder_exe) = (dir.join("rewind.exe"), dir.join("rewind-daemon.exe"));
-    replace(&app_exe, &app)?;
+    let (app_exe, recorder_exe) = (dir.join("rewind.exe"), dir.join(RECORDER_EXE));
+    replace(&app_exe, APP)?;
     step(60);
-    replace(&recorder_exe, &recorder)?;
+    replace(&recorder_exe, RECORDER)?;
+    let old = dir.join(OLD_RECORDER_EXE);
+    if remove_patiently(&old).is_err() {
+        kill_rewind();
+        let _ = remove_patiently(&old);
+    }
     step(75);
 
     let icon = dir.join("rewind.ico");
@@ -150,27 +155,24 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
         forget_everything(&data_dir(&target));
     }
     step(80);
-    for name in ["rewind.exe", "rewind-daemon.exe"] {
+    for name in ["rewind.exe", RECORDER_EXE, OLD_RECORDER_EXE] {
         remove_patiently(&dir.join(name)).map_err(|e| format!("{name} could not be removed: {e}"))?;
     }
     reg_delete_key(HKEY_CURRENT_USER, APP_KEY);
-    // This program may be in that folder itself, so a script removes the rest
-    // once it has ended.
-    let portable = if keep && target.portable { "" } else { PORTABLE };
-    let script = format!(
-        "$d='{}';Wait-Process -Id {} -ErrorAction SilentlyContinue;Start-Sleep -Milliseconds 500;\
-         foreach($f in 'rewind.ico','{UNINSTALLER}','{portable}'){{if($f)\
-         {{Remove-Item -LiteralPath (Join-Path $d $f) -Force -ErrorAction SilentlyContinue}}}};\
-         if(-not (Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue))\
-         {{Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue}}",
-        target.dir.replace('\'', "''"),
-        std::process::id(),
-    );
-    let _ = Command::new(system_exe(r"WindowsPowerShell\v1.0\powershell.exe"))
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-        .current_dir(std::env::temp_dir())
-        .creation_flags(NO_WINDOW)
-        .spawn();
+    let _ = fs::remove_file(dir.join("rewind.ico"));
+    if !(keep && target.portable) {
+        let _ = fs::remove_file(dir.join(PORTABLE));
+    }
+    // This may be the program that runs right now. Windows does not delete
+    // that, but lets it move to where leftovers get cleaned up.
+    let uninstaller = dir.join(UNINSTALLER);
+    if fs::remove_file(&uninstaller).is_err() {
+        let away = std::env::temp_dir().join(format!("Rewind-Uninstall-{}.exe", std::process::id()));
+        let _ = fs::rename(&uninstaller, away);
+    }
+    // Only goes if nothing else is in it.
+    let _ = std::env::set_current_dir(std::env::temp_dir());
+    let _ = fs::remove_dir(&dir);
     step(100);
     Ok(())
 }
@@ -208,36 +210,6 @@ fn forget_everything(data: &Path) {
 
 // ---------------------------------------------------------------------------
 // Files
-
-fn unpack(packed: &[u8]) -> Result<Vec<u8>, String> {
-    const DAMAGED: &str = "This installer is damaged. Download it again.";
-    if packed.len() < 1024 {
-        return Err(DAMAGED.to_owned());
-    }
-    // SAFETY: plain calls with buffers of the lengths given.
-    unsafe {
-        let mut handle = Default::default();
-        CreateDecompressor(COMPRESS_ALGORITHM_LZMS, None, &mut handle).map_err(|e| e.to_string())?;
-        let mut size = 0;
-        // Without room for the result it only tells the size, as an error.
-        let _ = Decompress(handle, Some(packed.as_ptr().cast()), packed.len(), None, 0, Some(&mut size));
-        let mut out = vec![0_u8; size];
-        let done = Decompress(
-            handle,
-            Some(packed.as_ptr().cast()),
-            packed.len(),
-            Some(out.as_mut_ptr().cast()),
-            out.len(),
-            Some(&mut size),
-        );
-        let _ = CloseDecompressor(handle);
-        if done.is_err() || out.is_empty() {
-            return Err(DAMAGED.to_owned());
-        }
-        out.truncate(size);
-        Ok(out)
-    }
-}
 
 /// Replaces a program file; one that still runs is ended first.
 fn replace(exe: &Path, with: &[u8]) -> Result<(), String> {
@@ -351,15 +323,16 @@ fn close_rewind() {
 }
 
 fn kill_rewind() {
-    const ARGS: [&str; 5] = ["/F", "/IM", "rewind.exe", "/IM", "rewind-daemon.exe"];
+    const ARGS: [&str; 7] = ["/F", "/IM", "rewind.exe", "/IM", RECORDER_EXE, "/IM", OLD_RECORDER_EXE];
     use rewind::game_detector::is_program_running as running;
-    if !running("rewind.exe") && !running("rewind-daemon.exe") {
+    let recorder_runs = || running(RECORDER_EXE) || running(OLD_RECORDER_EXE);
+    if !running("rewind.exe") && !recorder_runs() {
         return;
     }
     run_hidden("taskkill.exe", &ARGS);
     sleep(Duration::from_millis(250));
     // The recorder may run as administrator; then Windows has to ask.
-    if running("rewind-daemon.exe") {
+    if recorder_runs() {
         let (verb, exe) = (to_wide_null("runas"), to_wide_null(&system_exe("taskkill.exe").to_string_lossy()));
         let args = to_wide_null(&ARGS.join(" "));
         // SAFETY: the texts live until the call returns.
@@ -411,11 +384,5 @@ mod tests {
         forget_everything(&data);
         assert!(!data.exists() && !backups.exists() && clips.join("a.mp4").exists());
         let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_damaged_installer_says_so() {
-        assert!(unpack(&[]).is_err());
-        assert!(unpack(&[7; 5000]).is_err());
     }
 }

@@ -7,9 +7,12 @@ pub(super) fn bell_button(ui: &mut Ui, state: &mut RewindUiState) -> Rect {
     let open = state.clean.updates_open;
     let (rect, resp) = icon_chip(ui, icons::NOTIFICATIONS, if open { color::TEXT } else { color::TEXT_MUTED }, open);
     if has_update {
-        ui.painter().circle_filled(rect.center() + Vec2::new(7.0, -7.0), 4.0, color::ACCENT_DEFAULT);
+        let red = if resp.hovered() { color::DANGER_HOVER } else { color::DANGER };
+        ui.painter().rect_filled(rect, Rounding::same(radius::SM), red);
+        icons::paint(ui.painter(), rect.center(), icons::NOTIFICATIONS, 18.0, color::TEXT_BRIGHT);
     }
-    if resp.on_hover_text(tr_ui("Updates and activity")).clicked() {
+    let tip = if has_update { "A new version is ready to install." } else { "Updates and activity" };
+    if resp.on_hover_text(tr_ui(tip)).clicked() {
         let was = state.clean.updates_open;
         close_all(state);
         state.clean.updates_open = !was;
@@ -42,7 +45,7 @@ pub(super) fn updates_popout(ctx: &egui::Context, state: &mut RewindUiState, anc
                 ui.add_space(space::XS);
                 match state.update_status.clone() {
                     UpdateStatus::Available(info) => {
-                        if ui.add(Button::primary(tr_ui("Install update")).small()).clicked() {
+                        if ui.add(Button::accent(tr_ui("Install update")).small()).clicked() {
                             state.start_update_install(info);
                         }
                     }
@@ -57,7 +60,7 @@ pub(super) fn updates_popout(ctx: &egui::Context, state: &mut RewindUiState, anc
         ui.add_space(space::XS);
         popout_heading(ui, "Recent activity");
         let now = rewind::win_ffi::unix_now_secs();
-        let events: Vec<_> = state.snapshot.recent_events.iter().rev().take(5).cloned().collect();
+        let events: Vec<_> = state.snapshot.recent_events.iter().take(5).cloned().collect();
         if events.is_empty() {
             ui.label(RichText::new(tr_ui("Nothing yet. Saved clips and exports show up here.")).font(text::caption()).color(color::TEXT_DIM));
         }

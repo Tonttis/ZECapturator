@@ -62,6 +62,7 @@ pub mod color {
     pub const PRIMARY_HOVER: Color32 = Color32::from_rgb(255, 255, 255);
 
     pub const DANGER: Color32 = Color32::from_rgb(255, 77, 77);
+    pub const DANGER_HOVER: Color32 = Color32::from_rgb(255, 112, 112);
     pub const DANGER_BG: Color32 = Color32::from_rgba_premultiplied(41, 8, 8, 41);
     pub const DANGER_BG_HOVER: Color32 = Color32::from_rgba_premultiplied(61, 12, 12, 61);
     /// Fill of the "Start recording" button and its hover.

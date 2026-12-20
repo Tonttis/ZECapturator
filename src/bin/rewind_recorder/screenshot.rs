@@ -37,7 +37,7 @@ pub(super) fn take_screenshot(core: &Arc<Mutex<DaemonCore>>) -> std::sync::mpsc:
             let hwnd = if desktop { None } else { g.active_hwnd };
             (game, hwnd, g.config.clips_folder.clone(), g.capture_active)
         }) else {
-            let _ = done_tx.send(Err("Daemon lock failed".to_owned()));
+            let _ = done_tx.send(Err("The recorder had a problem".to_owned()));
             return;
         };
 

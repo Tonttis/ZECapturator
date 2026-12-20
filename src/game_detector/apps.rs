@@ -15,7 +15,7 @@ const STORE_APPS: &str = "applicationframehost.exe";
 /// Parts of Windows, drivers and launchers, and Rewind itself.
 const NOT_OFFERED: [&str; 17] = [
     "rewind.exe",
-    "rewind-daemon.exe",
+    crate::ipc::RECORDER_EXE,
     "textinputhost.exe",
     "shellexperiencehost.exe",
     "startmenuexperiencehost.exe",

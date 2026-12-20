@@ -1,6 +1,8 @@
 //! Looks for a newer version on GitHub, downloads its installer, makes sure
 //! it is the published file and starts it.
 
+use std::io::Read;
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -165,8 +167,7 @@ fn sha256_hex(data: &[u8]) -> Result<String, String> {
 }
 
 /// Only the exact file that was published may start.
-fn verify_installer(file: &Path, info: &ReleaseInfo, url: &str) -> Result<(), String> {
-    let data = std::fs::read(file).map_err(|e| format!("Downloaded file missing: {e}"))?;
+fn verify_installer(data: &[u8], info: &ReleaseInfo, url: &str) -> Result<(), String> {
     if data.len() < 100_000 {
         return Err("Downloaded installer is incomplete".to_owned());
     }
@@ -186,43 +187,85 @@ fn verify_installer(file: &Path, info: &ReleaseInfo, url: &str) -> Result<(), St
             return Err("Release has no SHA-256 checksum; download it from the Releases page.".to_owned())
         }
     };
-    if sha256_hex(&data)? != expected {
+    if sha256_hex(data)? != expected {
         return Err("Installer SHA-256 verification failed (corrupted or tampered download)".to_owned());
     }
     Ok(())
 }
 
-pub fn download_and_launch_installer(info: &ReleaseInfo) -> Result<PathBuf, String> {
+/// An installer that was downloaded and is the published one. The file can't be
+/// changed by anybody as long as this exists.
+struct Installer {
+    file: PathBuf,
+    _locked: std::fs::File,
+}
+
+fn download_dir() -> PathBuf {
+    let dir = crate::config::AppConfig::app_data_dir().join("updates");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Installers of earlier updates; one that is still running stays.
+pub fn remove_old_downloads() {
+    for file in std::fs::read_dir(download_dir()).into_iter().flatten().flatten() {
+        if file.file_name().to_string_lossy().starts_with("Rewind-Setup-") {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
+}
+
+fn download(info: &ReleaseInfo) -> Result<Installer, String> {
     let Some(url) = &info.installer_url else {
-        open_url(&info.html_url);
-        return Err("No installer .exe found on release; opened Releases page.".to_owned());
+        return Err("No installer .exe found on release".to_owned());
     };
     if !is_trusted_github_url(url) {
         return Err("Untrusted installer download URL".to_owned());
     }
-
     let safe_ver: String = info
         .version
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' })
         .collect();
-    let dir = crate::config::AppConfig::app_data_dir().join("updates");
-    let _ = std::fs::create_dir_all(&dir);
-    let file = dir.join(format!("Rewind-Setup-{safe_ver}-{}.exe", std::process::id()));
+    let file = download_dir().join(format!("Rewind-Setup-{safe_ver}-{}.exe", std::process::id()));
     let _ = std::fs::remove_file(&file);
-
     let path = file.to_string_lossy();
     let fetched = curl(180, &[&RETRY[..], &["-o", &path]].concat(), url)
         .map_err(|e| format!("Installer download failed. {e}").trim_end().to_owned())
-        .and_then(|_| verify_installer(&file, info, url));
-    if let Err(e) = fetched {
-        let _ = std::fs::remove_file(&file);
-        crate::log::warn("updater", &e);
-        return Err(e);
+        .and_then(|_| lock_and_verify(&file, info, url));
+    match fetched {
+        Ok(locked) => Ok(Installer { file, _locked: locked }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&file);
+            crate::log::warn("updater", &e);
+            Err(e)
+        }
     }
+}
 
-    Command::new(&file).spawn().map_err(|e| format!("Failed to launch installer: {e}"))?;
-    Ok(file)
+fn lock_and_verify(file: &Path, info: &ReleaseInfo, url: &str) -> Result<std::fs::File, String> {
+    const OTHERS_ONLY_READ: u32 = 1;
+    let mut locked = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(OTHERS_ONLY_READ)
+        .open(file)
+        .map_err(|e| format!("Downloaded file missing: {e}"))?;
+    let mut data = Vec::new();
+    locked.read_to_end(&mut data).map_err(|e| format!("Downloaded file unreadable: {e}"))?;
+    verify_installer(&data, info, url)?;
+    Ok(locked)
+}
+
+/// For "Install update": the installer shows its own window.
+pub fn download_and_launch_installer(info: &ReleaseInfo) -> Result<(), String> {
+    if info.installer_url.is_none() {
+        open_url(&info.html_url);
+        return Err("No installer .exe found on release; opened Releases page.".to_owned());
+    }
+    let new = download(info)?;
+    let here = std::env::current_exe().ok().and_then(|me| me.parent().map(Path::to_path_buf)).unwrap_or_default();
+    Command::new(&new.file).arg("--dir").arg(here).spawn().map_err(|e| format!("Failed to launch installer: {e}"))?;
+    Ok(())
 }
 
 pub fn open_url(url: &str) {

@@ -460,7 +460,7 @@ mod tests {
     }
 
     /// Draws the menu into a file, without opening it:
-    /// `REWIND_MENU_PNG=menu.png cargo test --bin rewind-daemon menu_picture -- --ignored`
+    /// `REWIND_MENU_PNG=menu.png cargo test --bin rewind-recorder menu_picture -- --ignored`
     #[test]
     #[ignore]
     fn menu_picture() {

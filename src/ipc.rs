@@ -1,4 +1,4 @@
-//! What the window (`rewind.exe`) and the recorder (`rewind-daemon.exe`) say
+//! What the window (`rewind.exe`) and the recorder (`rewind-recorder.exe`) say
 //! to each other. The pipe itself is in `pipe`.
 
 use std::time::Duration;
@@ -14,6 +14,11 @@ mod start;
 
 pub use pipe::run_pipe_server;
 pub use start::{ensure_daemon_running, is_recorder_running};
+
+/// The program that records, without a window.
+pub const RECORDER_EXE: &str = "rewind-recorder.exe";
+/// Its name up to 2.0.0.
+pub const OLD_RECORDER_EXE: &str = "rewind-daemon.exe";
 
 pub const PIPE_NAME: &str = r"\\.\pipe\RewindCaptureDaemonPipe";
 

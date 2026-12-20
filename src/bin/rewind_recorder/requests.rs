@@ -144,7 +144,7 @@ fn answer(req: IpcRequest, core: &Core, stop: &Arc<AtomicBool>) -> Answer {
             }
             stop.store(true, Ordering::Release);
             post_to_tray(WM_CLOSE);
-            Ok(IpcResponse::ok("Daemon shutting down"))
+            Ok(IpcResponse::ok("The recorder is closing"))
         }
     }
 }

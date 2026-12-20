@@ -21,7 +21,7 @@ pub(super) fn toggle_recording(core: &Arc<Mutex<DaemonCore>>) -> Result<String, 
         return Ok("Recording is starting".to_owned());
     }
     let wait = {
-        let g = core.lock().map_err(|_| "Daemon lock failed".to_owned())?;
+        let g = core.lock().map_err(|_| "The recorder had a problem".to_owned())?;
         if g.recording_active.load(Ordering::Relaxed) { 0 } else { g.config.record_countdown_secs.min(10) }
     };
     if wait == 0 {
@@ -65,7 +65,7 @@ pub(super) fn toggle_recording_now(core: &Arc<Mutex<DaemonCore>>) -> Result<Stri
     }
     let _guard = ToggleGuard;
 
-    let mut g = core.lock().map_err(|_| "Daemon lock failed".to_owned())?;
+    let mut g = core.lock().map_err(|_| "The recorder had a problem".to_owned())?;
     if let Some(spooler) = stop_recording_locked(&mut g) {
         drop(g);
         play(Chime::RecordStop);

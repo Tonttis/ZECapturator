@@ -123,8 +123,8 @@ fn main() {
 
     let Some(_only_one) = OnlyOne::get(if is_restart { 100 } else { 1 }) else { return };
 
-    rewind::log::install_panic_hook("rewind-daemon");
-    rewind::log::info("daemon", "rewind-daemon starting");
+    rewind::log::install_panic_hook("rewind-recorder");
+    rewind::log::info("daemon", "rewind-recorder starting");
     crash::restart_after_crash();
     if elevation_declined {
         rewind::log::warn(
@@ -183,7 +183,7 @@ fn main() {
             ..Default::default()
         };
         let _ = RegisterClassW(&wc);
-        let title_w = to_wide_null("Rewind Capture Daemon");
+        let title_w = to_wide_null("Rewind Recorder");
         let hwnd = CreateWindowExW(
             Default::default(),
             PCWSTR(cls_name.as_ptr()),
@@ -267,7 +267,7 @@ fn main() {
             rewind::log::warn("daemon", "Finalizer timed out during shutdown");
         }
     }
-    rewind::log::info("daemon", "rewind-daemon exited cleanly");
+    rewind::log::info("daemon", "rewind-recorder exited cleanly");
 }
 
 /// Held for as long as this recorder runs; there may only be one.

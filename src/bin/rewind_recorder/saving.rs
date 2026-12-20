@@ -249,7 +249,7 @@ fn finalize_to_library(core: &Arc<Mutex<DaemonCore>>, part: &FootagePart, info: 
 
     let clips_root = match core.lock() {
         Ok(g) => PathBuf::from(&g.config.clips_folder),
-        Err(_) => return Err("Daemon lock failed".to_owned()),
+        Err(_) => return Err("The recorder had a problem".to_owned()),
     };
     // Made here, not by the library: decoding takes too long for the lock.
     let thumb = rewind::library::thumb_path_for(&clips_root, info.path);

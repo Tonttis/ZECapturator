@@ -209,6 +209,7 @@ pub struct RewindUiState {
 
     pub update_status: UpdateStatus,
     pub manual_update_check: bool,
+    update_checked_at: std::time::Instant,
     update_rx: Option<Receiver<Result<Option<ReleaseInfo>, String>>>,
     install_rx: Option<Receiver<Result<(), String>>>,
     pub export_progress: Option<Arc<AtomicU32>>,
@@ -373,6 +374,7 @@ impl RewindUiState {
             status_banner: None,
             update_status: UpdateStatus::Idle,
             manual_update_check: false,
+            update_checked_at: std::time::Instant::now(),
             update_rx: None,
             install_rx: None,
             export_progress: None,
@@ -428,12 +430,23 @@ impl RewindUiState {
         self.bulk_delete_confirm = false;
     }
 
+    /// Looks for a new version now and then while the window stays open.
+    pub fn look_for_updates(&mut self) {
+        const AGAIN: std::time::Duration = std::time::Duration::from_secs(4 * 3600);
+        let resting = matches!(self.update_status, UpdateStatus::Idle | UpdateStatus::UpToDate | UpdateStatus::CheckFailed(_));
+        if resting && self.update_checked_at.elapsed() >= AGAIN {
+            self.trigger_update_check(false);
+        }
+    }
+
     pub fn trigger_update_check(&mut self, manual: bool) {
+        self.update_checked_at = std::time::Instant::now();
         self.manual_update_check = manual;
         self.update_status = UpdateStatus::Checking;
         let (tx, rx) = mpsc::channel();
         self.update_rx = Some(rx);
         thread::spawn(move || {
+            rewind::updater::remove_old_downloads();
             let _ = tx.send(check_latest_release());
         });
     }
@@ -443,7 +456,7 @@ impl RewindUiState {
         let (tx, rx) = mpsc::channel();
         self.install_rx = Some(rx);
         thread::spawn(move || {
-            let res = download_and_launch_installer(&info).map(|_| ());
+            let res = download_and_launch_installer(&info);
             let _ = tx.send(res);
         });
     }

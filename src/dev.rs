@@ -21,7 +21,7 @@
 //! | `REWARP_DEV_UPDATE`   | `9.0.0`            | Act as if this version was out. |
 //! | `REWARP_DEV_BOOT`    | `C:/x/boot.txt`    | Write how long each step of opening the window took. |
 //! | `REWARP_DEV_INPUT`    | `w 500;m 90 40;d;u;k S` | Pointer and keys for this window only, see [`Script`]. |
-//! | `REWARP_DEV_POPOUT`   | `recorder`         | Open a top-bar pop-out: `recorder`, `clips`, `record` or `compress` (with a clip). |
+//! | `REWARP_DEV_POPOUT`   | `recorder`         | Open a top-bar pop-out: `recorder`, `clips`, `record`, `news` or `compress` (with a clip). |
 
 pub use rewarp::scripted::{window_pos, Script};
 use rewarp::scripted::var;
@@ -167,6 +167,7 @@ impl DevOverrides {
             Some("clips") => state.clean.clips_open = true,
             Some("record") => state.clean.record_open = true,
             Some("updates") => state.clean.updates_open = true,
+            Some("news") => state.clean.whats_new = Some(crate::ui::clean::whats_new::WhatsNew::all()),
             Some("compress") => {}
             _ => {}
         }

@@ -50,6 +50,11 @@ impl RewarpApp {
             ctx.request_repaint();
         });
         state.player.zero_copy_works.store(zc_ok, std::sync::atomic::Ordering::Release);
+        if dev::window_pos().is_none() {
+            let data = rewarp::config::AppConfig::app_data_dir();
+            let cfg = rewarp::config::AppConfig::load_from_dir(&data);
+            state.clean.whats_new = ui::clean::whats_new::WhatsNew::after_update(&data, !cfg.onboarding_completed);
+        }
         for arg in std::env::args().skip(1) {
             if arg == "--onboarding" {
                 state.force_onboarding_preview = true;

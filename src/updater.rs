@@ -11,6 +11,7 @@ use serde_json::Value;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const RELEASES_API_URL: &str = "https://api.github.com/repos/reqonn/Rewarp/releases/latest";
+pub const HOME_PAGE_URL: &str = "https://github.com/reqonn/Rewarp";
 pub const RELEASES_PAGE_URL: &str = "https://github.com/reqonn/Rewarp/releases";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const INSTALLER_NAME: &str = "Rewarp-Setup-x64.exe";

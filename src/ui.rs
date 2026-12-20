@@ -140,6 +140,7 @@ pub fn render_app(ctx: &egui::Context, state: &mut RewarpUiState) {
         || state.show_close_recording_notice
         || state.show_import_modal
         || !state.snapshot.config.onboarding_completed
+        || state.clean.whats_new.is_some()
         || state.force_onboarding_preview;
 
     // Setup covers the whole window with a solid backdrop: skip the app.
@@ -173,6 +174,10 @@ pub fn render_app(ctx: &egui::Context, state: &mut RewarpUiState) {
         clean::render_selection_bar(ctx, state, now_secs, modal_blocking);
     }
     render_rename_clip_modal(ctx, state, now_secs);
+    // Nothing else in front of it: a clip that is opened goes first.
+    if !setup_visible && !editing && state.selected_clip_id.is_none() {
+        clean::whats_new::render(ctx, state);
+    }
     render_close_notice_modal(ctx, state);
     editor::render_close_question(ctx, state);
     toast::render_toast(ctx, state, now_secs, modal_blocking);

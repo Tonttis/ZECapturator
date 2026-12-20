@@ -53,9 +53,15 @@ pub(super) fn updates_popout(ctx: &egui::Context, state: &mut RewarpUiState, anc
                     }
                     UpdateStatus::Checking | UpdateStatus::Downloading(_) => {}
                     _ => {
-                        if ui.add(Button::secondary(tr_ui("Check now")).small()).clicked() {
-                            state.trigger_update_check(true);
-                        }
+                        ui.horizontal(|ui| {
+                            if ui.add(Button::secondary(tr_ui("Check now")).small()).clicked() {
+                                state.trigger_update_check(true);
+                            }
+                            if ui.add(Button::ghost(tr_ui("What's new")).small()).clicked() {
+                                state.clean.whats_new = Some(crate::ui::clean::whats_new::WhatsNew::all());
+                                state.clean.updates_open = false;
+                            }
+                        });
                     }
                 }
             });

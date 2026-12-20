@@ -405,6 +405,12 @@ pub(super) fn help(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
             }
         });
         divider(ui);
+        row(ui, "Like Rewarp?", tr_ui("A star helps others find it."), |ui| {
+            if ui.add(Button::secondary(tr_ui("Star on GitHub"))).clicked() {
+                open_url(rewarp::updater::HOME_PAGE_URL);
+            }
+        });
+        divider(ui);
         // The credit the license asks for, see NOTICE.md.
         row(ui, "About this app", tr_ui("Made by reqonn, based on Rewind by BioBuch. Free software under the GPL v3, without warranty."), |ui| {
             if ui.add(Button::secondary(tr_ui("License"))).clicked() {

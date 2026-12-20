@@ -18,6 +18,7 @@ mod shell;
 mod stills;
 mod topbar;
 pub(in crate::ui) mod trash;
+pub(crate) mod whats_new;
 pub(crate) mod widgets;
 
 
@@ -45,6 +46,8 @@ pub enum LibraryView {
 /// Everything the Clean interface remembers between frames.
 #[derive(Default)]
 pub struct CleanState {
+    /// "What's new", after an update.
+    pub whats_new: Option<whats_new::WhatsNew>,
     pub view: LibraryView,
     /// Only show clips of this game (library filter).
     pub game_filter: Option<String>,

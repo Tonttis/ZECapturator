@@ -64,7 +64,7 @@ All of them can be changed in the settings.
 | No ads | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No paid plan | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No account needed | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| No watermark on shared clips | ✅ | ❌ | ✅ | Can be turned off | ✅ | ✅ |
+| Share without a watermark | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Any graphics card | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Clip library | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -83,12 +83,10 @@ then almost everything has been redesigned and rewritten.
 
 ## Comparison to Rewind V1 by BioBuch
 
-Same clips in both apps. Left is V1 (1.6.1), right is ours.
-
 <img src="docs/images/v1-home.png" alt="Home page: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
 
 <details>
-<summary><b>Show the player, the editor and everything new</b></summary>
+<summary><b>Show everything</b></summary>
 <br />
 
 ### Player
@@ -99,38 +97,82 @@ Same clips in both apps. Left is V1 (1.6.1), right is ours.
 
 <img src="docs/images/v1-editor.png" alt="Editor: Rewind V1 by BioBuch on the left, our Rewind on the right" width="100%" />
 
-### What V1 does not have
+### New in ours
 
 <img src="docs/images/v1-new-editor.png" alt="New: a video editor with text, music, speed, colors and several tracks" width="100%" />
 
-<img src="docs/images/v1-new.png" alt="New: projects, upright videos with blurred sides, a Trash, folders inside folders, settings for each game, noise reduction and push to talk" width="100%" />
+<img src="docs/images/v1-new.png" alt="New: projects, upright videos with blurred sides, a Trash for clips and folders, settings for each game, noise reduction, push to talk and automatic backups" width="100%" />
 
 ### Side by side
 
 | | V1 by BioBuch | Ours |
 | --- | :---: | :---: |
-| **Longest clip** | 5 minutes | 30 minutes |
-| **Cut a clip** | ✅ | ✅ |
-| **Text, music and pictures** | ❌ | ✅ |
-| **Speed, colors and fades** | ❌ | ✅ |
-| **Several clips in one video** | ❌ | ✅ |
-| **Projects** | ❌ | ✅ |
-| **Upright videos** | Cropped | Cropped or with blurred sides |
-| **Square videos** | ❌ | ✅ |
-| **Pictures on the timeline** | ❌ | ✅ |
-| **Folders inside folders** | ❌ | ✅ |
-| **Deleted clips** | 8 seconds to undo, then the Recycle Bin | Trash inside the app |
-| **Game icons** | Need an API key | Automatic |
-| **Settings for each game** | ❌ | ✅ |
-| **Noise reduction** | ❌ | ✅ |
-| **Push to talk** | ❌ | ✅ |
-| **Screenshots** | ❌ | ✅ |
-| **Backups** | ❌ | ✅ |
-| **Recording survives a crash** | ❌ | ✅ |
+| Longest clip | 5 min | 30 min |
+| Cutting and trimming | ✅ | ✅ |
+| Text, music and pictures | ❌ | ✅ |
+| Speed, colors and fades | ❌ | ✅ |
+| Several clips in one video | ❌ | ✅ |
+| Projects | ❌ | ✅ |
+| Square and blurred upright videos | ❌ | ✅ |
+| Pictures on the timeline | ❌ | ✅ |
+| Trash inside the app | ❌ | ✅ |
+| Automatic game icons | ❌ | ✅ |
+| Settings for each game | ❌ | ✅ |
+| Noise reduction | ❌ | ✅ |
+| Push to talk | ❌ | ✅ |
+| Screenshots | ❌ | ✅ |
+| Backups | ❌ | ✅ |
+| Recording survives a crash | ❌ | ✅ |
 
 </details>
 
 </div>
+
+## FAQ
+
+<details>
+<summary><b>Is it a good alternative to Medal, ShadowPlay or Outplayed?</b></summary>
+<br />
+
+Yes, if you want your clips on your own PC. Rewind is a free and open source
+instant replay app for Windows 11. Medal is the better choice if you want a
+social feed and online hosting.
+
+</details>
+
+<details>
+<summary><b>Can I get banned for using it?</b></summary>
+<br />
+
+Rewind only records the picture Windows shows and never touches the game. Every
+anti-cheat makes its own decisions though, so nobody can promise it for every game.
+
+</details>
+
+<details>
+<summary><b>Will it slow down my game?</b></summary>
+<br />
+
+Your graphics card has its own part for making videos, and Rewind uses that. When
+you close the window, only a small recorder keeps running.
+
+</details>
+
+<details>
+<summary><b>Where are my clips?</b></summary>
+<br />
+
+In a normal folder on your PC, as normal video files. You choose the folder.
+
+</details>
+
+<details>
+<summary><b>Can I build it myself?</b></summary>
+<br />
+
+Yes, [here is how](CONTRIBUTING.md#build-it).
+
+</details>
 
 ## Made with AI
 
@@ -138,26 +180,13 @@ Rewind was made by [reqonn](https://github.com/reqonn) together with AI coding
 tools. The ideas, the design choices and the testing in real games are human;
 much of the code was written by AI.
 
-## FAQ
-
-**Is it a good alternative to Medal, ShadowPlay or Outplayed?**<br />
-Yes, if you want your clips on your own PC. Rewind is a free and open source
-instant replay app for Windows 11. Medal is the better choice if you want a
-social feed and online hosting.
-
-**Can I get banned for using it?**<br />
-Rewind only records the picture Windows shows and never touches the game. Every
-anti-cheat makes its own decisions though, so nobody can promise it for every game.
-
-**Where are my clips?**<br />
-In a normal folder on your PC, as normal video files. You choose the folder.
-
-**Can I build it myself?**<br />
-Yes, [here is how](CONTRIBUTING.md#build-it).
-
 <div align="center">
 <br />
-<sub><a href="https://discord.gg/jTRsPrsqxh">Discord</a> · <a href="docs/PRIVACY.md">Privacy</a> · <a href="docs/CODE_SIGNING.md">Code signing policy</a></sub>
-<br />
-<sub>Open source under the <a href="LICENSE">GPL v3</a>. Rebuilt in December 2026 from an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
+
+<a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-1c1c1f?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="30" /></a>
+<a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-1c1c1f?style=for-the-badge" alt="Privacy" height="30" /></a>
+<a href="docs/CODE_SIGNING.md"><img src="https://img.shields.io/badge/Code%20signing-1c1c1f?style=for-the-badge" alt="Code signing" height="30" /></a>
+
+<sub>Open source under the <a href="LICENSE">GPL v3</a>. Based on an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
+
 </div>

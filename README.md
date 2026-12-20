@@ -5,6 +5,8 @@ and the clip is ready.
 
 No account. No ads. No uploads.
 
+**[Join the Discord](https://discord.gg/jTRsPrsqxh)** for help, ideas and your best clips.
+
 ## Features
 
 - **Instant clips:** save the last 15 seconds to 30 minutes, or record a whole session
@@ -137,7 +139,7 @@ much of the code was written by AI.
 
 <div align="center">
 <br />
-<sub><a href="docs/PRIVACY.md">Privacy</a> · <a href="docs/CODE_SIGNING.md">Code signing policy</a></sub>
+<sub><a href="https://discord.gg/jTRsPrsqxh">Discord</a> · <a href="docs/PRIVACY.md">Privacy</a> · <a href="docs/CODE_SIGNING.md">Code signing policy</a></sub>
 <br />
 <sub>Open source under the <a href="LICENSE">GPL v3</a>. Rebuilt in December 2026 from an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
 </div>

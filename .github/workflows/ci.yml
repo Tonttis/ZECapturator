@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # Text and pictures do not change the app.
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:

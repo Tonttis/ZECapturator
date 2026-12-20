@@ -574,7 +574,7 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Get help, share clips and ideas.", "Hilfe holen, Clips und Ideen teilen.", "Βοήθεια, κλιπ και ιδέες."),
     ("Join", "Beitreten", "Συμμετοχή"),
     ("Credits", "Mitwirkende", "Συντελεστές"),
-    ("Made by reqonn", "Gemacht von reqonn", "Από τον χρήστη reqonn"),
+    ("Made by Tonttis", "Gemacht von Tonttis", "Από τον Tonttis"),
     ("Based on Rewind by BioBuch.", "Basiert auf Rewind von BioBuch.", "Βασισμένο στο Rewind του BioBuch."),
     ("Source code", "Quellcode", "Πηγαίος κώδικας"),
     ("Free software under the GPL v3, without warranty.", "Freie Software unter der GPL v3, ohne Gewähr.", "Ελεύθερο λογισμικό με άδεια GPL v3, χωρίς εγγύηση."),

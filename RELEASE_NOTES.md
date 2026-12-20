@@ -5,6 +5,7 @@
 - Updates install by themselves with one click
 - An About page in the settings
 - Saved clips can go to your own Fireshare library
+- The About page links to the GitHub that publishes this build
 
 **To install or update:** download `Rewarp-Setup-x64.exe` below and run it. Your clips and settings stay.
 

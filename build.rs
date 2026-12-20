@@ -93,8 +93,8 @@ fn embed_windows_metadata(out_dir: &Path) {
         }
     }
 
-    // The task manager shows these names.
-    for (bin, shown_as) in [("rewind", "Rewind"), ("rewind-recorder", "Rewind Recorder"), ("Rewind-Setup", "Rewind Setup")] {
+    // The task manager shows these names; both programs are one app to everybody.
+    for (bin, shown_as) in [("rewind", "Rewind"), ("rewind-recorder", "Rewind"), ("Rewind-Setup", "Rewind Setup")] {
         let rc_path = out_dir.join(format!("{bin}.rc"));
         let res_path = out_dir.join(format!("{bin}.res"));
         let rc_src = format!(

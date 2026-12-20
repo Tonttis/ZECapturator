@@ -98,6 +98,10 @@ pub fn install(to: &Target, progress: &AtomicU32, open: bool) -> Result<(), Stri
         kill_rewind();
         let _ = remove_patiently(&old);
     }
+    // The task manager sometimes shows the file name; a new one does not change
+    // the letters of the file it replaces.
+    let _ = fs::rename(&app_exe, dir.join("Rewind.exe"));
+    let _ = fs::rename(&recorder_exe, dir.join("Rewind-Recorder.exe"));
     step(75);
 
     let icon = dir.join("rewind.ico");

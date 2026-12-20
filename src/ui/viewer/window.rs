@@ -31,7 +31,9 @@ pub(super) fn render_windowed(state: &mut RewarpUiState, f: &ViewerFrame, l: &Mo
             let (shift, shown) = swap::step(ui, state, video, now_secs);
             let (video, settled) = full_motion::step(ctx, state, video.translate(shift), now_secs);
             ui.scope(|ui| {
-                ui.multiply_opacity(shown * settled);
+                ui.multiply_opacity(settled);
+                header::paint_box(ui, header);
+                ui.multiply_opacity(shown);
                 let act = header::render_header(ui, state, f, header, now_unix);
                 should_close |= act.close;
                 paint_shadow(ui, video);

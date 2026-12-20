@@ -1,4 +1,4 @@
-//! Header of the clip viewer: the title (click to rename) over one line of
+//! Header of the clip viewer, a box of its own: the title (click to rename) over one line of
 //! clip details, and the favorite, more and close buttons.
 
 use super::*;
@@ -16,9 +16,19 @@ pub(super) const MORE_MENU: &str = "viewer_more_open";
 const TITLE_H: f32 = 22.0;
 const BTN: f32 = 32.0;
 
+/// The box behind everything. It stays while one clip makes way for another.
+pub(super) fn paint_box(ui: &Ui, rect: Rect) {
+    let round = Rounding::same(VIDEO_RADIUS);
+    let shadow = Shadow { offset: Vec2::new(0.0, 6.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(110) };
+    ui.painter().add(shadow.as_shape(rect, round));
+    ui.painter().rect_filled(rect, round, color::SURFACE);
+}
+
 pub(super) fn render_header(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, rect: Rect, now_unix: i64) -> HeaderAction {
     let ViewerFrame { clip, now_secs, .. } = *f;
     let mut out = HeaderAction::default();
+    // As far from the side as from the top.
+    let rect = Rect::from_min_max(Pos2::new(rect.left() + space::LG, rect.top()), Pos2::new(rect.right() - (rect.height() - BTN) / 2.0, rect.bottom()));
 
     let n = if f.trashed { 1.0 } else { 3.0 };
     let btns_w = BTN * n + space::XS * (n - 1.0);

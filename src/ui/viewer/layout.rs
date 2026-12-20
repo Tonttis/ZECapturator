@@ -1,10 +1,11 @@
 //! Size and animation of the clip viewer for this frame: the video floats as
-//! large as it can over the dimmed app, its title right above it, and the
+//! large as it can over the dimmed app, its title in a box above it, and the
 //! dock with the trim strip and buttons sits along the bottom edge.
 
 use super::*;
 
-pub(super) const HEADER_H: f32 = 44.0;
+/// The box with the title, floating above the video.
+pub(super) const HEADER_H: f32 = 56.0;
 pub(super) const GAP: f32 = 12.0;
 /// Space around the header and video, and room for the arrows at the sides.
 const TOP: f32 = 12.0;

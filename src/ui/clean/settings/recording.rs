@@ -480,7 +480,7 @@ pub(super) fn hotkey_row(ui: &mut Ui, state: &mut RewarpUiState, target: RebindT
             ("Start or stop recording", "Records until you press it again.", &cfg.hotkey_toggle_recording)
         }
         RebindTarget::AddBookmark => ("Add bookmark", "Marks a moment to find it later.", &cfg.hotkey_add_bookmark),
-        RebindTarget::ToggleMic => ("Mute microphone", "Only in Rewarp, not in your game or chat.", &cfg.hotkey_toggle_mic),
+        RebindTarget::ToggleMic => ("Mute microphone", "Only in ZECapturator, not in your game or chat.", &cfg.hotkey_toggle_mic),
         RebindTarget::Screenshot => ("Take screenshot", "Saves a picture of the game or screen.", &cfg.hotkey_screenshot),
         RebindTarget::PushToTalk => {
             ("Push to talk key", "Until you pick a key, the microphone stays on.", &cfg.hotkey_push_to_talk)

@@ -34,7 +34,7 @@ pub(super) fn updates_popout(ctx: &egui::Context, state: &mut RewarpUiState, anc
             UpdateStatus::Checking => (tr_ui("Checking for updates…").to_owned(), format!("{} {current}", tr_ui("You have"))),
             UpdateStatus::Error(info, e) => (format!("{} {}", tr_ui("Couldn't install"), info.version), e.clone()),
             UpdateStatus::CheckFailed(e) => (tr_ui("Couldn't check for updates").to_owned(), e.clone()),
-            _ => (tr_ui("You're up to date").to_owned(), format!("Rewarp {current}")),
+            _ => (tr_ui("You're up to date").to_owned(), format!("ZECapturator {current}")),
         };
         egui::Frame::none()
             .fill(color::INSET)

@@ -193,7 +193,7 @@ fn restore_offer(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
         tr_ui("Gives these clips their old names, folders and stars. Nothing is deleted.")
     );
     panel(ui, |ui| {
-        row(ui, "Rewarp was used here before", &desc, |ui| {
+        row(ui, "ZECapturator was used here before", &desc, |ui| {
             if ui.add(Button::secondary(tr_ui("Bring it back"))).clicked() {
                 let req = rewarp::ipc::IpcRequest::RestoreBackup {
                     path: b.path.to_string_lossy().into_owned(),

@@ -328,7 +328,7 @@ impl Look {
                 p.image(&self.logo, self.logo_size, self.px(12.0), top);
                 let x = self.px(12.0 + 11.0) + self.logo_size;
                 let middle = h / 2;
-                p.text("Rewarp", self.fonts.name, [x, middle - self.px(18.0), w, middle + self.px(1.0)], color::TEXT_BRIGHT, false);
+                p.text("ZECapturator", self.fonts.name, [x, middle - self.px(18.0), w, middle + self.px(1.0)], color::TEXT_BRIGHT, false);
                 let (cy, r) = (middle as f32 + 8.5 * s, 3.0 * s);
                 let cx = x as f32 + r;
                 p.fill([cx - r, cy - r, cx + r, cy + r], r, *light);

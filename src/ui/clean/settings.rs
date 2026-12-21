@@ -141,7 +141,7 @@ fn meta(cat: SettingsCategory) -> PageMeta {
         ),
         C::About => (
             icons::INFO,
-            "About Rewarp",
+            "About ZECapturator",
             "Version, updates and who made it.",
             &[],
             "about updates version what's new github star release install discord community credits license privacy",
@@ -283,7 +283,7 @@ fn render_nav(ui: &mut Ui, state: &mut RewarpUiState) {
             ui.add_space(space::MD);
             ui.label(
                 RichText::new(format!(
-                    "Rewarp v{}  ·  {:.0} MB",
+                    "ZECapturator v{}  ·  {:.0} MB",
                     rewarp::updater::CURRENT_VERSION,
                     state.snapshot.daemon_ram_mb
                 ))

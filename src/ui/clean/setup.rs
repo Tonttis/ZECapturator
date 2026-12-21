@@ -46,7 +46,7 @@ const STEPS: [Step; 5] = [
     Step {
         name: "Ready",
         title: "You're all set",
-        hint: "Rewarp runs quietly in the background while you play.",
+        hint: "ZECapturator runs quietly in the background while you play.",
         body: pages::finish,
     },
 ];
@@ -144,7 +144,7 @@ fn progress(ui: &mut Ui, state: &mut RewarpUiState, step: usize) {
 fn footer(ui: &mut Ui, state: &mut RewarpUiState, step: usize, now_secs: f64) {
     ui.spacing_mut().item_spacing.x = space::SM;
     let last = step + 1 == STEPS.len();
-    if ui.add(Button::primary(tr_ui(if last { "Start using Rewarp" } else { "Continue" }))).clicked() {
+    if ui.add(Button::primary(tr_ui(if last { "Start using ZECapturator" } else { "Continue" }))).clicked() {
         if last {
             finish(state, now_secs);
         } else {

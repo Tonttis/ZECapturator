@@ -185,8 +185,8 @@ fn drive(ui: &mut Ui, state: &mut RewarpUiState) {
     ui.add_space(space::MD);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::XXL;
-        for (label, bytes, c) in [("Rewarp", mine, color::ACCENT_DEFAULT), ("Other files", others, color::TEXT_DIM), ("Free", free, color::HOVER)] {
-            let size = if found.is_some() || label == "Rewarp" { gb(bytes) } else { "–".to_owned() };
+        for (label, bytes, c) in [("ZECapturator", mine, color::ACCENT_DEFAULT), ("Other files", others, color::TEXT_DIM), ("Free", free, color::HOVER)] {
+            let size = if found.is_some() || label == "ZECapturator" { gb(bytes) } else { "–".to_owned() };
             let g = ui.painter().layout_no_wrap(format!("{}  {size}", tr_ui(label)), kit::desc_font(), color::TEXT_MUTED);
             let (r, _) = ui.allocate_exact_size(Vec2::new(g.size().x + 16.0, 18.0), egui::Sense::hover());
             ui.painter().circle_filled(egui::Pos2::new(r.left() + 4.0, r.center().y), 4.0, c);
@@ -221,7 +221,7 @@ pub(super) fn detection(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
 fn game_list(ui: &mut Ui, state: &mut RewarpUiState, now: f64, list: GameList) {
     let (desc, hint, add_label, salt) = match list {
         GameList::Recognized => (
-            "Add a game Rewarp doesn't find by itself.",
+            "Add a game ZECapturator doesn't find by itself.",
             "Game.exe or title",
             "Add",
             "recognized",

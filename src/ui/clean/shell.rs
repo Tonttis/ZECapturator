@@ -94,6 +94,7 @@ pub(in crate::ui) fn render_shell(
             }
             match state.active_tab {
                 NavTab::Home => super::home::render(&mut c, state, now_secs),
+                NavTab::Screenshots => super::screenshots::render(&mut c, state, now_secs),
                 NavTab::Projects => super::projects::render(&mut c, state),
                 NavTab::Settings => super::settings::render(&mut c, state, now_secs),
                 _ => library::render_page(&mut c, state, now_secs),
@@ -142,6 +143,9 @@ fn render_rail(ctx: &egui::Context, state: &mut RewarpUiState) {
 
             if widgets::rail_button(ui, icons::HOME, "Home", tab == NavTab::Home).clicked() {
                 state.navigate(NavTab::Home);
+            }
+            if widgets::rail_button(ui, icons::CAMERA, "Screenshots", tab == NavTab::Screenshots).clicked() {
+                state.navigate(NavTab::Screenshots);
             }
             let lib_active = on_lib && matches!(view, LibraryView::All | LibraryView::Folder(_));
             if widgets::rail_button(ui, icons::CLIPS, "Library", lib_active).clicked() {

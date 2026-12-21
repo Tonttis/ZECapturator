@@ -12,6 +12,7 @@ mod library;
 mod selection;
 pub(in crate::ui) mod projects;
 pub(in crate::ui) use library::{open_clip_menu, render_clip_menu as show_clip_menu};
+mod screenshots;
 mod settings;
 mod setup;
 mod shell;

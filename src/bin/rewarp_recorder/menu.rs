@@ -106,14 +106,14 @@ impl Status {
         vec![
             Row::Header { status: self.text.clone(), light: self.light },
             Row::Line,
-            item(Action::Open, Sign::Font('\u{E8A7}'), "Open Rewarp", "", true, None),
+            item(Action::Open, Sign::Font('\u{E8A7}'), "Open ZECapturator", "", true, None),
             item(Action::Folder, Sign::Font('\u{E8B7}'), "Open clips folder", "", true, None),
             Row::Line,
             item(Action::SaveClip, Sign::Font('\u{E74E}'), "Save clip", &self.save_key, self.replay, None),
             item(Action::Record, Sign::Dot(color::RECORD), record, &self.record_key, true, None),
             item(Action::Replay, Sign::Font('\u{E81C}'), "Instant replay", "", true, Some(self.replay)),
             Row::Line,
-            item(Action::Quit, Sign::Font('\u{E7E8}'), "Quit Rewarp", "", true, None),
+            item(Action::Quit, Sign::Font('\u{E7E8}'), "Quit ZECapturator", "", true, None),
         ]
     }
 }

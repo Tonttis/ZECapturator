@@ -24,6 +24,7 @@ pub const COPY: &str = glyph::COPY;
 pub const OPEN: &str = glyph::PLAY_CIRCLE;
 pub const GAMES: &str = glyph::GAME_CONTROLLER;
 pub const DESKTOP: &str = glyph::MONITOR;
+pub const CAMERA: &str = glyph::CAMERA;
 pub const CHAT: &str = glyph::CHAT_CIRCLE;
 pub const COLORS: &str = glyph::PALETTE;
 pub const PROJECTS: &str = glyph::FILM_SLATE;

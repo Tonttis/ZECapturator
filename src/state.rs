@@ -30,6 +30,7 @@ pub use player::Player;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavTab {
     Home,
+    Screenshots,
     AllClips,
     Projects,
     Favorites,
@@ -41,6 +42,7 @@ impl NavTab {
     pub fn as_str(self) -> &'static str {
         match self {
             NavTab::Home => "home",
+            NavTab::Screenshots => "screenshots",
             NavTab::AllClips => "all_clips",
             NavTab::Projects => "projects",
             NavTab::Favorites => "favorites",

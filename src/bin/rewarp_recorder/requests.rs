@@ -205,7 +205,7 @@ fn install_cfg(core: &Core) -> Answer {
 
 fn remove_cfg() -> Answer {
     if rewarp::triggers::gsi::remove_cfg() {
-        Ok(IpcResponse::ok("Counter-Strike 2 will stop sending game state to Rewarp"))
+        Ok(IpcResponse::ok("Counter-Strike 2 will stop sending game state to ZECapturator"))
     } else {
         Ok(IpcResponse::err("No ZECapturator cfg file was found in Counter-Strike 2"))
     }

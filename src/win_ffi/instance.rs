@@ -43,7 +43,8 @@ pub fn become_the_window() -> bool {
         }
         let _ = CloseHandle(held);
         if let Ok(other) = FindWindowW(PCWSTR::null(), w!("ZECapturator")) {
-            if is_hwnd_process_exe(other, "rewarp.exe") {
+            // An older install may still run the window under the older name.
+            if is_hwnd_process_exe(other, "zecapturator.exe") || is_hwnd_process_exe(other, "rewarp.exe") {
                 let _ = ShowWindow(other, SW_RESTORE);
                 let _ = SetForegroundWindow(other);
             }

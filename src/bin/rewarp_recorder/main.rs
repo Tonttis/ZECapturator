@@ -128,8 +128,8 @@ fn main() {
 
     let Some(_only_one) = OnlyOne::get(if is_restart { 100 } else { 1 }) else { return };
 
-    rewarp::log::install_panic_hook("rewarp-recorder");
-    rewarp::log::info("daemon", "rewarp-recorder starting");
+    rewarp::log::install_panic_hook("zecapturator-recorder");
+    rewarp::log::info("daemon", "zecapturator-recorder starting");
     crash::restart_after_crash();
     if elevation_declined {
         rewarp::log::warn(
@@ -277,7 +277,7 @@ fn main() {
             rewarp::log::warn("daemon", "Finalizer timed out during shutdown");
         }
     }
-    rewarp::log::info("daemon", "rewarp-recorder exited cleanly");
+    rewarp::log::info("daemon", "zecapturator-recorder exited cleanly");
 }
 
 /// Held for as long as this recorder runs; there may only be one.

@@ -21,7 +21,8 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 9] = [
+const NEWS: [News; 10] = [
+    News { version: "2.6.0", icon: icons::CHECK, title: "The files are ZECapturator too", text: "Program, recorder and installer carry the new name." },
     News { version: "2.5.0", icon: icons::GAMES, title: "Multikills that stick", text: "CS2 kills join per round, and the idle between them is cut." },
     News { version: "2.4.1", icon: icons::MIC, title: "Loud mic clips", text: "When your mic gets loud, a clip is saved." },
     News { version: "2.4.0", icon: icons::PROJECTS, title: "ZECapturator", text: "New name, new look. Your clips and settings stayed." },

@@ -119,8 +119,10 @@ impl Setup {
                     if let Some(dir) = pick_install_folder_dialog(&self.target.dir) {
                         // Always a folder of its own.
                         let dir = Path::new(&dir);
-                        let own = dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Rewarp"));
-                        let dir = if own || Target::at(dir).exists() { dir.to_owned() } else { dir.join("Rewarp") };
+                        let own = dir
+                            .file_name()
+                            .is_some_and(|n| n.eq_ignore_ascii_case("Rewarp") || n.eq_ignore_ascii_case("ZECapturator"));
+                        let dir = if own || Target::at(dir).exists() { dir.to_owned() } else { dir.join("ZECapturator") };
                         let found = Target::at(&dir);
                         let portable = if found.exists() { found.portable } else { self.target.portable };
                         self.target = Target { portable, ..found };

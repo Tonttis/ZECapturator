@@ -24,15 +24,20 @@ use rewarp::win_ffi::{
     system_exe, to_wide_null, STARTUP_TASK_NAME,
 };
 
-const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewarp.exe"));
-const RECORDER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rewarp-recorder.exe"));
+const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/ZECapturator.exe"));
+const RECORDER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/ZECapturator-Recorder.exe"));
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// What Windows shows under "Installed apps".
-const APP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rewarp";
-const UNINSTALLER: &str = "Rewarp-Uninstall.exe";
+const APP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ZECapturator";
+/// The entry of the older name; an update takes it away.
+const OLD_APP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rewarp";
+const UNINSTALLER: &str = "ZECapturator-Uninstall.exe";
 const PORTABLE: &str = "portable.flag";
 const NO_WINDOW: u32 = 0x0800_0000;
+
+/// The program files of the older name, which an update leaves behind.
+const OLD_FILES: [&str; 4] = ["rewarp.exe", "rewarp-recorder.exe", "rewarp.ico", "rewarp-uninstall.exe"];
 
 /// Where Rewarp goes, and whether it keeps everything in that folder.
 #[derive(Clone)]
@@ -48,7 +53,8 @@ impl Target {
 
     /// Rewarp is there already, maybe still as Rewind.
     pub fn exists(&self) -> bool {
-        Path::new(&self.dir).join("rewarp.exe").exists() || self.has_old_name()
+        let dir = Path::new(&self.dir);
+        (dir.join("zecapturator.exe").exists() || dir.join("rewarp.exe").exists()) || self.has_old_name()
     }
 
     fn has_old_name(&self) -> bool {
@@ -61,7 +67,7 @@ fn env_dir(name: &str) -> Option<PathBuf> {
 }
 
 fn usual_dir() -> PathBuf {
-    env_dir("LOCALAPPDATA").map_or_else(|| PathBuf::from(r"C:\Rewarp"), |d| d.join("Programs").join("Rewarp"))
+    env_dir("LOCALAPPDATA").map_or_else(|| PathBuf::from(r"C:\ZECapturator"), |d| d.join("Programs").join("ZECapturator"))
 }
 
 /// An update says which Rewarp it is for.
@@ -111,17 +117,17 @@ pub fn install(to: &Target, progress: &AtomicU32, open: bool) -> Result<(), Stri
         None => dir,
     };
     step(45);
-    let (app_exe, recorder_exe) = (dir.join("rewarp.exe"), dir.join(RECORDER_EXE));
+    let (app_exe, recorder_exe) = (dir.join("ZECapturator.exe"), dir.join(RECORDER_EXE));
     replace(&app_exe, APP)?;
     step(60);
     replace(&recorder_exe, RECORDER)?;
-    // The task manager sometimes shows the file name; a new one does not change
-    // the letters of the file it replaces.
-    let _ = fs::rename(&app_exe, dir.join("Rewarp.exe"));
-    let _ = fs::rename(&recorder_exe, dir.join("Rewarp-Recorder.exe"));
+    // The files of the older name are leftovers now.
+    for name in OLD_FILES {
+        let _ = remove_patiently(&dir.join(name));
+    }
     step(75);
 
-    let icon = dir.join("rewarp.ico");
+    let icon = dir.join("zecapturator.ico");
     let _ = fs::write(&icon, rewarp::app_icon::ico_bytes());
     let flag = dir.join(PORTABLE);
     if to.portable {
@@ -129,16 +135,23 @@ pub fn install(to: &Target, progress: &AtomicU32, open: bool) -> Result<(), Stri
         let _ = fs::create_dir_all(dir.join("data"));
     } else {
         let _ = fs::remove_file(&flag);
-        // An update does not bring back a shortcut someone removed.
-        for (link, before) in shortcuts().into_iter().zip(old_shortcuts()) {
-            let replaces = old.is_some() && before.exists();
-            if update && !link.exists() && !replaces {
+        // An update does not bring back a shortcut someone removed. One that
+        // still carries the older name is taken along.
+        let legacy: Vec<PathBuf> = shortcuts_named("Rewarp")
+            .into_iter()
+            .chain(shortcuts_named(old_name::NAME))
+            .collect();
+        for link in shortcuts() {
+            let stale: Vec<PathBuf> = legacy.iter().filter(|p| p.exists()).cloned().collect();
+            if update && link.exists() && stale.is_empty() {
                 continue;
             }
             if let Err(e) = create_shortcut(&link, &app_exe, &dir, &icon) {
                 rewarp::log::warn("installer", &format!("no shortcut at {}: {e}", link.display()));
-            } else if replaces {
-                remove_shortcut(&before);
+            } else {
+                for old in &stale {
+                    remove_shortcut(old);
+                }
             }
         }
         register(&dir, &icon);
@@ -153,6 +166,11 @@ pub fn install(to: &Target, progress: &AtomicU32, open: bool) -> Result<(), Stri
         }
         start_by_old_task(old)
     });
+    // A pin of the older name stays on the taskbar but points at the new
+    // program.
+    if let Some(link) = env_dir("APPDATA").map(|d| d.join(PINNED).join("Rewarp.lnk")).filter(|l| l.exists()) {
+        let _ = create_shortcut(&link, &app_exe, &dir, &icon);
+    }
     step(95);
     if !by_old_task {
         let _ = Command::new(&recorder_exe).current_dir(&dir).spawn();
@@ -186,7 +204,7 @@ fn take_along(old: &Path, portable: bool) -> Result<PathBuf, String> {
     let new = old_name::renamed(old);
     // Clips in there, against all advice, would not be found again.
     if new == old || new.exists() || clips.is_some_and(|c| c.starts_with(old)) {
-        return Ok(if new.join("rewarp.exe").exists() { new } else { old.to_owned() });
+        return Ok(if new.join("rewarp.exe").exists() || new.join("zecapturator.exe").exists() { new } else { old.to_owned() });
     }
     Ok(match old_name::move_all(old, &new, &[]) {
         Ok(()) => new,
@@ -240,7 +258,7 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
     close_rewarp();
     kill_rewarp();
     step(45);
-    for link in shortcuts() {
+    for link in shortcuts().into_iter().chain(shortcuts_named("Rewarp")).chain(shortcuts_named(old_name::NAME)) {
         remove_shortcut(&link);
     }
     reg_delete_value(HKEY_CURRENT_USER, RUN_KEY, STARTUP_TASK_NAME);
@@ -257,10 +275,12 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
         forget_everything(&data_dir(&target));
     }
     step(80);
-    for name in ["rewarp.exe", RECORDER_EXE] {
+    for name in ["rewarp.exe", "rewarp-recorder.exe", "zecapturator.exe", RECORDER_EXE] {
         remove_patiently(&dir.join(name)).map_err(|e| format!("{name} could not be removed: {e}"))?;
     }
     reg_delete_key(HKEY_CURRENT_USER, APP_KEY);
+    reg_delete_key(HKEY_CURRENT_USER, OLD_APP_KEY);
+    let _ = fs::remove_file(dir.join("zecapturator.ico"));
     let _ = fs::remove_file(dir.join("rewarp.ico"));
     if !(keep && target.portable) {
         let _ = fs::remove_file(dir.join(PORTABLE));
@@ -269,7 +289,7 @@ pub fn uninstall(keep: bool, progress: &AtomicU32) -> Result<(), String> {
     // that, but lets it move to where leftovers get cleaned up.
     let uninstaller = dir.join(UNINSTALLER);
     if fs::remove_file(&uninstaller).is_err() {
-        let away = std::env::temp_dir().join(format!("Rewarp-Uninstall-{}.exe", std::process::id()));
+        let away = std::env::temp_dir().join(format!("ZECapturator-Uninstall-{}.exe", std::process::id()));
         let _ = fs::rename(&uninstaller, away);
     }
     // Only goes if nothing else is in it.
@@ -346,11 +366,7 @@ fn remove_patiently(path: &Path) -> io::Result<()> {
 }
 
 fn shortcuts() -> Vec<PathBuf> {
-    shortcuts_named("Rewarp")
-}
-
-fn old_shortcuts() -> Vec<PathBuf> {
-    shortcuts_named(old_name::NAME)
+    shortcuts_named("ZECapturator")
 }
 
 fn shortcuts_named(app: &str) -> Vec<PathBuf> {
@@ -385,7 +401,7 @@ fn create_shortcut(link: &Path, exe: &Path, dir: &Path, icon: &Path) -> windows:
     }
 }
 
-/// Puts Rewarp into Windows' list of installed apps.
+/// Puts ZECapturator into Windows' list of installed apps.
 fn register(dir: &Path, icon: &Path) {
     let uninstaller = dir.join(UNINSTALLER);
     if let Ok(me) = std::env::current_exe() {
@@ -395,7 +411,7 @@ fn register(dir: &Path, icon: &Path) {
     }
     let remove = format!("\"{}\" --uninstall", uninstaller.display());
     for (name, text) in [
-        ("DisplayName", "Rewarp"),
+        ("DisplayName", "ZECapturator"),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
         ("Publisher", "Tonttis"),
         ("InstallLocation", &dir.to_string_lossy()),
@@ -408,6 +424,8 @@ fn register(dir: &Path, icon: &Path) {
     for name in ["NoModify", "NoRepair"] {
         reg_set_number(HKEY_CURRENT_USER, APP_KEY, name, 1);
     }
+    // The entry of the older name goes, so only one is left in the list.
+    reg_delete_key(HKEY_CURRENT_USER, OLD_APP_KEY);
 }
 
 // ---------------------------------------------------------------------------
@@ -415,19 +433,21 @@ fn register(dir: &Path, icon: &Path) {
 
 /// Asks the recorder and the window to close, so nothing being saved is lost.
 fn close_rewarp() {
-    close("Rewarp", "rewarp.exe", send_request);
+    // The window title has been ZECapturator since the rebrand; an older
+    // install still runs the window under the older program name.
+    close("ZECapturator", &["zecapturator.exe", "rewarp.exe"], send_request);
 }
 
 /// The same for our Rewind, and makes sure of it: its files get other names,
 /// so nothing else would notice that it still runs.
 fn close_old() {
-    close(old_name::NAME, old_name::APP_EXE, send_request_to_old);
+    close(old_name::NAME, &[old_name::APP_EXE], send_request_to_old);
     kill(&[old_name::APP_EXE, old_name::RECORDER_EXE, old_name::FIRST_RECORDER_EXE]);
 }
 
 type Ask = fn(&IpcRequest) -> Result<rewarp::ipc::IpcResponse, String>;
 
-fn close(title: &str, app_exe: &str, ask: Ask) {
+fn close(title: &str, exes: &[&str], ask: Ask) {
     match ask(&IpcRequest::ShutdownDaemon) {
         Ok(answer) if !answer.ok => sleep(Duration::from_millis(500)),
         Ok(_) => {
@@ -446,7 +466,7 @@ fn close(title: &str, app_exe: &str, ask: Ask) {
     // SAFETY: plain calls; the window is only asked to close.
     unsafe {
         if let Ok(window) = FindWindowW(None, PCWSTR(title.as_ptr())) {
-            if is_hwnd_process_exe(window, app_exe) {
+            if exes.iter().any(|exe| is_hwnd_process_exe(window, exe)) {
                 let _ = PostMessageW(window, WM_CLOSE, WPARAM(0), LPARAM(0));
             }
         }
@@ -455,7 +475,7 @@ fn close(title: &str, app_exe: &str, ask: Ask) {
 }
 
 fn kill_rewarp() {
-    kill(&["rewarp.exe", RECORDER_EXE]);
+    kill(&["rewarp.exe", "rewarp-recorder.exe", "zecapturator.exe", "zecapturator-recorder.exe"]);
 }
 
 /// Ends these programs: the window, and the names of the recorder.
@@ -495,11 +515,11 @@ mod tests {
 
     #[test]
     fn a_shortcut_points_to_the_program() {
-        let dir = std::env::temp_dir().join(format!("rewarp_setup_test_{}", std::process::id()));
-        let (exe, link) = (dir.join("Größe").join("rewarp.exe"), dir.join("menu").join("Rewarp.lnk"));
+        let dir = std::env::temp_dir().join(format!("zecapturator_setup_test_{}", std::process::id()));
+        let (exe, link) = (dir.join("Größe").join("ZECapturator.exe"), dir.join("menu").join("ZECapturator.lnk"));
         create_shortcut(&link, &exe, &dir, &exe).unwrap();
         let bytes = fs::read(&link).unwrap();
-        let name: Vec<u8> = "rewarp.exe".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let name: Vec<u8> = "ZECapturator.exe".encode_utf16().flat_map(u16::to_le_bytes).collect();
         assert!(bytes.windows(name.len()).any(|w| w == name));
         let _ = fs::remove_dir_all(&dir);
     }

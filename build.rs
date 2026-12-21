@@ -9,7 +9,7 @@ fn main() {
 
     // The installer carries both programs as they are, so that virus scanners
     // can look into them. Without them it still compiles.
-    for name in ["rewarp.exe", "rewarp-recorder.exe"] {
+    for name in ["ZECapturator.exe", "ZECapturator-Recorder.exe"] {
         let program = fs::read(dist_dir.join(name)).unwrap_or_default();
         fs::write(out_dir.join(name), program).expect("OUT_DIR can be written to");
         println!("cargo:rerun-if-changed=dist/{name}");
@@ -94,7 +94,7 @@ fn embed_windows_metadata(out_dir: &Path) {
     }
 
     // The task manager shows these names; both programs are one app to everybody.
-    for (bin, shown_as) in [("rewarp", "ZECapturator"), ("rewarp-recorder", "ZECapturator"), ("Rewarp-Setup", "ZECapturator Setup")] {
+    for (bin, shown_as) in [("ZECapturator", "ZECapturator"), ("ZECapturator-Recorder", "ZECapturator"), ("ZECapturator-Setup", "ZECapturator Setup")] {
         let rc_path = out_dir.join(format!("{bin}.rc"));
         let res_path = out_dir.join(format!("{bin}.res"));
         let rc_src = format!(

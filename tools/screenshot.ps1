@@ -1,14 +1,14 @@
-# Captures the Rewarp window to a PNG, for checking UI changes.
+# Captures the ZECapturator window to a PNG, for checking UI changes.
 #
 #   powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 #
-# -ProcessPath picks which rewarp.exe to capture (defaults to this repo's
+# -ProcessPath picks which ZECapturator.exe to capture (defaults to this repo's
 # debug build). Works even if the window is behind other windows.
 param(
     [Parameter(Mandatory = $true)][string]$Out,
     [string]$ProcessPath = ""
 )
-if (-not $ProcessPath) { $ProcessPath = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "..\target\debug\rewarp.exe" }
+if (-not $ProcessPath) { $ProcessPath = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "..\target\debug\ZECapturator.exe" }
 
 Add-Type -AssemblyName System.Drawing
 Add-Type @"

@@ -1,3 +1,4 @@
+- The program, the recorder and the installer are now called ZECapturator
 - A sudden loud moment on your mic saves a clip
 - CS2 multikills stick: kills of one round join, the idle between them is cut, and the map is in the name
 - Now called ZECapturator (a.k.a. ZEC): new name, purple look, new logo
@@ -15,7 +16,7 @@
 - Every trigger event has its own sound
 - Updates come from this build's own GitHub
 
-**To install or update:** download `Rewarp-Setup-x64.exe` below and run it. Your clips and settings stay.
+**To install or update:** download `ZECapturator-Setup-x64.exe` below and run it. Your clips and settings stay.
 
 If you like ZECapturator, please leave a star on GitHub. It helps a lot.
 

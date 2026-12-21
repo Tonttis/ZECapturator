@@ -1,7 +1,7 @@
 //! A window that is made ready before it is asked for. Creating it takes a few
 //! hundred milliseconds, nearly all of it Windows and the graphics driver, so
 //! the tray icon starts one as soon as the pointer reaches it
-//! (`rewarp.exe --ready`). It stays hidden until [`wake`] is called, and goes
+//! (`ZECapturator.exe --ready`). It stays hidden until [`wake`] is called, and goes
 //! away by itself when nobody does.
 
 use std::time::{Duration, Instant};

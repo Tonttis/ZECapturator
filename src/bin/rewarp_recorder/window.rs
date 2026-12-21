@@ -1,4 +1,4 @@
-//! Opening the window (`rewarp.exe`), as fast as possible. Starting a program
+//! Opening the window (`ZECapturator.exe`), as fast as possible. Starting a program
 //! can take seconds while the virus scanner looks at a new version, so it never
 //! happens on the thread with the tray icon and the hotkeys.
 
@@ -14,7 +14,11 @@ use rewarp::standby;
 static READY: Mutex<Option<(Child, Instant)>> = Mutex::new(None);
 
 fn command() -> Option<Command> {
-    let exe = std::env::current_exe().ok()?.with_file_name("rewarp.exe");
+    let here = std::env::current_exe().ok()?;
+    // The window carries the new name; an install that has not been updated
+    // yet only has the older one beside the recorder.
+    let exe = here.with_file_name("ZECapturator.exe");
+    let exe = if exe.exists() { exe } else { here.with_file_name("rewarp.exe") };
     exe.exists().then(|| Command::new(exe))
 }
 

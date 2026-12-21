@@ -226,7 +226,16 @@ fn user_sid() -> Option<String> {
 /// Whether the program at the other end is one of ours: from our own folder,
 /// or an installer, which runs from wherever it was downloaded to.
 fn is_trusted(pipe: &Handle) -> bool {
-    const INSTALLED: [&str; 3] = ["rewarp.exe", super::RECORDER_EXE, "rewarp-uninstall.exe"];
+    // Both generations of the program names, lower case, so an update that is
+    // still on the older name keeps working beside the new one.
+    const INSTALLED: [&str; 6] = [
+        "rewarp.exe",
+        "rewarp-recorder.exe",
+        "rewarp-uninstall.exe",
+        "zecapturator.exe",
+        "zecapturator-recorder.exe",
+        "zecapturator-uninstall.exe",
+    ];
     let mut pid = 0;
     if unsafe { GetNamedPipeClientProcessId(pipe.0, &mut pid) }.is_err() {
         return false;
@@ -244,7 +253,7 @@ fn is_trusted(pipe: &Handle) -> bool {
 /// Browsers add " (1)" to a second download and the updater adds the version,
 /// so only the start of the name counts.
 fn is_installer(name: &str) -> bool {
-    name.starts_with("rewarp-setup") && name.ends_with(".exe")
+    (name.starts_with("rewarp-setup") || name.starts_with("zecapturator-setup")) && name.ends_with(".exe")
 }
 
 fn listen(name: &str, security: &Security, first: bool) -> Option<Pipe> {
@@ -337,7 +346,15 @@ mod tests {
 
     #[test]
     fn every_name_an_installer_may_have_is_answered() {
-        for name in ["rewarp-setup.exe", "rewarp-setup-x64.exe", "rewarp-setup-x64 (1).exe", "rewarp-setup-2.1.0-4711.exe"] {
+        for name in [
+            "rewarp-setup.exe",
+            "rewarp-setup-x64.exe",
+            "rewarp-setup-x64 (1).exe",
+            "rewarp-setup-2.1.0-4711.exe",
+            "zecapturator-setup.exe",
+            "zecapturator-setup-x64.exe",
+            "zecapturator-setup-2.6.0-4711.exe",
+        ] {
             assert!(is_installer(name), "{name}");
         }
         assert!(!is_installer("rewarp.exe"));

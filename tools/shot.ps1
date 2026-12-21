@@ -32,13 +32,13 @@ param(
     [int]$Wait = 6
 )
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$exe = Join-Path $root ($(if ($Release) { "target\release\rewarp.exe" } else { "target\debug\rewarp.exe" }))
+$exe = Join-Path $root ($(if ($Release) { "target\release\ZECapturator.exe" } else { "target\debug\ZECapturator.exe" }))
 if ($ExePath) { $exe = $ExePath }
 # A private copy: the daemon accepts this name from any folder, and the
-# user's own Rewarp window is left alone.
-$copy = Join-Path $env:TEMP "rewarp-shot\rewarp-setup.exe"
+# user's own window is left alone.
+$copy = Join-Path $env:TEMP "zecapturator-shot\zecapturator-setup.exe"
 New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
-$name = "rewarp-setup"
+$name = "zecapturator-setup"
 Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $copy } | Stop-Process -Force
 for ($i = 0; $i -lt 20; $i++) {
     try { Copy-Item $exe $copy -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 250 }

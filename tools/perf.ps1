@@ -4,10 +4,10 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools/perf.ps1
 #   powershell -ExecutionPolicy Bypass -File tools/perf.ps1 -Tab clips -Secs 30
-#   powershell -ExecutionPolicy Bypass -File tools/perf.ps1 -ExePath "$env:LOCALAPPDATA\Programs\Rewarp\rewarp.exe"
+#   powershell -ExecutionPolicy Bypass -File tools/perf.ps1 -ExePath "$env:LOCALAPPDATA\Programs\ZECapturator\ZECapturator.exe"
 #
 # Prints CPU as a percentage of one core, working set and thread counts for
-# the UI (rewarp.exe) and the recorder (rewarp-recorder.exe).
+# the UI (ZECapturator.exe) and the recorder (ZECapturator-Recorder.exe).
 param(
     [string]$ExePath = "",
     [string]$Tab = "",
@@ -15,9 +15,9 @@ param(
     [int]$Secs = 20
 )
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$exe = if ($ExePath) { $ExePath } else { Join-Path $root "target\release\rewarp.exe" }
+$exe = if ($ExePath) { $ExePath } else { Join-Path $root "target\release\ZECapturator.exe" }
 
-Get-Process rewarp -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
+Get-Process ZECapturator -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 $env:REWARP_DEV = "1"
 $env:REWARP_DEV_POS = "-6000,40"
@@ -30,7 +30,7 @@ function Sample($name) {
     if (-not $p) { return $null }
     try { return @{ cpu = $p.TotalProcessorTime.TotalMilliseconds; ws = $p.WorkingSet64; th = $p.Threads.Count } } catch { return $null }
 }
-$names = "rewarp", "rewarp-recorder"
+$names = "zecapturator", "zecapturator-recorder"
 $before = @{}
 foreach ($n in $names) { $before[$n] = Sample $n }
 Start-Sleep -Seconds $Secs

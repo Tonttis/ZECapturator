@@ -14,7 +14,7 @@ pub const RELEASES_API_URL: &str = "https://api.github.com/repos/Tonttis/ZECaptu
 pub const HOME_PAGE_URL: &str = "https://github.com/Tonttis/ZECapturator";
 pub const RELEASES_PAGE_URL: &str = "https://github.com/Tonttis/ZECapturator/releases";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const INSTALLER_NAME: &str = "Rewarp-Setup-x64.exe";
+const INSTALLER_NAME: &str = "ZECapturator-Setup-x64.exe";
 
 fn is_trusted_github_url(url: &str) -> bool {
     let trimmed = url.trim();
@@ -207,10 +207,12 @@ fn download_dir() -> PathBuf {
     dir
 }
 
-/// Installers of earlier updates; one that is still running stays.
+/// Installers of earlier updates; one that is still running stays. Both the
+/// older and the new name are cleaned.
 pub fn remove_old_downloads() {
     for file in std::fs::read_dir(download_dir()).into_iter().flatten().flatten() {
-        if file.file_name().to_string_lossy().starts_with("Rewarp-Setup-") {
+        let name = file.file_name().to_string_lossy().to_ascii_lowercase();
+        if name.starts_with("rewarp-setup-") || name.starts_with("zecapturator-setup-") {
             let _ = std::fs::remove_file(file.path());
         }
     }
@@ -228,7 +230,7 @@ fn download(info: &ReleaseInfo) -> Result<Installer, String> {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' })
         .collect();
-    let file = download_dir().join(format!("Rewarp-Setup-{safe_ver}-{}.exe", std::process::id()));
+    let file = download_dir().join(format!("ZECapturator-Setup-{safe_ver}-{}.exe", std::process::id()));
     let _ = std::fs::remove_file(&file);
     let path = file.to_string_lossy();
     let fetched = curl(180, &[&RETRY[..], &["-o", &path]].concat(), url)
@@ -307,7 +309,7 @@ mod tests {
     #[test]
     fn a_checksum_only_counts_for_its_own_file() {
         let (a, b) = ("a".repeat(64), "B".repeat(64));
-        let list = format!("{a}  other.exe\n{b} *Rewarp-Setup-x64.exe\n");
+        let list = format!("{a}  other.exe\n{b} *{INSTALLER_NAME}\n");
         assert_eq!(checksum_in_list(&list, INSTALLER_NAME), Some("b".repeat(64)));
         assert_eq!(checksum_in_list(&list, "missing.exe"), None);
         assert_eq!(checksum_in_list(&a, INSTALLER_NAME), Some(a.clone()));
@@ -322,9 +324,9 @@ mod tests {
             parse_release(&serde_json::json!({"tag_name": "v3.0.0", "body": "New", "assets": assets})).unwrap()
         };
         let good = release(vec![
-            at("github.com", "Rewarp-Portable.exe"),
+            at("github.com", "Portable.exe"),
             at("github.com", INSTALLER_NAME),
-            at("github.com", "Rewarp-Setup-x64.exe.sha256"),
+            at("github.com", &format!("{INSTALLER_NAME}.sha256")),
         ]);
         assert_eq!(good.version, "3.0.0");
         assert!(good.installer_url.unwrap().ends_with(INSTALLER_NAME));

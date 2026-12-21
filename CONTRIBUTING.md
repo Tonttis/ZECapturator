@@ -7,7 +7,7 @@ You need Windows 11 (x64), stable [Rust](https://rustup.rs) and the Windows SDK.
 ```powershell
 git clone https://github.com/Tonttis/ZECapturator.git
 cd Rewarp
-cargo build --release --bin rewarp --bin rewarp-recorder
+cargo build --release --bin ZECapturator --bin ZECapturator-Recorder
 powershell -ExecutionPolicy Bypass -File tools/check.ps1
 ```
 

@@ -26,7 +26,7 @@ No account. No ads. No uploads.
 
 ## Install
 
-Download **[Rewarp-Setup-x64.exe](https://github.com/Tonttis/ZECapturator/releases/latest/download/Rewarp-Setup-x64.exe)**
+Download **[ZECapturator-Setup-x64.exe](https://github.com/Tonttis/ZECapturator/releases/latest/download/ZECapturator-Setup-x64.exe)**
 and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 > [!NOTE]

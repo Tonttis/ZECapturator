@@ -1,5 +1,6 @@
-//! What the window (`rewarp.exe`) and the recorder (`rewarp-recorder.exe`) say
-//! to each other. The pipe itself is in `pipe`.
+//! What the window (`ZECapturator.exe`) and the recorder
+//! (`ZECapturator-Recorder.exe`) say to each other. The pipe itself is in
+//! `pipe`.
 
 use std::time::Duration;
 
@@ -15,8 +16,9 @@ mod start;
 pub use pipe::run_pipe_server;
 pub use start::{ensure_daemon_running, is_recorder_running};
 
-/// The program that records, without a window.
-pub const RECORDER_EXE: &str = "rewarp-recorder.exe";
+/// The program that records, without a window. Older installs call it
+/// `rewarp-recorder.exe`; both answer the same pipe.
+pub const RECORDER_EXE: &str = "ZECapturator-Recorder.exe";
 
 pub const PIPE_NAME: &str = r"\\.\pipe\RewarpCaptureDaemonPipe";
 

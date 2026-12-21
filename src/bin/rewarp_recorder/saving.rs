@@ -97,7 +97,7 @@ pub(super) fn trigger_save_clip_event(
     post: u32,
     title: &str,
     chime: Chime,
-    map: Option<&str>,
+    place: Option<&str>,
     kills: &[i64],
     events: &[(EventKind, i64)],
 ) -> Result<(), String> {
@@ -130,10 +130,10 @@ pub(super) fn trigger_save_clip_event(
     play(chime);
     let core_bg = core.clone();
     let title = title.to_owned();
-    let map = map.map(str::to_owned);
+    let place = place.map(str::to_owned);
     let kills = kills.to_vec();
     let events = events.to_vec();
-    save_clip_immediate_named(&core_bg, Some(title), map, kills, events, post_secs)?;
+    save_clip_immediate_named(&core_bg, Some(title), place, kills, events, post_secs)?;
     Ok(())
 }
 
@@ -169,13 +169,13 @@ pub(super) fn save_clip_immediate(core: &Arc<Mutex<DaemonCore>>) -> Result<(), S
 /// Saves the replay buffer as clips right now. `title_override` names them
 /// (trigger clips: "Kill (de_mirage)", "2K"...); without it the clip is named
 /// after the game and the time, e.g. "Counter-Strike 2 2026-12-21 14:32".
-/// `map` goes into the file name; `kills` trims the idle between them and
-/// keeps the tail of `post_secs` after the last one; `events` are the recent
-/// game moments the trim stamps into the kept footage.
+/// `place` (the map and the game mode) goes into the file name; `kills` trims
+/// the idle between them and keeps the tail of `post_secs` after the last one;
+/// `events` are the recent game moments the trim stamps into the kept footage.
 pub(super) fn save_clip_immediate_named(
     core: &Arc<Mutex<DaemonCore>>,
     title_override: Option<String>,
-    map: Option<String>,
+    place: Option<String>,
     kills: Vec<i64>,
     events: Vec<(EventKind, i64)>,
     post_secs: u32,
@@ -264,7 +264,7 @@ pub(super) fn save_clip_immediate_named(
         let safe_game = rewarp::library::sanitize_filename(&game_name);
         let game_dir = PathBuf::from(&cfg.clips_folder).join(&safe_game);
         let files = parts.len();
-        let tag = map.as_ref().map_or_else(String::new, |m| format!(" {}", rewarp::library::sanitize_filename(m)));
+        let tag = place.as_ref().map_or_else(String::new, |m| format!(" {}", rewarp::library::sanitize_filename(m)));
         for (i, trimmed) in parts.into_iter().enumerate() {
             // A trigger clip is named and dated by the save, not the trimmed
             // footage time; a manual clip keeps the footage's time.

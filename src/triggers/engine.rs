@@ -35,6 +35,8 @@ pub struct Hit {
     pub round: Option<i32>,
     /// The map of the game, when it said one; it goes into the clip's name.
     pub map: Option<String>,
+    /// The game mode, when it said one; it goes into the clip's name too.
+    pub mode: Option<String>,
 }
 
 /// What happened at a moment, for the clip's timeline: a kind and its time in
@@ -120,6 +122,7 @@ impl Engine {
                 kind: HitKind::Mic,
                 round: None,
                 map: None,
+                mode: None,
             });
         }
         None
@@ -154,6 +157,7 @@ impl Engine {
                             kind: HitKind::Kill,
                             round: self.watcher.round(),
                             map: self.watcher.map(),
+                            mode: self.watcher.mode(),
                         });
                         // Kills mark the timeline only when their rule is on.
                         events.push(TimedEvent { kind: EventKind::Kill, at_unix: now });
@@ -168,6 +172,7 @@ impl Engine {
                             kind: HitKind::Death,
                             round: self.watcher.round(),
                             map: self.watcher.map(),
+                            mode: self.watcher.mode(),
                         });
                     }
                     // A death marks the timeline even when no death clip is
@@ -229,6 +234,7 @@ impl Engine {
                     kind: HitKind::Marker,
                     round: None,
                     map: None,
+                    mode: None,
                 });
             }
         }

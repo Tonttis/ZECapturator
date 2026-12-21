@@ -1,3 +1,6 @@
+- Timeline marks sit on the timeline bar now, bigger, and side by side when two moments happen together — each with its own name
+- Sound that dies on the chosen device is recorded from the device it actually plays on, so clips keep their audio
+- Clips are named with the game mode: comp, wingman, premiere, or a community mode's own name
 - Timeline marks land in the clip at last: the clip's own start was never subtracted, so every mark fell outside it
 - Timeline marks now land where their footage lands, even after a pause in the recording
 - A sound stream that stopped delivering is noticed and opened again

@@ -55,6 +55,10 @@ pub struct ProviderNode {
 pub struct MapNode {
     #[serde(default)]
     pub name: String,
+    /// The game mode: "competitive", "wingman", "custom", or a community
+    /// mode's own name. It goes into the clip's name.
+    #[serde(default)]
+    pub mode: String,
     #[serde(default)]
     pub round: i32,
 }
@@ -150,6 +154,8 @@ pub struct MatchStatsNode {
 pub struct Watcher {
     seen: usize,
     last_map: Option<String>,
+    /// The game mode of the last push that named one.
+    last_mode: Option<String>,
     round: Option<i32>,
     last_kills: i32,
     last_deaths: i32,
@@ -197,6 +203,10 @@ impl Watcher {
         let map = payload.map.as_ref().map(|m| m.name.clone());
         let seed = self.seen == 0 || map != self.last_map;
         self.last_map = map;
+        // The mode travels with the map; a push without one keeps the last.
+        if let Some(mode) = payload.map.as_ref().map(|m| m.mode.as_str()).filter(|m| !m.is_empty()) {
+            self.last_mode = Some(mode.to_owned());
+        }
         // The round counter lives in the map section: rounds already finished,
         // going up as soon as a round ends. A push without a map keeps the last
         // known one; the round ends only when the game says a different one.
@@ -319,6 +329,11 @@ impl Watcher {
     /// The map of the last push, when the game said one.
     pub fn map(&self) -> Option<String> {
         self.last_map.clone()
+    }
+
+    /// The game mode of the last push, when the game said one.
+    pub fn mode(&self) -> Option<String> {
+        self.last_mode.clone()
     }
 }
 

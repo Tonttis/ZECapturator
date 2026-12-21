@@ -18,7 +18,7 @@ use windows::Win32::Media::Audio::{
 use windows::Win32::System::Com::{CoTaskMemFree, IAgileObject, IAgileObject_Impl, CLSCTX_ALL};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForSingleObject};
 
-use super::devices::{find, with_enumerator, Way};
+use super::devices::{find, find_by_id, with_enumerator, Way};
 use crate::mf::Com;
 
 /// How much Windows keeps for us, in 100 ns: 200 ms, for when the PC is busy.
@@ -63,6 +63,17 @@ impl SoundStream {
     pub(super) fn of_output(chosen: &str) -> Option<Self> {
         with_enumerator(|e| unsafe {
             let device = find(e, Way::Out, chosen)?;
+            let client = device.Activate(CLSCTX_ALL, None).ok()?;
+            logged("output", Self::start(client, 2, AUDCLNT_STREAMFLAGS_LOOPBACK))
+        })
+    }
+
+    /// Everything playing on the endpoint with this id. The chosen device can
+    /// stay silent although the sound plays on another one (a virtual mixer, a
+    /// device switch); a loopback opened there hears it.
+    pub(super) fn of_output_id(id: &str) -> Option<Self> {
+        with_enumerator(|e| unsafe {
+            let device = find_by_id(e, Way::Out, id)?;
             let client = device.Activate(CLSCTX_ALL, None).ok()?;
             logged("output", Self::start(client, 2, AUDCLNT_STREAMFLAGS_LOOPBACK))
         })

@@ -24,7 +24,7 @@ pub use stream::SoundStream;
 
 use devices::{wanted, Way};
 use routing::{GameRoute, Plan};
-use sessions::{app_names, expected_peak, scan_sessions, Fix, SessionScan, SilenceWatch};
+use sessions::{app_names, expected_peak, loudest_device, scan_sessions, Fix, SessionScan, SilenceWatch};
 use track::{Clock, Track};
 
 /// Pause between tries to open a device that does not work.
@@ -43,12 +43,19 @@ pub fn enumerate_active_audio_apps() -> Vec<String> {
 struct Device {
     /// As chosen in the settings.
     chosen: String,
+    /// The endpoint really recorded on; it can be another one than the chosen,
+    /// when the sound plays there and the chosen stays silent.
     id: Option<String>,
+    /// The held endpoint is not the chosen one, on purpose.
+    followed: bool,
 }
 
 impl Device {
-    fn changed(&self, chosen: &str, now: &Option<String>) -> bool {
-        self.chosen != chosen || (self.id.is_some() && now.is_some() && self.id != *now)
+    /// Whether the recording must move: the choice changed, or the endpoint
+    /// held is not the one the choice resolves to and we do not hold another
+    /// one on purpose.
+    fn reopen(&self, chosen: &str, now: &Option<String>) -> bool {
+        self.chosen != chosen || (!self.followed && self.id.is_some() && now.is_some() && self.id != *now)
     }
 }
 
@@ -67,6 +74,12 @@ pub struct AudioCaptureManager {
     bound_route: Option<GameRoute>,
     output: Device,
     input: Device,
+    /// The game track holds another endpoint than the chosen one, because the
+    /// sound plays there and the chosen stays silent.
+    following: bool,
+    /// Game sound packets since the last health line.
+    game_pkts: u64,
+    health_at: Option<Instant>,
     silence: SilenceWatch,
     game_heard: bool,
     /// Programs that could not be recorded, and when.
@@ -94,6 +107,9 @@ impl Default for AudioCaptureManager {
             bound_route: None,
             output: Device::default(),
             input: Device::default(),
+            following: false,
+            game_pkts: 0,
+            health_at: None,
             silence: SilenceWatch::default(),
             game_heard: false,
             failed: Vec::new(),
@@ -150,6 +166,9 @@ impl AudioCaptureManager {
         self.bound_route = None;
         self.output = Device::default();
         self.input = Device::default();
+        self.following = false;
+        self.game_pkts = 0;
+        self.health_at = None;
         self.game_heard = false;
     }
 
@@ -187,6 +206,13 @@ impl AudioCaptureManager {
         if stalled {
             crate::log::warn("sound", "the sound went quiet and is being opened again");
         }
+        // A line now and then, so a session that hears nothing says why.
+        if self.plan.is_some() && self.health_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+            let held = if self.following { ", on the device the sound plays on" } else { "" };
+            crate::log::info("sound", &format!("sound health: {} game packets in the last 30 s{held}", self.game_pkts));
+            self.game_pkts = 0;
+            self.health_at = Some(Instant::now());
+        }
         let mic_lost = self.mic.as_ref().is_some_and(|s| s.lost);
         let any_lost = mic_lost || stalled || [&self.game, &self.voice, &self.music].iter().any(|t| t.lost());
         // Only when programs are recorded one by one does a new one need to be
@@ -211,11 +237,11 @@ impl AudioCaptureManager {
         record_programs(&mut self.music, &plan.music, &mut self.failed);
 
         let mic = wanted(Way::In, &cfg.mic_device);
-        if mic_lost || self.input.changed(&cfg.mic_device, &mic) || (self.mic.is_none() && retry) {
+        if mic_lost || self.input.reopen(&cfg.mic_device, &mic) || (self.mic.is_none() && retry) {
             // Closed first: some drivers allow one stream at a time.
             self.mic = None;
             self.mic = SoundStream::of_microphone(&cfg.mic_device);
-            self.input = Device { chosen: cfg.mic_device.clone(), id: mic };
+            self.input = Device { chosen: cfg.mic_device.clone(), id: mic, followed: false };
             self.opened_at = Some(Instant::now());
         }
         self.plan = Some(plan);
@@ -241,7 +267,7 @@ impl AudioCaptureManager {
         let output = wanted(Way::Out, &cfg.game_audio_device);
         if fix == Fix::None
             && !self.game.lost()
-            && !self.output.changed(&cfg.game_audio_device, &output)
+            && !self.output.reopen(&cfg.game_audio_device, &output)
             && self.bound_route.as_ref() == Some(&route)
             && !(self.game.streams.is_empty() && retry)
         {
@@ -270,12 +296,33 @@ impl AudioCaptureManager {
             self.fell_back = true;
             route = GameRoute::Everything;
         }
-        self.output = Device { chosen: cfg.game_audio_device.clone(), id: None };
+        self.output = Device { chosen: cfg.game_audio_device.clone(), id: None, followed: false };
         if route == GameRoute::Everything {
+            // The chosen device can stay silent although the sound plays on
+            // another endpoint — a virtual mixer, a device switch. A loopback
+            // there hears nothing and reopening the same dead device never
+            // helps; follow the endpoint the programs play on. Only once the
+            // held one has proven silent, so a fresh start does not chase
+            // whatever plays somewhere else.
+            let silent = self.game.lost() || fix == Fix::Reopen || self.silence.gave_up();
+            let followed =
+                silent.then(|| loudest_device(playing, output.as_deref())).flatten();
             self.game.streams.clear();
-            self.game.streams.extend(SoundStream::of_output(&cfg.game_audio_device));
+            let mut opened = None;
+            if let Some(id) = followed.as_deref() {
+                opened = SoundStream::of_output_id(id);
+                if opened.is_some() {
+                    crate::log::info("sound", "the sound plays on another device; recording there");
+                    self.following = true;
+                }
+            }
+            if opened.is_none() {
+                self.following = false;
+                opened = SoundStream::of_output(&cfg.game_audio_device);
+            }
+            self.game.streams.extend(opened);
             if !self.game.streams.is_empty() {
-                self.output.id = output;
+                self.output.id = if self.following { followed } else { output };
             }
         }
         self.bound_route = Some(route);
@@ -300,6 +347,9 @@ impl AudioCaptureManager {
         let mut packets = Vec::with_capacity(4);
         let game = self.game.read(cfg.game_audio_volume, now);
         self.game_heard |= game.as_ref().is_some_and(|p| p.data.read().is_ok_and(|pcm| pcm.iter().any(|b| *b != 0)));
+        if game.is_some() {
+            self.game_pkts += 1;
+        }
         packets.extend(game);
         // Only open when they are wanted.
         packets.extend(self.voice.read(cfg.voice_audio_volume, now));

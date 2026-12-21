@@ -99,6 +99,31 @@ unsafe fn scan_device(dev: &IMMDevice, out: &mut Vec<(u32, bool, f32, String)>) 
     Ok(())
 }
 
+/// The endpoint the sound plays on: the device with the most active programs,
+/// the loudest one breaking a tie. `except` is skipped — the device we already
+/// hold; empty ids are skipped too. `None` when nothing plays anywhere.
+pub(super) fn loudest_device(scan: &[SessionScan], except: Option<&str>) -> Option<String> {
+    let mut best: Option<(String, usize, f32)> = None;
+    for s in scan.iter().filter(|s| s.active && !s.device.is_empty()) {
+        if except.is_some_and(|e| e == s.device.as_str()) {
+            continue;
+        }
+        let count = count_of(scan, &s.device);
+        let better = match best {
+            None => true,
+            Some((_, n, peak)) => count > n || (count == n && s.peak > peak),
+        };
+        if better {
+            best = Some((s.device.clone(), count, s.peak));
+        }
+    }
+    best.map(|(id, _, _)| id)
+}
+
+fn count_of(scan: &[SessionScan], device: &str) -> usize {
+    scan.iter().filter(|s| s.active && s.device == device).count()
+}
+
 /// The loudest program the game track should contain. `device` is the one
 /// recorded when the whole system is.
 pub(super) fn expected_peak(scan: &[SessionScan], route: &GameRoute, device: Option<&str>) -> f32 {
@@ -127,6 +152,8 @@ pub(super) enum Fix {
 pub(super) struct SilenceWatch {
     silent_checks: u32,
     reopened: u32,
+    /// Reopening stopped helping: the track may hold another endpoint.
+    gave_up: bool,
     whole_system_until: Option<Instant>,
 }
 
@@ -142,6 +169,11 @@ impl SilenceWatch {
         self.whole_system_until.is_some_and(|t| Instant::now() < t)
     }
 
+    /// Reopening the same device stopped helping while sound plays elsewhere.
+    pub(super) fn gave_up(&self) -> bool {
+        self.gave_up
+    }
+
     pub(super) fn use_whole_system(&mut self) {
         self.silent_checks = 0;
         self.whole_system_until = Some(Instant::now() + Self::WHOLE_SYSTEM_FOR);
@@ -150,7 +182,7 @@ impl SilenceWatch {
     /// `heard`: the track had sound since the last check.
     pub(super) fn check(&mut self, expected: f32, heard: bool, per_program: bool) -> Fix {
         if heard {
-            (self.silent_checks, self.reopened) = (0, 0);
+            (self.silent_checks, self.reopened, self.gave_up) = (0, 0, false);
             return Fix::None;
         }
         if expected < Self::AUDIBLE {
@@ -167,7 +199,12 @@ impl SilenceWatch {
         }
         // Copy-protected sound stays silent however often it is reopened.
         self.reopened += 1;
-        if self.reopened > Self::MAX_REOPENS { Fix::None } else { Fix::Reopen }
+        if self.reopened > Self::MAX_REOPENS {
+            self.gave_up = true;
+            Fix::None
+        } else {
+            Fix::Reopen
+        }
     }
 }
 
@@ -279,6 +316,136 @@ mod tests {
             assert_eq!(w.check(0.8, true, true), Fix::None);
         }
         assert!(!w.whole_system());
+    }
+
+    /// Prints where the sound goes: the default output of every role, every
+    /// output by id, and the programs playing on which id.
+    /// `cargo test --lib live_endpoint_map -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_endpoint_map() {
+        println!("role defaults (console, multimedia, communications):");
+        for (name, id) in super::super::devices::role_defaults() {
+            println!("  {name}  [{id}]");
+        }
+        println!("outputs:");
+        for (name, id) in super::super::devices::outputs() {
+            println!("  {name}  [{id}]");
+        }
+        println!("programs playing:");
+        for s in scan_sessions() {
+            println!("  {} active={} peak={:.3} device=[{}]", s.exe_name, s.active, s.peak, s.device);
+        }
+    }
+
+    #[test]
+    fn the_device_the_sound_plays_on_is_found() {
+        let on = |pid, active, peak, device: &str| SessionScan { active, peak, device: device.to_owned(), ..SessionScan::of(pid, "") };
+        let scan = [on(1, true, 0.5, "chosen"), on(2, true, 0.9, "other"), on(3, true, 0.4, "other")];
+        // Two programs play on "other"; the chosen one holds a single quiet one.
+        assert_eq!(loudest_device(&scan, Some("chosen")).as_deref(), Some("other"));
+        assert_eq!(loudest_device(&scan, None).as_deref(), Some("other"));
+        // Nothing active: no endpoint to follow.
+        let quiet = [on(1, false, 0.5, "chosen"), on(2, false, 0.9, "other")];
+        assert_eq!(loudest_device(&quiet, None), None);
+        // A tie on the count goes to the louder program.
+        let tie = [on(1, true, 0.2, "a"), on(2, true, 0.8, "b")];
+        assert_eq!(loudest_device(&tie, None).as_deref(), Some("b"));
+        // An empty id is no endpoint.
+        let empty = [on(1, true, 0.9, "")];
+        assert_eq!(loudest_device(&empty, None), None);
+    }
+
+    /// The chosen device stays silent although the sound plays on another:
+    /// the manager must follow it and record the sound. Needs a second output
+    /// device that plays nothing, and a helper process making sound on the
+    /// default one (our own session is not scanned).
+    /// `cargo test --lib live_sound_follows -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_sound_follows_where_the_sound_plays() {
+        let outputs = crate::audio::enumerate_output_devices();
+        let default = super::super::devices::wanted(super::super::devices::Way::Out, "");
+        // An output whose loopback brings nothing for two and a half seconds:
+        // dead, like a device the sound does not play on. Not the default — the
+        // helper makes its sound there. Virtual mixers and cables keep
+        // rendering silence and never stall, so they are left out; a physical
+        // endpoint with nothing on it is the honest dead one.
+        let is_virtual = |o: &str| {
+            o.contains("Sonar") || o.contains("VB-Audio") || o.contains("CABLE") || o.contains("VoiceMeeter") || o.contains("Streaming") || o.contains("Microphone")
+        };
+        let dead = |o: &str| {
+            let id = super::super::devices::wanted(super::super::devices::Way::Out, o);
+            id.is_some_and(|id| {
+                default.as_deref() != Some(id.as_str()) && {
+                    let mut stream = crate::audio::SoundStream::of_output(o);
+                    let Some(s) = &mut stream else { return false };
+                    let start = Instant::now();
+                    let mut brought = false;
+                    while start.elapsed() < Duration::from_millis(2500) {
+                        if !s.read(1.0).is_empty() {
+                            brought = true;
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    !brought
+                }
+            })
+        };
+        let silent = outputs
+            .iter()
+            .filter(|o| !o.contains("Default") && !is_virtual(o))
+            .find(|o| dead(o))
+            .or_else(|| outputs.iter().filter(|o| !o.contains("Default")).find(|o| dead(o)))
+            .cloned();
+        let Some(silent) = silent else {
+            println!("every output brings sound; there is nothing to follow");
+            return;
+        };
+        println!("holding the dead output {silent:?}");
+        // A helper plays on the default device: its own session is scanned,
+        // ours is not.
+        let helper = std::process::Command::new("powershell")
+            .args([
+                "-NonInteractive",
+                "-Command",
+                r#"$p = New-Object Media.SoundPlayer 'C:\Windows\Media\Alarm01.wav'; while ($true) { $p.PlaySync(); Start-Sleep -Milliseconds 100 }"#,
+            ])
+            .spawn();
+        let mut cfg = crate::config::AppConfig::default();
+        cfg.game_audio_device = silent.clone();
+        cfg.game_audio_volume = 100;
+        let mut m = super::super::AudioCaptureManager::new();
+        let start = Instant::now();
+        let mut packets = 0_u64;
+        let mut followed_packets = 0_u64;
+        let mut ever_followed = false;
+        while start.elapsed() < Duration::from_secs(20) {
+            m.refresh(&cfg);
+            if m.following {
+                ever_followed = true;
+            }
+            for p in m.read(&cfg, crate::win_ffi::qpc_now_100ns()) {
+                if p.track == crate::ring_buffer::PacketTrack::GameAudio {
+                    packets += 1;
+                    if m.following {
+                        followed_packets += 1;
+                    }
+                }
+            }
+            m.wait(16);
+        }
+        if let Ok(mut h) = helper {
+            let _ = h.kill();
+        }
+        println!(
+            "held {silent:?}, {packets} game packets ({followed_packets} while following), ever followed {ever_followed}"
+        );
+        // The held device brings nothing, so any sound must come from the
+        // endpoint the manager followed to.
+        assert!(ever_followed, "the manager should follow the device the sound plays on");
+        assert!(followed_packets > 0, "the followed device should bring sound");
     }
 
     #[test]

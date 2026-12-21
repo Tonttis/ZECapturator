@@ -126,6 +126,48 @@ pub(super) fn wanted(way: Way, chosen: &str) -> Option<String> {
     with_enumerator(|e| id_of(&find(e, way, chosen)?))
 }
 
+/// The default output of each role — console, multimedia, communications — by
+/// name and id. They can be different devices; diagnostics and the record need
+/// to see that.
+#[cfg(test)]
+pub(super) fn role_defaults() -> Vec<(String, String)> {
+    with_enumerator(|e| unsafe {
+        let roles = [eConsole, eMultimedia, eCommunications];
+        Some(
+            roles
+                .iter()
+                .filter_map(|r| e.GetDefaultAudioEndpoint(eRender, *r).ok())
+                .map(|d| (name_of(&d), id_of(&d).unwrap_or_default()))
+                .collect::<Vec<(String, String)>>(),
+        )
+    })
+    .unwrap_or_default()
+}
+
+/// Every output by name and id.
+#[cfg(test)]
+pub(super) fn outputs() -> Vec<(String, String)> {
+    with_enumerator(|e| {
+        Some(
+            list(e, Way::Out)
+                .into_iter()
+                .map(|(d, name)| (name, id_of(&d).unwrap_or_default()))
+                .collect::<Vec<(String, String)>>(),
+        )
+    })
+    .unwrap_or_default()
+}
+
+/// The device with exactly this id, when it is still there. Sound can move to
+/// another endpoint while we hold the old one; this is how we follow it.
+pub(super) fn find_by_id(e: &IMMDeviceEnumerator, way: Way, id: &str) -> Option<IMMDevice> {
+    let id = id.trim();
+    if id.is_empty() {
+        return None;
+    }
+    list(e, way).into_iter().find(|(d, _)| id_of(d).is_some_and(|d| d == id)).map(|(d, _)| d)
+}
+
 fn best_match(names: &[&str], chosen: &str) -> Option<usize> {
     let chosen = chosen.to_lowercase();
     let names: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();

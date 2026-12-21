@@ -155,26 +155,30 @@ fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect
         let x = hit.left() + frac_of(*m) * hit.width();
         ui.painter().rect_filled(Rect::from_center_size(Pos2::new(x, y), Vec2::new(3.0, 11.0)), Rounding::same(1.5), Color32::WHITE);
     }
-    // The moments of the clip, as icons on the line.
-    let shown: Vec<(EventKind, f32)> = events.iter().copied().filter(|(_, t)| (t_min..=t_max).contains(t)).collect();
-    for (kind, t) in &shown {
-        let center = Pos2::new(at(*t), y);
-        ui.painter().circle_filled(center, EVENT_DOT_R, Color32::from_black_alpha(150));
-        icons::paint(ui.painter(), center, event_icon(*kind), EVENT_ICON, Color32::WHITE);
-    }
-    // The name of the icon under the pointer, above the line.
-    if resp.hovered() && !resp.dragged() {
-        if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
-            if let Some((kind, t)) = shown.iter().find(|(_, t)| (at(*t) - ptr.x).abs() <= EVENT_HIT_PX) {
-                let label = tr_ui(event_label(*kind));
-                let g = ui.painter().layout_no_wrap(label.to_owned(), text::label(), Color32::WHITE);
-                let center = Pos2::new(at(*t), y - EVENT_DOT_R - 4.0 - g.size().y / 2.0);
-                ui.painter().rect_filled(
-                    Rect::from_center_size(center, g.size() + Vec2::splat(8.0)),
-                    Rounding::same(radius::SM),
-                    Color32::from_black_alpha(170),
-                );
-                ui.painter().text(center, egui::Align2::CENTER_CENTER, label, text::label(), Color32::WHITE);
+    // The moments of the clip, as icons on the line — only in fullscreen,
+    // where there is no trim strip below the video to carry them. In the
+    // windowed viewer the timeline bar below the video shows them, larger.
+    if state.modal_fullscreen {
+        let shown: Vec<(EventKind, f32)> = events.iter().copied().filter(|(_, t)| (t_min..=t_max).contains(t)).collect();
+        for (kind, t) in &shown {
+            let center = Pos2::new(at(*t), y);
+            ui.painter().circle_filled(center, EVENT_DOT_R, Color32::from_black_alpha(150));
+            icons::paint(ui.painter(), center, event_icon(*kind), EVENT_ICON, Color32::WHITE);
+        }
+        // The name of the icon under the pointer, above the line.
+        if resp.hovered() && !resp.dragged() {
+            if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
+                if let Some((kind, t)) = shown.iter().find(|(_, t)| (at(*t) - ptr.x).abs() <= EVENT_HIT_PX) {
+                    let label = tr_ui(event_label(*kind));
+                    let g = ui.painter().layout_no_wrap(label.to_owned(), text::label(), Color32::WHITE);
+                    let center = Pos2::new(at(*t), y - EVENT_DOT_R - 4.0 - g.size().y / 2.0);
+                    ui.painter().rect_filled(
+                        Rect::from_center_size(center, g.size() + Vec2::splat(8.0)),
+                        Rounding::same(radius::SM),
+                        Color32::from_black_alpha(170),
+                    );
+                    ui.painter().text(center, egui::Align2::CENTER_CENTER, label, text::label(), Color32::WHITE);
+                }
             }
         }
     }
@@ -189,7 +193,7 @@ fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect
 }
 
 /// The icon a timeline moment gets.
-fn event_icon(kind: EventKind) -> &'static str {
+pub(super) fn event_icon(kind: EventKind) -> &'static str {
     match kind {
         EventKind::Kill => icons::KILL,
         EventKind::Death => icons::DEATH,
@@ -211,7 +215,7 @@ fn event_icon(kind: EventKind) -> &'static str {
 }
 
 /// What the icon is called, for the name above the line.
-fn event_label(kind: EventKind) -> &'static str {
+pub(super) fn event_label(kind: EventKind) -> &'static str {
     match kind {
         EventKind::Kill => "Kill",
         EventKind::Death => "Death",

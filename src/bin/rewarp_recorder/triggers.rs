@@ -232,6 +232,8 @@ struct PendingBatch {
     round: Option<i32>,
     /// The map of the game, when it said one; it goes into the clip's name.
     map: Option<String>,
+    /// The game mode, when it said one; it goes into the clip's name too.
+    mode: Option<String>,
     /// When each kill of the batch happened, to trim the idle around them.
     kills: Vec<i64>,
 }
@@ -333,6 +335,7 @@ fn place_hit(q: &mut VecDeque<PendingBatch>, hit: &Hit, post: u32, cooldown: i64
         post,
         round: hit.round,
         map: hit.map.clone(),
+        mode: hit.mode.clone(),
         kills: if hit.kind == HitKind::Kill { vec![now] } else { Vec::new() },
     });
 }
@@ -376,14 +379,40 @@ fn is_due(b: &PendingBatch, instant: Instant, unix: i64) -> bool {
         && (unix - b.last_unix > ROUND_GAP_SECS || unix - b.first_unix() > AGE_CAP_SECS)
 }
 
+/// The place a clip is named after: the map, with the game mode behind it when
+/// the game said one — "de_mirage comp", "de_blitz wingman". Either alone, or
+/// neither.
+fn place_of(map: Option<&str>, mode: Option<&str>) -> Option<String> {
+    let mode = mode.map(short_mode).filter(|m| !m.is_empty());
+    let map = map.map(str::trim).filter(|m| !m.is_empty());
+    match (map, mode) {
+        (Some(m), Some(mo)) => Some(format!("{m} {mo}")),
+        (Some(m), None) => Some(m.to_owned()),
+        (None, Some(mo)) => Some(mo),
+        (None, None) => None,
+    }
+}
+
+/// The game mode as a short name for the clip: "competitive" becomes "comp".
+/// A mode the game names itself — a community mode — travels as it is.
+fn short_mode(mode: &str) -> String {
+    let m = mode.trim();
+    match m.to_ascii_lowercase().as_str() {
+        "competitive" => "comp".to_owned(),
+        "premier" | "premieres" => "premiere".to_owned(),
+        _ => m.to_owned(),
+    }
+}
+
 /// Names and saves one batch: kills by their count, deaths and markers by name.
 fn save_trigger_batch(core: &Arc<Mutex<DaemonCore>>, batch: &PendingBatch) {
     let name = match batch.kind {
         HitKind::Kill => multikill_name(batch.count).to_owned(),
         HitKind::Death | HitKind::Marker | HitKind::Mic => batch.what.clone(),
     };
-    let title = match &batch.map {
-        Some(m) => format!("{name} ({m})"),
+    let place = place_of(batch.map.as_deref(), batch.mode.as_deref());
+    let title = match &place {
+        Some(p) => format!("{name} ({p})"),
         None => name,
     };
     let chime = match (batch.kind, batch.count) {
@@ -414,7 +443,7 @@ fn save_trigger_batch(core: &Arc<Mutex<DaemonCore>>, batch: &PendingBatch) {
     // The moments near the kills go with the clip: the trim stamps the ones
     // that land in what it keeps into the clip's timeline.
     let events = timeline_events();
-    if let Err(e) = trigger_save_clip_event(core, batch.post, &title, chime, batch.map.as_deref(), &batch.kills, &events) {
+    if let Err(e) = trigger_save_clip_event(core, batch.post, &title, chime, place.as_deref(), &batch.kills, &events) {
         rewarp::log::warn("triggers", &format!("clip not saved: {e}"));
     }
 }
@@ -475,6 +504,55 @@ mod tests {
         serde_json::from_value(value).unwrap()
     }
 
+    #[test]
+    fn clips_are_named_with_map_and_mode() {
+        // The mode behind the map, in short names.
+        assert_eq!(place_of(Some("de_mirage"), Some("competitive")).as_deref(), Some("de_mirage comp"));
+        assert_eq!(place_of(Some("de_blitz"), Some("wingman")).as_deref(), Some("de_blitz wingman"));
+        assert_eq!(place_of(Some("de_mirage"), Some("premier")).as_deref(), Some("de_mirage premiere"));
+        // A community mode travels as the game names it.
+        assert_eq!(place_of(Some("de_rush"), Some("!rush!")).as_deref(), Some("de_rush !rush!"));
+        // Either alone, or neither.
+        assert_eq!(place_of(Some("de_mirage"), None).as_deref(), Some("de_mirage"));
+        assert_eq!(place_of(None, Some("competitive")).as_deref(), Some("comp"));
+        assert_eq!(place_of(None, None), None);
+        assert_eq!(place_of(Some("  "), Some("  ")), None);
+    }
+
+    /// The game mode a push carries reaches the clip's name, through the
+    /// engine's hit.
+    #[test]
+    fn the_game_mode_reaches_the_clip_name() {
+        let rules = [rewarp::triggers::TriggerRule {
+            game: rewarp::triggers::CS2_GAME.to_owned(),
+            kill: true,
+            death: false,
+        }];
+        let mut engine = rewarp::triggers::engine::Engine::new(&rules);
+        let push = |kills: i32| {
+            serde_json::from_value(serde_json::json!({
+                "provider": { "steamid": "76561198000000000" },
+                "map": { "name": "de_mirage", "mode": "competitive", "round": 0 },
+                "player": {
+                    "steamid": "76561198000000000",
+                    "state": { "health": 100 },
+                    "match_stats": { "kills": kills, "deaths": 0 },
+                },
+            }))
+            .unwrap()
+        };
+        engine.observe(&push(0)); // seed
+        let out = engine.observe(&push(1)); // the kill
+        let hit = out
+            .hits
+            .iter()
+            .find(|h| h.kind == rewarp::triggers::engine::HitKind::Kill)
+            .expect("a kill hit");
+        assert_eq!(hit.map.as_deref(), Some("de_mirage"));
+        assert_eq!(hit.mode.as_deref(), Some("competitive"));
+        assert_eq!(place_of(hit.map.as_deref(), hit.mode.as_deref()).as_deref(), Some("de_mirage comp"));
+    }
+
     /// The whole chain a real kill walks: the engine sees it, the timeline keeps
     /// it, and the trim stamps it into the clip it lands in. A link missing here
     /// is what left clips without marks.
@@ -529,6 +607,7 @@ mod tests {
             kind: HitKind::Kill,
             round: None,
             map: None,
+            mode: None,
         }
     }
 
@@ -572,6 +651,7 @@ mod tests {
             kind: HitKind::Death,
             round: None,
             map: None,
+            mode: None,
         };
         place_hit(&mut q, &death, 5, 20, 0, i32::MIN, 102);
         assert_eq!(q.len(), 2);
@@ -590,6 +670,7 @@ mod tests {
             kind: HitKind::Death,
             round: None,
             map: None,
+            mode: None,
         };
         // A death 5 s after the last clip (wait 20 s) is held.
         place_hit(&mut q, &death, 5, 20, 105, i32::MIN, 110);

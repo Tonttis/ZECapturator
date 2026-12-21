@@ -2,6 +2,8 @@
 //! size of the result, and the film strip with two handles.
 
 use super::*;
+use rewarp::clip_event::EventKind;
+use rewarp::ui_kit::icons;
 use rewarp::ui_kit::theme::{color, radius, space, text};
 
 pub(super) const INFO_H: f32 = 28.0;
@@ -13,6 +15,36 @@ const HANDLE_W: f32 = 12.0;
 const CUT_SHADE: Color32 = Color32::from_black_alpha(165);
 /// How close to a handle a press still grabs it.
 const GRAB_PX: f32 = 16.0;
+/// The dark dot behind a timeline icon, so it reads over any footage. Bigger
+/// than on the player line: the strip is the roomier timeline.
+const EVENT_DOT_R: f32 = 12.0;
+/// The size of the timeline icon itself.
+const EVENT_ICON: f32 = 17.0;
+/// How close two icons may sit before they are spread apart.
+const EVENT_SPACING: f32 = 30.0;
+/// How close the pointer must be to an icon for its name and for a click.
+const EVENT_HIT_PX: f32 = 15.0;
+
+/// Spreads icon positions that would overlap: icons closer than `spacing` are
+/// fanned out around their middle, so two moments at the same time — a kill
+/// and the MVP of the round — both stay visible. The input is sorted by x.
+fn fan_out(xs: &[f32], spacing: f32) -> Vec<f32> {
+    let mut out = Vec::with_capacity(xs.len());
+    let mut i = 0;
+    while i < xs.len() {
+        let mut j = i;
+        while j + 1 < xs.len() && xs[j + 1] - xs[j] < spacing {
+            j += 1;
+        }
+        let n = j - i + 1;
+        let center = (xs[i] + xs[j]) / 2.0;
+        for k in 0..n {
+            out.push(center + (k as f32 - (n - 1) as f32 / 2.0) * spacing);
+        }
+        i = j + 1;
+    }
+    out
+}
 
 /// What a drag on the strip moves.
 #[derive(Clone, Copy, PartialEq)]
@@ -75,6 +107,23 @@ fn trim_strip(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &Modal
     let resp = ui.interact(rect, Id::new(("trim_strip", clip.id)), Sense::click_and_drag());
     let inner = rect.shrink2(Vec2::new(HANDLE_W, 0.0));
     let x_at = |t: f32| inner.left() + (t / dur).clamp(0.0, 1.0) * inner.width();
+    // The moments of the clip, laid out along the strip: icons that would
+    // overlap are spread apart so every one stays visible — a kill and the MVP
+    // of the same moment sit side by side, each with its own name.
+    let mut timed: Vec<(EventKind, f32)> = state.open_clip_events();
+    timed.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let xs: Vec<f32> = timed.iter().map(|(_, t)| x_at(*t)).collect();
+    let placed: Vec<(EventKind, f32, f32)> = timed
+        .into_iter()
+        .zip(fan_out(&xs, EVENT_SPACING))
+        .map(|((kind, t), x)| (kind, t, x))
+        .collect();
+    let icon_at = |x: f32| {
+        placed
+            .iter()
+            .filter(|(_, _, ix)| (*ix - x).abs() <= EVENT_HIT_PX)
+            .min_by(|a, b| (a.2 - x).abs().total_cmp(&(b.2 - x).abs()))
+    };
     // A handle sits just outside the part it keeps.
     let start_c = |s: &RewarpUiState| x_at(s.trim_start_secs) - HANDLE_W / 2.0;
     let end_c = |s: &RewarpUiState| x_at(s.trim_end_secs) + HANDLE_W / 2.0;
@@ -113,8 +162,10 @@ fn trim_strip(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &Modal
             let t = if grab == Grab::Playhead { t } else { snap_secs_to_playhead(t, snap_to, inner.width() / dur.max(0.001)) };
             drag_to(state, f, grab, t);
         } else if resp.clicked() {
-            // A plain click only seeks; trimming takes a drag.
-            drag_to(state, f, Grab::Playhead, t_at(p.x));
+            // A click on an icon seeks to that moment; elsewhere it seeks to
+            // the clicked time. Trimming takes a drag, not a click.
+            let t = icon_at(p.x).map_or_else(|| t_at(p.x), |&(_, t, _)| t);
+            drag_to(state, f, Grab::Playhead, t);
         }
     }
 
@@ -122,6 +173,13 @@ fn trim_strip(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &Modal
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(radius::MD), color::RAISED);
     state.film.paint(p, inner, l.modal_thumb.as_ref(), f.now_secs);
+    // The moments of the clip, as icons on the strip. They sit under the cut
+    // shade, so a moment trimmed away dims with its footage.
+    for (kind, _, x) in &placed {
+        let center = Pos2::new(*x, rect.center().y);
+        p.circle_filled(center, EVENT_DOT_R, Color32::from_black_alpha(150));
+        icons::paint(p, center, super::controls::event_icon(*kind), EVENT_ICON, Color32::WHITE);
+    }
     // What gets cut is dark; what stays sits in a white frame.
     for cut in [Rect::from_min_max(rect.min, Pos2::new(sx, rect.bottom())), Rect::from_min_max(Pos2::new(ex, rect.top()), rect.max)] {
         p.rect_filled(cut, Rounding::same(radius::MD), CUT_SHADE);
@@ -154,16 +212,21 @@ fn trim_strip(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, l: &Modal
         let (c, t) = if grab == Grab::Start { (start_c(state), state.trim_start_secs) } else { (end_c(state), state.trim_end_secs) };
         time_bubble(ui, Pos2::new(c, rect.top() - 6.0), t);
     }
-    // Hovering shows the frame under the pointer, with a thin line there.
+    // Hovering shows the frame under the pointer, with a thin line there — or
+    // the name of a timeline icon under the pointer.
     let pretend = crate::dev::strip_hover().map(|k| Pos2::new(inner.left() + k * inner.width(), rect.center().y));
     if !moving && (resp.hovered() || pretend.is_some()) {
         if let Some(pp) = pretend.or(resp.hover_pos()).filter(|pp| grab_at(state, pp.x) == Grab::Playhead) {
-            ui.painter().rect_filled(
-                Rect::from_center_size(Pos2::new(pp.x, rect.center().y), Vec2::new(1.0, rect.height() - 4.0)),
-                Rounding::ZERO,
-                Color32::from_white_alpha(150),
-            );
-            scrub::hover_card(ui, state, f, rect, pp.x, t_at(pp.x), 0.0);
+            if let Some(&(kind, _, ix)) = icon_at(pp.x) {
+                icon_name(ui, Pos2::new(ix, rect.top()), tr_ui(super::controls::event_label(kind)));
+            } else {
+                ui.painter().rect_filled(
+                    Rect::from_center_size(Pos2::new(pp.x, rect.center().y), Vec2::new(1.0, rect.height() - 4.0)),
+                    Rounding::ZERO,
+                    Color32::from_white_alpha(150),
+                );
+                scrub::hover_card(ui, state, f, rect, pp.x, t_at(pp.x), 0.0);
+            }
         }
     }
     let over_handle = resp.hover_pos().is_some_and(|pp| grab_at(state, pp.x) != Grab::Playhead);
@@ -196,4 +259,35 @@ fn time_bubble(ui: &Ui, bottom: Pos2, t: f32) {
     let r = Rect::from_min_size(bottom - Vec2::new(g.size().x / 2.0 + 8.0, g.size().y + 8.0), g.size() + Vec2::new(16.0, 8.0));
     p.rect_filled(r, Rounding::same(radius::SM), color::POPOVER);
     p.galley(r.center() - g.size() / 2.0, g, color::TEXT);
+}
+
+/// The name of a timeline icon, shown above the strip under the pointer.
+fn icon_name(ui: &Ui, above: Pos2, label: &str) {
+    let p = ui.ctx().layer_painter(egui::LayerId::new(Order::Tooltip, Id::new("trim_icon_name")));
+    let g = p.layout_no_wrap(label.to_owned(), text::label(), color::TEXT);
+    let r = Rect::from_min_size(above - Vec2::new(g.size().x / 2.0 + 8.0, g.size().y + 8.0), g.size() + Vec2::new(16.0, 8.0));
+    p.rect_filled(r, Rounding::same(radius::SM), color::POPOVER);
+    p.galley(r.center() - g.size() / 2.0, g, color::TEXT);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_icons_are_spread_apart() {
+        // A kill and the MVP of the same moment: both stay visible, side by
+        // side around their shared spot.
+        let laid = fan_out(&[100.0, 100.0, 300.0], 30.0);
+        assert_eq!(laid, [85.0, 115.0, 300.0]);
+        // Three at one spot spread evenly around it.
+        let three = fan_out(&[50.0, 50.0, 50.0], 20.0);
+        assert_eq!(three, [30.0, 50.0, 70.0]);
+        // Icons far apart keep their place.
+        let apart = fan_out(&[0.0, 100.0, 200.0], 30.0);
+        assert_eq!(apart, [0.0, 100.0, 200.0]);
+        // Just under the spacing counts as overlapping; just over does not.
+        assert_eq!(fan_out(&[100.0, 110.0], 30.0), [90.0, 120.0]);
+        assert_eq!(fan_out(&[100.0, 131.0], 30.0), [100.0, 131.0]);
+    }
 }

@@ -606,6 +606,8 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Special kills from the feed", "Spezial-Kills aus dem Feed", "Special kills από το feed"),
     ("Marks and sound, repaired", "Marker und Ton repariert", "Σήματα και ήχος, διορθωμένα"),
     ("Marks in the clip, at last", "Endlich Marker im Clip", "Σήματα μέσα στο clip, επιτέλους"),
+    ("Marks on the timeline, sound that follows", "Marker auf der Timeline, Ton folgt", "Σήματα στη γραμμή, ήχος που ακολουθεί"),
+    ("The marks sit on the timeline bar, bigger and side by side, and sound is followed to the device it plays on.", "Die Marker sitzen auf der Timeline-Leiste, größer und nebeneinander, und der Ton folgt dem Gerät, auf dem er spielt.", "Τα σήματα κάθονται στη γραμμή, μεγαλύτερα και δίπλα-δίπλα, και ο ήχος ακολουθεί τη συσκευή που παίζει."),
     ("The timeline marks were measured from the wrong zero; they land where they happened now.", "Die Timeline-Marker wurden von der falschen Null aus gemessen; sie landen jetzt dort, wo es passierte.", "Τα σήματα της γραμμής μετριόνταν από λάθος μηδέν· τώρα κάθονται πού έγινε το πράγμα."),
     ("Timeline marks land on their footage, and a sound stream that died is opened again.", "Timeline-Marker landen auf ihrem Bild, und eine tote Tonspur wird wieder geöffnet.", "Τα σήματα της γραμμής κάθονται στο πλάνο τους, και ένα νεκρό ηχητικό ρεύμα ξανανοίγει."),
     ("No-scope, knife, wallbang, through-smoke and jump-shot kills get their own marks.", "No-Scope-, Messer-, Wallbang-, Rauch- und Sprungschuss-Kills bekommen eigene Marker.", "Kills με no-scope, μαχαίρι, wallbang, μέσω καπνού και jump-shot έχουν τη δική τους ένδειξη."),

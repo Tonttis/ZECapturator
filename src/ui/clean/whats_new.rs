@@ -21,7 +21,8 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 19] = [
+const NEWS: [News; 20] = [
+    News { version: "2.8.8", icon: icons::CAMERA, title: "Your screenshots, in the app", text: "The Screenshots tab shows your pictures: click one to open it, hover to send it to the Recycle Bin." },
     News { version: "2.8.5", icon: icons::CHECK, title: "Marks on the timeline, sound that follows", text: "The marks sit on the timeline bar, bigger and side by side, and sound is followed to the device it plays on." },
     News { version: "2.8.4", icon: icons::CHECK, title: "Marks in the clip, at last", text: "The timeline marks were measured from the wrong zero; they land where they happened now." },
     News { version: "2.8.3", icon: icons::CHECK, title: "Marks and sound, repaired", text: "Timeline marks land on their footage, and a sound stream that died is opened again." },

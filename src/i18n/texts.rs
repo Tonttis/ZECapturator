@@ -798,4 +798,6 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Open folder", "Ordner öffnen", "Άνοιγμα φακέλου"),
     ("Delete this screenshot?", "Dieses Screenshot löschen?", "Να διαγραφεί αυτό το screenshot;"),
     ("It goes to the Recycle Bin.", "Es landet im Papierkorb.", "Πάει στον Κάδο ανακύκλωσης."),
+    ("Your screenshots, in the app", "Deine Screenshots in der App", "Τα screenshots σου στην εφαρμογή"),
+    ("The Screenshots tab shows your pictures: click one to open it, hover to send it to the Recycle Bin.", "Der Screenshots-Tab zeigt deine Bilder: Klick öffnet eines, Hover schickt es in den Papierkorb.", "Ο ἑτικέτας Screenshots δείχνει τις φωτογραφίες σου: κλικ ανοίγει μία, hover τη στέλνει στον Κάδο."),
 ];

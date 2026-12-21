@@ -166,7 +166,7 @@ fn source_list(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
 
 pub(super) fn output_device_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let dev = state.snapshot.config.game_audio_device.clone();
-    row(ui, "Output device", tr_ui("Rewarp records what plays here."), |ui| {
+    row(ui, "Output device", tr_ui("ZECapturator records what plays here."), |ui| {
         kit::dropdown(ui, "game_audio", &dev, DEVICE_DD_W, 300.0, |ui| {
             let mut picked = false;
             for d in state.snapshot.audio_outputs.clone() {

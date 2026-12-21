@@ -81,7 +81,7 @@ pub(in crate::ui) fn render_daemon_connecting_overlay(
                         );
                         ui.add_space(space::MD);
                     }
-                    ui.label(RichText::new(tr_ui("Starting Rewarp")).font(text::label()).color(color::TEXT));
+                    ui.label(RichText::new(tr_ui("Starting ZECapturator")).font(text::label()).color(color::TEXT));
                     ui.add_space(space::XS);
                     let (sub_rect, _) = ui.allocate_exact_size(Vec2::new(260.0, 32.0), Sense::hover());
                     ui.allocate_new_ui(egui::UiBuilder::new().max_rect(sub_rect), |ui| {
@@ -201,9 +201,9 @@ pub(in crate::ui) fn render_close_notice_modal(ctx: &egui::Context, state: &mut 
         return;
     }
     let (title, body) = if state.snapshot.recording_active {
-        ("Rewarp is still recording", "Closing the window keeps the recording going in the tray. Stop it with your hotkey or from the tray icon.")
+        ("ZECapturator is still recording", "Closing the window keeps the recording going in the tray. Stop it with your hotkey or from the tray icon.")
     } else {
-        ("Rewarp keeps running", "Closing the window keeps Rewarp in the tray, so your hotkeys still work. Open it again from the tray icon.")
+        ("ZECapturator keeps running", "Closing the window keeps ZECapturator in the tray, so your hotkeys still work. Open it again from the tray icon.")
     };
     let chk_id = Id::new("dont_remind_close_chk");
     let mut dont_remind = ctx.data(|d| d.get_temp::<bool>(chk_id).unwrap_or(false));

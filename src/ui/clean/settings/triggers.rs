@@ -62,7 +62,7 @@ fn cs2_card(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
             }
         });
         divider(ui);
-        row(ui, "Game-state file", tr_ui("Counter-Strike 2 then tells Rewarp about your kills and deaths."), |ui| {
+        row(ui, "Game-state file", tr_ui("Counter-Strike 2 then tells ZECapturator about your kills and deaths."), |ui| {
             if ui.add(Button::secondary(tr_ui("Remove"))).clicked() {
                 state.send_async(IpcRequest::TriggerRemoveCfg);
             }
@@ -114,7 +114,7 @@ fn behavior_card(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
 fn marker_card(ui: &mut Ui, state: &mut RewarpUiState) {
     card(ui, "Sound markers", |ui| {
         ui.label(
-            RichText::new(tr_ui("A short sound from one of your clips becomes a trigger. When Rewarp hears it in a game, it saves a clip."))
+            RichText::new(tr_ui("A short sound from one of your clips becomes a trigger. When ZECapturator hears it in a game, it saves a clip."))
                 .font(kit::desc_font())
                 .color(color::TEXT_MUTED),
         );
@@ -144,8 +144,8 @@ fn dialogs(ctx: &egui::Context, state: &mut RewarpUiState) {
     if state.clean.confirm_install_cfg {
         let ask = ConfirmDialog::new(
             "install_cfg",
-            tr_ui("Let Counter-Strike 2 talk to Rewarp?"),
-            tr_ui("Rewarp writes a small file into your Counter-Strike 2 folder, so the game reports your kills and deaths. Nothing else changes."),
+            tr_ui("Let Counter-Strike 2 talk to ZECapturator?"),
+            tr_ui("ZECapturator writes a small file into your Counter-Strike 2 folder, so the game reports your kills and deaths. Nothing else changes."),
         )
         .confirm(tr_ui("Install"))
         .cancel(tr_ui("Cancel"))
@@ -175,7 +175,7 @@ fn marker_dialog(ctx: &egui::Context, state: &mut RewarpUiState) {
         ui.label(RichText::new(tr_ui("Add a sound marker")).font(text::heading()).color(color::TEXT));
         ui.add_space(space::SM);
         ui.label(
-            RichText::new(tr_ui("Pick a clip. Rewarp listens to the sound at the moment you choose and saves a clip when it hears it again."))
+            RichText::new(tr_ui("Pick a clip. ZECapturator listens to the sound at the moment you choose and saves a clip when it hears it again."))
                 .font(text::body())
                 .color(color::TEXT_MUTED),
         );

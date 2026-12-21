@@ -388,8 +388,8 @@ impl AppConfig {
 /// "Videos\Rewarp" of the user.
 pub fn default_clips_folder() -> PathBuf {
     match std::env::var_os("USERPROFILE") {
-        Some(profile) => PathBuf::from(profile).join("Videos").join("Rewarp"),
-        None => PathBuf::from("RewarpClips"),
+        Some(profile) => PathBuf::from(profile).join("Videos").join("ZECapturator"),
+        None => PathBuf::from("ZECapClips"),
     }
 }
 

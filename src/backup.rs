@@ -216,7 +216,7 @@ pub fn last_backup_unix(clips_root: &Path) -> Option<i64> {
 
 pub fn read_backup(path: &Path) -> Result<LibraryBackup, String> {
     let bytes = fs::read(path).map_err(|e| format!("read backup: {e}"))?;
-    serde_json::from_slice(&bytes).map_err(|_| "This file is not a Rewarp backup".to_owned())
+    serde_json::from_slice(&bytes).map_err(|_| "This file is not a ZECapturator backup".to_owned())
 }
 
 /// The clips folder a backup file sits in (`<clips>/.rewarp/backups/x.json`).

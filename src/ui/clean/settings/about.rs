@@ -10,7 +10,7 @@ use crate::ui::clean::whats_new::WhatsNew;
 use crate::ui::tr_ui;
 
 /// The GitHub that publishes this build.
-const PROJECT_URL: &str = "https://github.com/Tonttis/Rewarp";
+const PROJECT_URL: &str = "https://github.com/Tonttis/ZECapturator";
 
 pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
     card(ui, "Updates", |ui| {
@@ -28,7 +28,7 @@ pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
             UpdateStatus::Available(info) | UpdateStatus::Error(info, _) => Some(info.clone()),
             _ => None,
         };
-        let title = format!("Rewarp v{CURRENT_VERSION}");
+        let title = format!("ZECapturator v{CURRENT_VERSION}");
         row(ui, &title, &status, |ui| {
             let label = if matches!(state.update_status, UpdateStatus::Checking) { "Checking…" } else { "Check now" };
             let btn = Button::secondary(tr_ui(label));
@@ -39,7 +39,7 @@ pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
         if let Some(info) = offer {
             divider(ui);
             let label = format!("{} {}", tr_ui("Update to"), info.tag_name);
-            row(ui, &label, tr_ui("Downloads the installer and restarts Rewarp."), |ui| {
+            row(ui, &label, tr_ui("Downloads the installer and restarts ZECapturator."), |ui| {
                 if ui.add(Button::primary(tr_ui("Update now"))).clicked() {
                     state.start_update_install(info.clone());
                 }
@@ -56,7 +56,7 @@ pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
 
 pub(super) fn links(ui: &mut Ui) {
     card(ui, "Community", |ui| {
-        link(ui, "Like Rewarp?", "A star helps others find it.", "Star on GitHub", PROJECT_URL);
+        link(ui, "Like ZECapturator?", "A star helps others find it.", "Star on GitHub", PROJECT_URL);
     });
 }
 
@@ -64,7 +64,7 @@ pub(super) fn links(ui: &mut Ui) {
 pub(super) fn credits(ui: &mut Ui) {
     let page = |file: &str| format!("{PROJECT_URL}/blob/main/{file}");
     card(ui, "Credits", |ui| {
-        link(ui, "Made by Tonttis", "Based on Rewind by BioBuch.", "Source code", PROJECT_URL);
+        link(ui, "Made by Tonttis", "A fork of reqonn/Rewarp.", "Source code", PROJECT_URL);
         divider(ui);
         link(ui, "License", "Free software under the GPL v3, without warranty.", "Open", &page("NOTICE.md"));
         divider(ui);

@@ -91,12 +91,12 @@ pub mod color {
 
     /// Accent, used sparingly: switches that are on, ticks, small dots, the
     /// playhead and the button that saves your work. Selections and sliders
-    /// are white or grey.
-    pub const ACCENT_DEFAULT: Color32 = Color32::from_rgb(182, 240, 60);
-    /// The lime main button (saving your work) under the pointer.
-    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(199, 250, 94);
+    /// are white or grey. Violet, from the ZECapturator mark.
+    pub const ACCENT_DEFAULT: Color32 = Color32::from_rgb(139, 92, 246);
+    /// The violet main button (saving your work) under the pointer.
+    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(167, 139, 250);
     /// Soft accent tint behind a tick in a notification (premultiplied, ~14%).
-    pub const ACCENT_SOFT: Color32 = Color32::from_rgba_premultiplied(25, 34, 8, 36);
+    pub const ACCENT_SOFT: Color32 = Color32::from_rgba_premultiplied(19, 13, 35, 36);
 }
 
 /// Colours of the editor's tracks, so every kind is known at a glance: a deep
@@ -222,6 +222,7 @@ mod tests {
     fn contrast_picks_dark_ink_on_light_backgrounds() {
         assert_eq!(contrasting_text(color::PRIMARY), color::ON_PRIMARY);
         assert_eq!(contrasting_text(color::BG), Color32::WHITE);
-        assert_eq!(contrasting_text(color::ACCENT_DEFAULT), color::ON_PRIMARY);
+        // The violet accent is dark enough for light ink.
+        assert_eq!(contrasting_text(color::ACCENT_DEFAULT), Color32::WHITE);
     }
 }

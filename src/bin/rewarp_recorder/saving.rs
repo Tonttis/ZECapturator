@@ -453,7 +453,7 @@ pub(super) fn spawn_finalize_recording(core: &Arc<Mutex<DaemonCore>>, spooler: R
                     g.push_event(format!("Recording saved: {title}"));
                 }
                 Ok(None) => g.push_event(rewarp::recorder::RECORDING_TOO_SHORT_MSG),
-                Err(e) => g.push_event(format!("Recording failed: {e}. It is kept, and saved when Rewarp starts next")),
+                Err(e) => g.push_event(format!("Recording failed: {e}. It is kept, and saved when ZECapturator starts next")),
             }
         }
     });

@@ -1,12 +1,13 @@
 <div align="center">
 
-<p><img src="docs/images/banner.png" alt="Rewarp: clip your games, cut them, share them" width="100%" /></p>
+<p><img src="docs/images/banner.png" alt="ZECapturator: clip your games. Cut them. Share them. All on your own PC." width="100%" /></p>
 
-<a href="https://github.com/Tonttis/Rewarp/releases/latest"><img src="https://img.shields.io/github/v/release/Tonttis/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
-<a href="https://github.com/Tonttis/Rewarp"><img src="https://img.shields.io/github/stars/Tonttis/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Star%20on%20GitHub&color=3a3a40&logo=github&logoColor=white" alt="Star on GitHub" height="30" /></a>
+<a href="https://github.com/Tonttis/ZECapturator/releases/latest"><img src="https://img.shields.io/github/v/release/Tonttis/ZECapturator?style=for-the-badge&labelColor=1c1c1f&label=Download&color=8b5cf6" alt="Download the latest version" height="30" /></a>
+<a href="https://github.com/Tonttis/ZECapturator"><img src="https://img.shields.io/github/stars/Tonttis/ZECapturator?style=for-the-badge&labelColor=1c1c1f&label=Star%20on%20GitHub&color=3a3a40&logo=github&logoColor=white" alt="Star on GitHub" height="30" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-3a3a40?style=for-the-badge&labelColor=1c1c1f" alt="License: GPL v3" height="30" /></a>
 
-**A fast, lightweight game clipper for Windows, written in Rust.**<br />
+**ZECapturator (a.k.a. ZEC) — clip your games. Cut them. Share them. All on your own PC.**<br />
+A fast, lightweight game clipper for Windows, written in Rust.
 No account. No ads. No uploads.
 
 </div>
@@ -20,31 +21,18 @@ No account. No ads. No uploads.
 - **Separate sound tracks:** game, microphone and other apps
 - **Small files:** choose a size and the clip fits
 - **Safe:** Trash, automatic backups and crash recovery
-- **In-game triggers:** Counter-Strike 2 kills and deaths save clips on their own
+- **In-game triggers:** Counter-Strike 2 kills and deaths save clips on their own, named Kill, 2K, 3K, 4K, Ace
 - **Your own sharing:** upload clips to your own Fireshare library
-
-### Video editor
-
-Several tracks, text, music, pictures, speed and colors. Upright videos for
-TikTok and Shorts in one click.
-
-<img src="docs/images/editor.png" alt="The video editor" width="100%" />
-
-### Viewer
-
-Watch, trim and share.
-
-<img src="docs/images/viewer.png" alt="Watching and trimming a clip" width="100%" />
 
 ## Install
 
-Download **[Rewarp-Setup-x64.exe](https://github.com/Tonttis/Rewarp/releases/latest/download/Rewarp-Setup-x64.exe)**
+Download **[Rewarp-Setup-x64.exe](https://github.com/Tonttis/ZECapturator/releases/latest/download/Rewarp-Setup-x64.exe)**
 and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 > [!NOTE]
-> Rewarp is not signed yet, so Windows may show a warning: choose **More info**,
+> ZECapturator is not signed yet, so Windows may show a warning: choose **More info**,
 > then **Run anyway**. It also asks for permission once, so that your hotkeys
-> work in every game. Every [release](https://github.com/Tonttis/Rewarp/releases/latest)
+> work in every game. Every [release](https://github.com/Tonttis/ZECapturator/releases/latest)
 > is built from the source in this repository.
 
 ## Keys
@@ -58,9 +46,9 @@ and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 All of them can be changed in the settings.
 
-## Rewarp vs other clipping apps
+## ZECapturator vs other clipping apps
 
-| | Rewarp | Medal | Insights | Outplayed | NVIDIA App | OBS |
+| | ZECapturator | Medal | Insights | Outplayed | NVIDIA App | OBS |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | No ads | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | No paid plan | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
@@ -73,86 +61,13 @@ All of them can be changed in the settings.
 
 <sub>The free versions, as of December 2026.</sub>
 
-## Rebuilt from the ground up
-
-<img src="docs/images/rebuilt.png" alt="Rebuilt from the ground up: 87% of the code is new or rewritten, 13% is from the original" width="100%" />
-
-Rewarp began as [BioBuch's Rewind](https://github.com/BioBuch/Rewind). Since
-then almost everything has been redesigned and rewritten.
-
-<div align="center">
-
-## Comparison to Rewind V1 by BioBuch
-
-<img src="docs/images/v1-home.png" alt="Home page: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
-
-<details>
-<summary><b>Show everything</b></summary>
-<br />
-
-### Library
-
-<img src="docs/images/v1-library.png" alt="Library: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
-
-### Player
-
-<img src="docs/images/v1-player.png" alt="Clip player: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
-
-### Editor
-
-<img src="docs/images/v1-editor.png" alt="Editor: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
-
-### Settings
-
-<img src="docs/images/v1-settings.png" alt="Video settings: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
-
-<img src="docs/images/v1-audio.png" alt="Audio settings: Rewind V1 by BioBuch on the left, Rewarp on the right" width="100%" />
-
-### New in ours
-
-<img src="docs/images/v1-new-editor.png" alt="New: a video editor with text, music, speed, colors and several tracks" width="100%" />
-
-<img src="docs/images/v1-new.png" alt="New: projects, a Trash for clips and folders, settings for each game, noise reduction and push to talk" width="100%" />
-
-### Side by side
-
-| | V1 by BioBuch | Ours |
-| --- | :---: | :---: |
-| Longest clip | 5 min | 30 min |
-| Trim and cut | ✅ | ✅ |
-| Add text and music to a clip | ❌ | ✅ |
-| Slow motion and speed up | ❌ | ✅ |
-| Put several clips into one video | ❌ | ✅ |
-| Save an edit and finish it later | ❌ | ✅ |
-| Trash for deleted clips | ❌ | ✅ |
-| Game icons without any setup | ❌ | ✅ |
-| Different settings for each game | ❌ | ✅ |
-| Removes background noise from your mic | ❌ | ✅ |
-| Push to talk | ❌ | ✅ |
-| Screenshot key | ❌ | ✅ |
-| Automatic backups | ❌ | ✅ |
-| Keeps your recording after a crash | ❌ | ✅ |
-
-</details>
-
-</div>
-
 ## FAQ
-
-<details>
-<summary><b>What happened to Rewind?</b></summary>
-<br />
-
-It is called Rewarp now. Already have it? Click the bell in the app to update.
-Your clips and settings stay.
-
-</details>
 
 <details>
 <summary><b>Is it a good alternative to Medal, ShadowPlay or Outplayed?</b></summary>
 <br />
 
-Yes, if you want your clips on your own PC. Rewarp is a free and open source
+Yes, if you want your clips on your own PC. ZECapturator is a free and open source
 instant replay app for Windows 11. Medal is the better choice if you want a
 social feed and online hosting.
 
@@ -162,7 +77,7 @@ social feed and online hosting.
 <summary><b>Can I get banned for using it?</b></summary>
 <br />
 
-Rewarp only records the picture Windows shows and never touches the game. Every
+ZECapturator only records the picture Windows shows and never touches the game. Every
 anti-cheat makes its own decisions though, so nobody can promise it for every game.
 
 </details>
@@ -171,7 +86,7 @@ anti-cheat makes its own decisions though, so nobody can promise it for every ga
 <summary><b>Will it slow down my game?</b></summary>
 <br />
 
-Your graphics card has its own part for making videos, and Rewarp uses that. When
+Your graphics card has its own part for making videos, and ZECapturator uses that. When
 you close the window, only a small recorder keeps running.
 
 </details>
@@ -194,17 +109,17 @@ Yes, [here is how](CONTRIBUTING.md#build-it).
 
 ## Made with AI
 
-This version of Rewarp is kept by [Tonttis](https://github.com/Tonttis) together
+This version of ZECapturator is kept by [Tonttis](https://github.com/Tonttis) together
 with AI coding tools. The ideas, the design choices and the testing in real games
 are human; much of the code was written by AI.
 
 <div align="center">
 <br />
 
-Like Rewarp? A ⭐ helps others find it.
+Like ZECapturator? A ⭐ helps others find it.
 
 <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-1c1c1f?style=for-the-badge" alt="Privacy" height="30" /></a>
 
-<sub>Open source under the <a href="LICENSE">GPL v3</a> with <a href="NOTICE.md">extra terms</a>: keep the credit, use your own name and logo. A changed version of <a href="https://github.com/reqonn/Rewarp">reqonn/Rewarp</a>, itself based on an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
+<sub>Open source under the <a href="LICENSE">GPL v3</a> with <a href="NOTICE.md">extra terms</a>: keep the credit, use your own name and logo. A fork of <a href="https://github.com/reqonn/Rewarp">reqonn/Rewarp</a>.</sub>
 
 </div>

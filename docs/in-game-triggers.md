@@ -1,8 +1,8 @@
 # In-game triggers — status
 
-Phase 1 of "the game tells Rewarp when something worth clipping happens", plus
+Phase 1 of "the game tells ZECapturator when something worth clipping happens", plus
 logical clip naming and multikill merging (version 2.3.0). Detection is passive:
-nothing is read from the game, hooked, injected or sent back — Rewarp only
+nothing is read from the game, hooked, injected or sent back — ZECapturator only
 listens and saves.
 
 ## What is done
@@ -59,7 +59,7 @@ listens and saves.
 - IPC: `TriggerAddMarker`, `TriggerRemoveMarker`, `TriggerInstallCfg`,
   `TriggerRemoveCfg`. The marker list rides along in every snapshot.
 - i18n: every new string has a DE and an EL entry.
-- The updater checks `Tonttis/Rewarp` releases, so updates come from this build's
+- The updater checks `Tonttis/ZECapturator` releases, so updates come from this build's
   own GitHub.
 
 ## What is verified

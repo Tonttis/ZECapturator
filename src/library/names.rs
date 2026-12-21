@@ -61,7 +61,7 @@ pub fn sanitize_filename(name: &str) -> String {
         name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
     let clean = clean.trim().trim_matches('.');
     if clean.is_empty() {
-        return "Rewarp_Clip".to_owned();
+        return "ZEC_Clip".to_owned();
     }
     // Names of devices, with or without an ending: "CON", "com1.txt".
     let stem = clean.split('.').next().unwrap_or("").trim().to_ascii_uppercase();

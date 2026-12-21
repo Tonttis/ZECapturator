@@ -11,7 +11,7 @@ const HELLO: u32 = 0;
 const MESSAGE: u32 = 1;
 
 /// Discord fetches the picture itself.
-const LOGO: &str = "https://raw.githubusercontent.com/Tonttis/Rewarp/main/assets/icon.png";
+const LOGO: &str = "https://raw.githubusercontent.com/Tonttis/ZECapturator/main/assets/icon.png";
 
 /// What others see.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,9 +27,9 @@ impl Activity {
     pub fn of(game: Option<&str>, replay_on: bool, since: i64) -> Self {
         let replay = if replay_on { "Replay On" } else { "Replay Paused" };
         let (title, details, state) = match game {
-            Some("Desktop") => ("Rewarp".to_owned(), "Idle on Desktop".to_owned(), replay),
-            Some(game) => (format!("{game} with Rewarp"), format!("Clipping {game}"), "with Rewarp"),
-            None => ("Rewarp".to_owned(), "Idle · Ready to Clip".to_owned(), replay),
+            Some("Desktop") => ("ZECapturator".to_owned(), "Idle on Desktop".to_owned(), replay),
+            Some(game) => (format!("{game} with ZECapturator"), format!("Clipping {game}"), "with ZECapturator"),
+            None => ("ZECapturator".to_owned(), "Idle · Ready to Clip".to_owned(), replay),
         };
         Self { title, details, state, since }
     }
@@ -41,7 +41,7 @@ impl Activity {
             "state": self.state,
             "status_display_type": 0,
             "timestamps": { "start": self.since },
-            "assets": { "large_image": LOGO, "large_text": "Rewarp — A clipping software" },
+            "assets": { "large_image": LOGO, "large_text": "ZECapturator — A clipping software" },
         })
     }
 }
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn says_what_is_clipped() {
         let a = Activity::of(Some("Valorant"), true, 5);
-        assert_eq!((a.title.as_str(), a.details.as_str(), a.state), ("Valorant with Rewarp", "Clipping Valorant", "with Rewarp"));
+        assert_eq!((a.title.as_str(), a.details.as_str(), a.state), ("Valorant with ZECapturator", "Clipping Valorant", "with ZECapturator"));
         assert_eq!(Activity::of(None, false, 5).state, "Replay Paused");
         assert_eq!(a.to_json()["timestamps"]["start"], 5);
         assert_eq!(frame(1, &json!({})), [1, 0, 0, 0, 2, 0, 0, 0, b'{', b'}']);

@@ -42,7 +42,7 @@ pub fn become_the_window() -> bool {
             return true;
         }
         let _ = CloseHandle(held);
-        if let Ok(other) = FindWindowW(PCWSTR::null(), w!("Rewarp")) {
+        if let Ok(other) = FindWindowW(PCWSTR::null(), w!("ZECapturator")) {
             if is_hwnd_process_exe(other, "rewarp.exe") {
                 let _ = ShowWindow(other, SW_RESTORE);
                 let _ = SetForegroundWindow(other);

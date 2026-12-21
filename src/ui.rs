@@ -493,7 +493,7 @@ fn paint_game_badge(
         paint_desktop_badge(ui.painter(), rect, Color32::from_rgb(186, 196, 214));
         return;
     }
-    if game_name.eq_ignore_ascii_case("Rewarp") {
+    if game_name.eq_ignore_ascii_case("ZECapturator") {
         if let Some(tex) = &state.app_icon_texture {
             paint_rounded_image(
                 ui.painter(),

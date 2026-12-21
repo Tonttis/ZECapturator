@@ -1,3 +1,4 @@
+- Now called ZECapturator (a.k.a. ZEC): new name, purple look, new logo
 - Full screen is quick, sharp and without flicker
 - Clips look as they were recorded, without extra sharpening
 - Play and pause react to every click
@@ -14,6 +15,6 @@
 
 **To install or update:** download `Rewarp-Setup-x64.exe` below and run it. Your clips and settings stay.
 
-If you like Rewarp, please leave a star on GitHub. It helps a lot.
+If you like ZECapturator, please leave a star on GitHub. It helps a lot.
 
 A changed version of [reqonn/Rewarp](https://github.com/reqonn/Rewarp), under the GPL v3 with extra terms.

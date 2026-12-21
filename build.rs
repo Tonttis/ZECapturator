@@ -37,8 +37,8 @@ fn embed_windows_metadata(out_dir: &Path) {
     let manifest_path = out_dir.join("rewarp.manifest");
     let manifest = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="reqonn.Rewarp" type="win32"/>
-  <description>Rewarp Game Clipper</description>
+  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="ZECapturator" type="win32"/>
+  <description>ZECapturator — clip your games</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
@@ -94,7 +94,7 @@ fn embed_windows_metadata(out_dir: &Path) {
     }
 
     // The task manager shows these names; both programs are one app to everybody.
-    for (bin, shown_as) in [("rewarp", "Rewarp"), ("rewarp-recorder", "Rewarp"), ("Rewarp-Setup", "Rewarp Setup")] {
+    for (bin, shown_as) in [("rewarp", "ZECapturator"), ("rewarp-recorder", "ZECapturator"), ("Rewarp-Setup", "ZECapturator Setup")] {
         let rc_path = out_dir.join(format!("{bin}.rc"));
         let res_path = out_dir.join(format!("{bin}.res"));
         let rc_src = format!(
@@ -114,13 +114,13 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "Comments", "Open-source local game replay clipper (GPL-3.0)\0"
-      VALUE "CompanyName", "reqonn\0"
+      VALUE "CompanyName", "Tonttis\0"
       VALUE "FileDescription", "{shown_as}\0"
       VALUE "FileVersion", "{ver}.0\0"
       VALUE "InternalName", "{bin}\0"
-      VALUE "LegalCopyright", "Copyright 2026 reqonn and contributors. Parts by BioBuch. GPL-3.0-only\0"
+      VALUE "LegalCopyright", "Copyright 2026 ZECapturator contributors. Based on reqonn/Rewarp. GPL-3.0-only\0"
       VALUE "OriginalFilename", "{bin}.exe\0"
-      VALUE "ProductName", "Rewarp\0"
+      VALUE "ProductName", "ZECapturator\0"
       VALUE "ProductVersion", "{ver}.0\0"
     END
   END

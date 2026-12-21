@@ -1,3 +1,5 @@
+- The Screenshots tab shows your pictures now: a small view of each, click to open one, hover to send it to the Recycle Bin
+- The app reports the version that was released, so it stops offering an update you already have
 - Timeline marks sit on the timeline bar now, bigger, and side by side when two moments happen together — each with its own name
 - Sound that dies on the chosen device is recorded from the device it actually plays on, so clips keep their audio
 - Clips are named with the game mode: comp, wingman, premiere, or a community mode's own name

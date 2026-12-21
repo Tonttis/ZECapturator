@@ -59,6 +59,23 @@ impl CommandRawExt for Command {
     }
 }
 
+/// Opens a file with its usual app, like double-clicking it.
+pub fn open_file(file_path: &str) -> bool {
+    let wide = to_wide_null(file_path);
+    let hr = unsafe {
+        windows::Win32::UI::Shell::ShellExecuteW(
+            HWND::default(),
+            windows::core::w!("open"),
+            PCWSTR(wide.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+        )
+    };
+    // A handle above 32 means the shell took the file.
+    (hr.0 as isize) > 32
+}
+
 pub fn copy_file_to_clipboard(file_path: &str) -> bool {
     if !Path::new(file_path).exists() {
         return false;

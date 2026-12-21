@@ -794,4 +794,8 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Add marker", "Marker hinzufügen", "Προσθήκη σημείου"),
     ("Marker name", "Marker-Name", "Όνομα σημείου"),
     ("Seconds into the clip, e.g. 12.5", "Sekunden im Clip, z. B. 12,5", "Δευτερόλεπτα στο κλιπ, π.χ. 12,5"),
+    ("Refresh", "Aktualisieren", "Ανανέωση"),
+    ("Open folder", "Ordner öffnen", "Άνοιγμα φακέλου"),
+    ("Delete this screenshot?", "Dieses Screenshot löschen?", "Να διαγραφεί αυτό το screenshot;"),
+    ("It goes to the Recycle Bin.", "Es landet im Papierkorb.", "Πάει στον Κάδο ανακύκλωσης."),
 ];

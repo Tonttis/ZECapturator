@@ -30,6 +30,19 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
+      - name: Stamp the version from the tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if (-not $tag) { $tag = $env:GITHUB_REF_NAME }
+          $ver = $tag.TrimStart('v')
+          if ($ver -notmatch '^\d+\.\d+\.\d+') { Write-Host "Tag '$tag' carries no version; keeping Cargo.toml."; exit 0 }
+          $toml = (Get-Content Cargo.toml -Raw) -replace '(?m)^version = "[^"]+"', "version = `"$ver`""
+          Set-Content Cargo.toml -Value $toml -NoNewline
+          $lock = (Get-Content Cargo.lock -Raw) -replace '(?s)(name = "rewarp"\r?\nversion = ")[^"]+(")', "`${1}$ver`${2}"
+          Set-Content Cargo.lock -Value $lock -NoNewline
+          Write-Host "Version stamped: $ver"
+
       - name: Build release binaries and self-contained installer
         shell: pwsh
         run: |

@@ -106,6 +106,8 @@ pub struct CleanState {
     pub drive: Option<std::sync::Arc<std::sync::OnceLock<Option<(u64, u64)>>>>,
     /// "Reset settings" waiting for a yes.
     pub confirm_reset: bool,
+    /// The Screenshots page: its list, pictures and delete question.
+    pub shots: screenshots::Page,
     /// "Let Counter-Strike 2 talk to Rewarp?" waiting for a yes.
     pub confirm_install_cfg: bool,
     /// The open "add sound marker" form on the Triggers page.

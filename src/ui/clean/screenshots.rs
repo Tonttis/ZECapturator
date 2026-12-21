@@ -254,3 +254,40 @@ fn confirm_delete(ui: &mut Ui, page: &mut Page) {
         page.confirm = None;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The scan lists the folder's pictures and `take` turns them into
+    /// textures, newest first.
+    #[test]
+    fn the_page_lists_and_takes_pictures() {
+        let temp = std::env::temp_dir().join(format!("zec_shots_test_{}", std::process::id()));
+        let dir = temp.join("Screenshots");
+        let _ = std::fs::remove_dir_all(&temp);
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |x: u8| image::RgbaImage::from_fn(32, 18, |_, _| image::Rgba([x, x, 120, 255]));
+        make(10).save(dir.join("older.png")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        make(20).save(dir.join("newest.png")).unwrap();
+        // Not a picture: ignored.
+        std::fs::write(dir.join("notes.txt"), b"hello").unwrap();
+
+        let ctx = egui::Context::default();
+        let mut page = Page::default();
+        page.scan(&ctx, &temp.to_string_lossy(), false);
+        for _ in 0..100 {
+            page.take(&ctx);
+            if page.files.len() == 2 && !page.scanning {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(page.files.len(), 2, "the pictures");
+        assert!(!page.scanning, "the scan ended");
+        assert!(page.files[0].path.ends_with("newest.png"), "newest first");
+        assert!(page.files[0].pic.size_vec2().x > 0.0);
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+}

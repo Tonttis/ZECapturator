@@ -186,10 +186,11 @@ impl AppConfig {
     }
 
     /// The replay window to keep: a CS2 round runs longer than the chosen clip
-    /// length, so trigger clips get at least three minutes while CS2 is armed.
+    /// length, so a whole round stays available while CS2 is armed — Premier
+    /// and Competitive rounds end near three minutes, Casual near four.
     pub fn replay_window_secs(&self, cs2_triggers: bool) -> u32 {
         if cs2_triggers {
-            self.total_replay_window_secs().max(180)
+            self.total_replay_window_secs().max(240)
         } else {
             self.total_replay_window_secs()
         }

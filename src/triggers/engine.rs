@@ -35,6 +35,23 @@ pub struct Hit {
     pub map: Option<String>,
 }
 
+/// What one Game State push gave: the clip hits that pass the rules, and the
+/// signals that end a batch of kills — the round went on, the player died, or
+/// the map changed. The signals are not filtered by the rules: a death clip is
+/// only saved when the death rule is on, but the death still ends the round's
+/// kills.
+#[derive(Debug, Clone, Default)]
+pub struct EngineOutput {
+    pub hits: Vec<Hit>,
+    /// The round in progress ended: a new round number arrived, or the map changed.
+    pub round_over: bool,
+    /// The player died; their kills of the round are done.
+    pub died: bool,
+    /// The first push of a session, or of a new map; anything pending is from
+    /// before this.
+    pub seeded: bool,
+}
+
 /// How often the marker folder is looked at again, so a marker made in another
 /// session shows up without a restart.
 const SYNC_EVERY_SECS: i64 = 2;
@@ -102,16 +119,15 @@ impl Engine {
     }
 
     /// Reads a Game State push: a kill or a death of the player, when that
-    /// game's rule asks for it. Close ones are merged into one clip later, on
-    /// the recorder.
-    pub fn observe(&mut self, payload: &Payload) -> Vec<Hit> {
-        let events = self.watcher.observe(payload);
-        if events.is_empty() {
-            return Vec::new();
-        }
-        let Some(rule) = self.rule_for(CS2_GAME) else { return Vec::new() };
-        let (want_kill, want_death) = (rule.kill, rule.death);
-        events
+    /// game's rule asks for it, plus what the push tells about the round. Close
+    /// ones are merged into one clip later, on the recorder.
+    pub fn observe(&mut self, payload: &Payload) -> EngineOutput {
+        let observed = self.watcher.observe(payload);
+        let (want_kill, want_death) = self
+            .rule_for(CS2_GAME)
+            .map_or((false, false), |rule| (rule.kill, rule.death));
+        let hits = observed
+            .events
             .into_iter()
             .filter_map(|event| {
                 let kind = match event {
@@ -127,7 +143,8 @@ impl Engine {
                     map: self.watcher.map(),
                 })
             })
-            .collect()
+            .collect();
+        EngineOutput { hits, round_over: observed.round_over, died: observed.died, seeded: observed.seeded }
     }
 
     /// Feeds captured game sound (48 kHz stereo 16 bit) to every marker of the
@@ -218,10 +235,10 @@ mod tests {
         let mut engine = Engine::new(&rules);
         engine.set_active_game(Some(CS2_GAME));
         engine.observe(&payload("de_mirage", 0, 0, 100)); // seed
-        assert_eq!(engine.observe(&payload("de_mirage", 1, 0, 100)).len(), 1);
+        assert_eq!(engine.observe(&payload("de_mirage", 1, 0, 100)).hits.len(), 1);
         // Close kills all come through; the recorder merges them into one clip.
-        assert_eq!(engine.observe(&payload("de_mirage", 2, 0, 100)).len(), 1);
-        assert_eq!(engine.observe(&payload("de_mirage", 3, 0, 100)).len(), 1);
+        assert_eq!(engine.observe(&payload("de_mirage", 2, 0, 100)).hits.len(), 1);
+        assert_eq!(engine.observe(&payload("de_mirage", 3, 0, 100)).hits.len(), 1);
     }
 
     #[test]
@@ -230,7 +247,10 @@ mod tests {
         let mut engine = Engine::new(&rules);
         engine.set_active_game(Some(CS2_GAME));
         engine.observe(&payload("de_mirage", 0, 0, 100));
-        assert!(engine.observe(&payload("de_mirage", 0, 1, 100)).is_empty());
-        assert!(engine.observe(&payload("de_mirage", 0, 1, 0)).is_empty());
+        assert!(engine.observe(&payload("de_mirage", 0, 1, 100)).hits.is_empty());
+        let dead = engine.observe(&payload("de_mirage", 0, 1, 0));
+        assert!(dead.hits.is_empty());
+        // The death still ends the round's kills, rule or no rule.
+        assert!(dead.died);
     }
 }

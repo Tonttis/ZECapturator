@@ -1,3 +1,4 @@
+- Round clips really wait: kills of one round join into one clip, saved when the round ends
 - The program, the recorder and the installer are now called ZECapturator
 - A sudden loud moment on your mic saves a clip
 - CS2 multikills stick: kills of one round join, the idle between them is cut, and the map is in the name

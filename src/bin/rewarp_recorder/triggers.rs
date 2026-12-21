@@ -1,7 +1,8 @@
 //! In-game triggers on the recorder side: a small listener that reads the
 //! game's Game State pushes, and the queue that turns hits into clips. Kills
 //! that land close together become one clip ("Kill", "2K", "3K", "4K", "Ace");
-//! the wait between clips keeps it from spamming. Nothing here touches the
+//! kills of one CS2 round become one clip that waits for the round to end.
+//! The wait between clips keeps it from spamming. Nothing here touches the
 //! game — it only listens and saves.
 
 use std::io::{Read, Write};
@@ -9,7 +10,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rewarp::triggers::engine::{Hit, HitKind};
 use rewarp::triggers::gsi;
@@ -98,15 +99,21 @@ fn respond(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
 
 /// One push in: the engine decides, and what passes the gate becomes a clip.
 fn observe_push(core: &Arc<Mutex<DaemonCore>>, payload: &gsi::Payload) {
-    let hits = {
+    let (hits, round_done) = {
         let mut g = match core.lock() {
             Ok(g) => g,
             Err(_) => return,
         };
-        g.triggers.observe(payload)
+        let out = g.triggers.observe(payload);
+        (out.hits, out.round_over || out.died || out.seeded)
     };
     if !hits.is_empty() {
         dispatch_hits(core, hits);
+    }
+    // The round went on, the player died, or the map changed: the kills of the
+    // round are done, and their clip saves now instead of waiting.
+    if round_done {
+        flush_round_batches();
     }
 }
 
@@ -127,6 +134,13 @@ struct PendingBatch {
     kills: Vec<i64>,
 }
 
+impl PendingBatch {
+    /// When the first kill of the batch happened.
+    fn first_unix(&self) -> i64 {
+        self.kills.first().copied().unwrap_or(self.last_unix)
+    }
+}
+
 static QUEUE: Mutex<VecDeque<PendingBatch>> = Mutex::new(VecDeque::new());
 /// Unix seconds when the last trigger clip began saving; the wait between
 /// clips is measured from here.
@@ -134,11 +148,17 @@ static LAST_TRIGGER_CLIP: AtomicI64 = AtomicI64::new(0);
 /// The round of the last trigger clip; the wait does not hold its kills.
 static LAST_TRIGGER_ROUND: AtomicI32 = AtomicI32::new(i32::MIN);
 /// Never let the queue grow without end when hits pile up.
-const MAX_QUEUE: usize = 4;
+const MAX_QUEUE: usize = 8;
 /// Seconds between two kills of the same round that still join one clip.
 const ROUND_GAP_SECS: i64 = 60;
 /// One clip names at most an Ace; further kills start a new clip.
 const MAX_COUNT: usize = 5;
+/// A round clip waits for the round to end; this long it may not stay pending,
+/// so its kills never fall out of the replay buffer (which keeps 240 s).
+const AGE_CAP_SECS: i64 = 210;
+/// The deadline of a round clip until the round ends: far ahead, so the round
+/// signals and the limits above decide when it saves.
+const ROUND_HOLD: Duration = Duration::from_secs(3600);
 
 /// Puts hits into the queue: a kill that lands close to the last one joins it
 /// (the clip becomes "2K", "3K"...), and a new clip only starts once the wait
@@ -159,8 +179,9 @@ pub(super) fn dispatch_hits(core: &Arc<Mutex<DaemonCore>>, hits: Vec<Hit>) {
 
 /// Where one hit goes: joined to the last batch, queued as a new one, or held
 /// back by the wait between clips. Kills of the same round join even when they
-/// are far apart; the wait does not hold them. `last_clip` is when the last
-/// clip began saving; `now` is in unix seconds.
+/// are far apart, and a round clip waits for the round instead of saving as
+/// soon as it goes quiet. `last_clip` is when the last clip began saving;
+/// `now` is in unix seconds.
 fn place_hit(q: &mut VecDeque<PendingBatch>, hit: &Hit, post: u32, cooldown: i64, last_clip: i64, last_round: i32, now: i64) {
     if let Some(b) = q.back_mut() {
         let close = now - b.last_unix <= i64::from(post);
@@ -174,7 +195,11 @@ fn place_hit(q: &mut VecDeque<PendingBatch>, hit: &Hit, post: u32, cooldown: i64
             // The action went on: one more of the same in the same clip.
             b.count += 1;
             b.last_unix = now;
-            b.deadline = Instant::now() + Duration::from_secs(u64::from(post));
+            // A round clip does not go quiet on its own; joining does not
+            // bring its deadline closer, the round decides.
+            if b.round.is_none() {
+                b.deadline = Instant::now() + Duration::from_secs(u64::from(post));
+            }
             if hit.kind == HitKind::Kill {
                 b.kills.push(now);
             }
@@ -189,13 +214,18 @@ fn place_hit(q: &mut VecDeque<PendingBatch>, hit: &Hit, post: u32, cooldown: i64
     if q.len() >= MAX_QUEUE {
         q.pop_front();
     }
+    let holds_round = hit.kind == HitKind::Kill && hit.round.is_some();
     q.push_back(PendingBatch {
         game: hit.game.clone(),
         kind: hit.kind,
         what: hit.what.clone(),
         count: 1,
         last_unix: now,
-        deadline: Instant::now() + Duration::from_secs(u64::from(post)),
+        deadline: if holds_round {
+            Instant::now() + ROUND_HOLD
+        } else {
+            Instant::now() + Duration::from_secs(u64::from(post))
+        },
         post,
         round: hit.round,
         map: hit.map.clone(),
@@ -203,22 +233,43 @@ fn place_hit(q: &mut VecDeque<PendingBatch>, hit: &Hit, post: u32, cooldown: i64
     });
 }
 
+/// The round ended or the player died: kill clips of that round are done and
+/// save now, instead of waiting for their limits.
+fn flush_round_batches() {
+    let mut q = QUEUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    for b in q.iter_mut() {
+        if b.kind == HitKind::Kill && b.round.is_some() {
+            b.deadline = Instant::now();
+        }
+    }
+}
+
 /// Saves queued trigger clips one at a time, each after the action has gone
-/// quiet. One save at a time, so clips never collide.
+/// quiet. One save at a time, so clips never collide. A round clip may wait
+/// behind a death clip: any batch that is due saves, not only the first.
 pub(super) fn run_trigger_queue(core: &Arc<Mutex<DaemonCore>>, stop: &Arc<AtomicBool>) {
     while !stop.load(Ordering::Acquire) {
         let due = {
             let mut q = QUEUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            match q.front() {
-                Some(b) if b.deadline <= Instant::now() => q.pop_front(),
-                _ => None,
-            }
+            let (instant, unix) = (Instant::now(), now_unix());
+            q.iter().position(|b| is_due(b, instant, unix)).and_then(|i| q.remove(i))
         };
         match due {
             Some(batch) => save_trigger_batch(core, &batch),
             None => thread::sleep(Duration::from_millis(100)),
         }
     }
+}
+
+/// Whether a batch may save now: its quiet deadline passed, or a round clip
+/// waited long enough that the round must have gone on without a word.
+fn is_due(b: &PendingBatch, instant: Instant, unix: i64) -> bool {
+    if b.deadline <= instant {
+        return true;
+    }
+    b.kind == HitKind::Kill
+        && b.round.is_some()
+        && (unix - b.last_unix > ROUND_GAP_SECS || unix - b.first_unix() > AGE_CAP_SECS)
 }
 
 /// Names and saves one batch: kills by their count, deaths and markers by name.
@@ -338,5 +389,59 @@ mod tests {
         hit.round = Some(7);
         place_hit(&mut q, &hit, 5, 20, 100, 7, 105);
         assert_eq!(q.len(), 1);
+    }
+
+    #[test]
+    fn a_round_clip_waits_past_the_quiet_deadline() {
+        let mut q = VecDeque::new();
+        let mut hit = kill_hit();
+        hit.round = Some(7);
+        place_hit(&mut q, &hit, 5, 20, 0, i32::MIN, 100);
+        let batch = q.front().unwrap();
+        // 4 s later: quiet, but the round goes on — the clip stays.
+        assert!(!is_due(batch, Instant::now(), 104));
+        // 65 s after the last kill: the round must have gone on.
+        assert!(is_due(batch, Instant::now(), 165));
+    }
+
+    #[test]
+    fn a_round_clip_with_continuous_kills_saves_by_its_age_limit() {
+        let mut q = VecDeque::new();
+        let mut hit = kill_hit();
+        hit.round = Some(7);
+        // Kills every 50 s: never quiet for 60 s, so only the age limit ends it.
+        for t in [100, 150, 200, 250, 300] {
+            place_hit(&mut q, &hit, 5, 20, 0, i32::MIN, t);
+        }
+        let batch = q.front().unwrap();
+        assert_eq!(batch.count, 5);
+        assert!(!is_due(batch, Instant::now(), 305));
+        // The first kill is 211 s old: it would leave the replay buffer.
+        assert!(is_due(batch, Instant::now(), 311));
+    }
+
+    #[test]
+    fn a_clip_without_a_round_saves_when_it_goes_quiet() {
+        let mut q = VecDeque::new();
+        place_hit(&mut q, &kill_hit(), 5, 20, 0, i32::MIN, 100);
+        let batch = q.front().unwrap();
+        assert!(!is_due(batch, Instant::now(), 102));
+        // The quiet deadline (5 s) passed; the round limits do not apply.
+        assert!(is_due(batch, Instant::now() + Duration::from_secs(6), 106));
+    }
+
+    #[test]
+    fn flushing_makes_a_round_clip_due_now() {
+        let mut q = VecDeque::new();
+        let mut hit = kill_hit();
+        hit.round = Some(7);
+        place_hit(&mut q, &hit, 5, 20, 0, i32::MIN, 100);
+        // What flush_round_batches does when the round ends.
+        for b in q.iter_mut() {
+            if b.kind == HitKind::Kill && b.round.is_some() {
+                b.deadline = Instant::now();
+            }
+        }
+        assert!(is_due(q.front().unwrap(), Instant::now(), 104));
     }
 }

@@ -185,7 +185,14 @@ pub(super) fn save_clip_immediate_named(
         (guard.packet_sink.clone(), guard.live_config(), game)
     };
 
-    let window_secs = cfg.replay_window_secs(cfg.cs2_triggers_armed());
+    // A kill clip reads the whole extended window and the trim cuts it down to
+    // the kills; every other save takes the clip length that is set, not the
+    // extended window.
+    let window_secs = if kills.is_empty() {
+        cfg.total_replay_window_secs()
+    } else {
+        cfg.replay_window_secs(true)
+    };
     let started = Instant::now();
     let parts = loop {
         // Only a copy of the packet list is made under the lock.

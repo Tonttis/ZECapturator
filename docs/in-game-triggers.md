@@ -30,16 +30,22 @@ listens and saves.
   no new dependency), answers every push with 200, and hands hits to a queue.
 - **Multikill merge:** hits queue as batches. Kills join one batch when they
   are close (within the post-buffer) or in the same CS2 round (up to 60 s
-  apart); the batch saves once after the action goes quiet, named by its count
-  (`Kill`, `2K`, `3K`, `4K`, `Ace`) with the map in the name
-  (`2K (de_mirage)`). Deaths and markers stay their own clips. The wait between
-  clips (`trigger_cooldown_secs`) still gates new clips, but never holds the
-  kills of the round in progress.
+  apart); the batch is named by its count (`Kill`, `2K`, `3K`, `4K`, `Ace`) with
+  the map in the name (`2K (de_mirage)`). A batch without round info saves once
+  the action goes quiet. A round batch **waits for the round**: it saves when
+  the game says a new round number, when the player dies (health to zero or the
+  death counter up — even with the death rule off), or at the limits (60 s of
+  silence, or 210 s of age so the kills never leave the replay buffer). Deaths
+  and markers stay their own clips. The wait between clips
+  (`trigger_cooldown_secs`) still gates new clips, but never holds the kills of
+  the round in progress.
 - **Idle cut:** a trigger clip keeps a window around every kill (5 s before,
   3 s after, plus the post tail) and cuts the idle between them, joined
-  straight back into one clip. The replay buffer keeps at least three minutes
-  while CS2 triggers are armed, so a whole round fits (Premier, Competitive and
-  Casual rounds end near that; Wingman is shorter).
+  straight back into one clip. The replay buffer keeps at least four minutes
+  while CS2 triggers are armed, so a whole round fits (Premier and Competitive
+  rounds end near three minutes, Casual near four; Wingman is shorter). Other
+  saves (manual, death, mic, markers) take the clip length that is set, not the
+  extended window.
 - **cfg refresh:** the recorder rewrites an installed CS2 cfg on start, so the
   heartbeat (2 s, one push can carry several kills — each counts) and the
   `map` / `round` sections stay current.

@@ -585,6 +585,8 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("CS2 kills join per round, and the idle between them is cut.", "CS2-Kills gehören einer Runde; die Ruhe dazwischen wird geschnitten.", "Οι kills του CS2 ενώνονται ανά γύρο και το κενό μεταξύ τους κόβεται."),
     ("The files are ZECapturator too", "Auch die Dateien heißen ZECapturator", "Και τα αρχεία είναι ZECapturator"),
     ("Program, recorder and installer carry the new name.", "Programm, Recorder und Installer tragen den neuen Namen.", "Το πρόγραμμα, ο recorder και ο installer φέρουν το νέο όνομα."),
+    ("Round clips wait for the round", "Runden-Clips warten auf die Runde", "Κλιπ γύρων περιμένουν τον γύρο"),
+    ("Every kill of a round now lands in one clip, saved when the round ends.", "Jeder Kill einer Runde landet jetzt in einem Clip, gespeichert wenn die Runde endet.", "Κάθε kill ενός γύρου μαζεύεται τώρα σε ένα κλιπ, που αποθηκεύεται όταν τελειώσει ο γύρος."),
     ("Updates, news and credits, in the settings.", "Updates, Neuigkeiten und Credits, in den Einstellungen.", "Νέα και αλλαγές, στις ρυθμίσεις."),
     ("New name, new look. Your clips and settings stayed.", "Neuer Name, neuer Look. Deine Clips und Einstellungen blieben.", "Νέο όνομα, νέα εμφάνιση. Τα κλιπ και οι ρυθμίσεις σου έμειναν."),
     ("Clips named after the moment", "Clips nach dem Moment benannt", "Κλιπ με όνομα από τη στιγμή"),

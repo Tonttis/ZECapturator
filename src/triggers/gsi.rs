@@ -74,19 +74,44 @@ pub struct Watcher {
     last_health: i32,
 }
 
+/// What one push gave: the clip events, and the signals that tell the recorder
+/// a batch of kills is over — the round went on, the player died, or the map
+/// changed. The signals come from the state itself, so they arrive even when
+/// the death rule is off.
+#[derive(Debug, Clone, Default)]
+pub struct Observed {
+    pub events: Vec<TriggerEvent>,
+    /// The round of the previous push ended because this push is in a new one.
+    pub round_over: bool,
+    /// The player died: their kills of the round are done.
+    pub died: bool,
+    /// The first push of a session, or of a new map; anything pending is from
+    /// before this.
+    pub seeded: bool,
+}
+
 impl Watcher {
-    pub fn observe(&mut self, payload: &Payload) -> Vec<TriggerEvent> {
+    pub fn observe(&mut self, payload: &Payload) -> Observed {
         let map = payload.map.as_ref().map(|m| m.name.clone());
         let seed = self.seen == 0 || map != self.last_map;
         self.last_map = map;
-        self.round = payload.round.as_ref().map(|r| r.num);
+        let round = payload.round.as_ref().map(|r| r.num);
+        // A push without a round keeps the last known one; the round ends
+        // only when the game says a different one.
+        let round_over = !seed && self.round.is_some() && round.is_some() && round != self.round;
+        if round.is_some() {
+            self.round = round;
+        }
         self.seen += 1;
 
-        let Some(player) = &payload.player else { return Vec::new() };
+        let Some(player) = &payload.player else {
+            return Observed { events: Vec::new(), round_over, died: false, seeded: seed };
+        };
         let (kills, deaths, health) =
             (player.match_stats.kills, player.match_stats.deaths, player.state.health);
 
         let mut events = Vec::new();
+        let mut died = false;
         if !seed {
             // A push can carry several kills at once; each one counts.
             while self.last_kills < kills {
@@ -95,12 +120,13 @@ impl Watcher {
             }
             if deaths > self.last_deaths || (self.last_health > 0 && health == 0) {
                 events.push(TriggerEvent::Death);
+                died = true;
             }
         }
         self.last_kills = kills;
         self.last_deaths = deaths;
         self.last_health = health;
-        events
+        Observed { events, round_over, died, seeded: seed }
     }
 
     /// The round of the last push, when the game said one.
@@ -231,12 +257,21 @@ mod tests {
     use super::*;
 
     fn payload(map: Option<&str>, kills: i32, deaths: i32, health: i32) -> Payload {
+        payload_round(map, None, kills, deaths, health)
+    }
+
+    fn payload_round(map: Option<&str>, round: Option<i32>, kills: i32, deaths: i32, health: i32) -> Payload {
         let map_node = match map {
             Some(m) => serde_json::json!({ "name": m }),
             None => serde_json::Value::Null,
         };
+        let round_node = match round {
+            Some(n) => serde_json::json!({ "num": n }),
+            None => serde_json::Value::Null,
+        };
         let value = serde_json::json!({
             "map": map_node,
+            "round": round_node,
             "player": {
                 "steamid": "76561198000000000",
                 "state": { "health": health },
@@ -249,17 +284,43 @@ mod tests {
     #[test]
     fn joining_mid_match_does_not_fire() {
         let mut w = Watcher::default();
-        assert!(w.observe(&payload(Some("de_mirage"), 7, 2, 100)).is_empty());
-        assert!(w.observe(&payload(Some("de_mirage"), 7, 2, 100)).is_empty());
+        assert!(w.observe(&payload(Some("de_mirage"), 7, 2, 100)).events.is_empty());
+        assert!(w.observe(&payload(Some("de_mirage"), 7, 2, 100)).events.is_empty());
     }
 
     #[test]
     fn a_kill_and_a_death_are_events() {
         let mut w = Watcher::default();
         w.observe(&payload(Some("de_mirage"), 0, 0, 100));
-        assert_eq!(w.observe(&payload(Some("de_mirage"), 1, 0, 100)), vec![TriggerEvent::Kill]);
-        assert_eq!(w.observe(&payload(Some("de_mirage"), 1, 1, 100)), vec![TriggerEvent::Death]);
-        assert_eq!(w.observe(&payload(Some("de_mirage"), 1, 1, 0)), vec![TriggerEvent::Death]);
+        assert_eq!(w.observe(&payload(Some("de_mirage"), 1, 0, 100)).events, vec![TriggerEvent::Kill]);
+        assert_eq!(w.observe(&payload(Some("de_mirage"), 1, 1, 100)).events, vec![TriggerEvent::Death]);
+        assert_eq!(w.observe(&payload(Some("de_mirage"), 1, 1, 0)).events, vec![TriggerEvent::Death]);
+    }
+
+    #[test]
+    fn the_round_ends_when_the_game_says_a_new_one() {
+        let mut w = Watcher::default();
+        w.observe(&payload_round(Some("de_mirage"), Some(4), 0, 0, 100));
+        // The same round goes on: nothing ended.
+        let same = w.observe(&payload_round(Some("de_mirage"), Some(4), 1, 0, 100));
+        assert!(!same.round_over);
+        assert_eq!(same.events, vec![TriggerEvent::Kill]);
+        // A new round number: the round of the kills is over.
+        let next = w.observe(&payload_round(Some("de_mirage"), Some(5), 1, 0, 100));
+        assert!(next.round_over);
+        // A push without a round keeps the last known one and ends nothing.
+        let quiet = w.observe(&payload(Some("de_mirage"), 1, 0, 100));
+        assert!(!quiet.round_over);
+        assert_eq!(w.round(), Some(5));
+    }
+
+    #[test]
+    fn dying_is_a_signal_even_when_it_fires_no_event() {
+        let mut w = Watcher::default();
+        w.observe(&payload_round(Some("de_mirage"), Some(4), 0, 0, 100));
+        let dead = w.observe(&payload_round(Some("de_mirage"), Some(4), 0, 1, 0));
+        assert!(dead.died);
+        assert_eq!(dead.events, vec![TriggerEvent::Death]);
     }
 
     #[test]
@@ -267,8 +328,10 @@ mod tests {
         let mut w = Watcher::default();
         w.observe(&payload(Some("de_mirage"), 3, 1, 100));
         // Counter restarts with the map: nothing fires on the first push of it.
-        assert!(w.observe(&payload(Some("de_inferno"), 0, 0, 100)).is_empty());
-        assert_eq!(w.observe(&payload(Some("de_inferno"), 1, 0, 100)), vec![TriggerEvent::Kill]);
+        let fresh = w.observe(&payload(Some("de_inferno"), 0, 0, 100));
+        assert!(fresh.events.is_empty());
+        assert!(fresh.seeded);
+        assert_eq!(w.observe(&payload(Some("de_inferno"), 1, 0, 100)).events, vec![TriggerEvent::Kill]);
     }
 
     #[test]
@@ -276,20 +339,22 @@ mod tests {
         let mut w = Watcher::default();
         w.observe(&payload(Some("de_mirage"), 0, 0, 100));
         let menu: Payload = serde_json::from_str(r#"{"map":null}"#).unwrap();
-        assert!(w.observe(&menu).is_empty());
+        assert!(w.observe(&menu).events.is_empty());
         // Back in a match: the first push only sets the counters.
-        assert!(w.observe(&payload(Some("de_mirage"), 1, 0, 100)).is_empty());
-        assert_eq!(w.observe(&payload(Some("de_mirage"), 2, 0, 100)), vec![TriggerEvent::Kill]);
+        assert!(w.observe(&payload(Some("de_mirage"), 1, 0, 100)).events.is_empty());
+        assert_eq!(w.observe(&payload(Some("de_mirage"), 2, 0, 100)).events, vec![TriggerEvent::Kill]);
     }
 
     #[test]
     fn the_cfg_keeps_quoted_keys_clean() {
         let text = cfg_text(3000);
-        for key in ["player_id", "player_state", "player_match_stats"] {
+        for key in ["player_id", "player_state", "player_match_stats", "map", "round"] {
             assert!(text.contains(&format!("\"{key}\"")), "missing {key}");
             assert!(!text.contains(&format!("{key} ")), "{key} carries trailing space");
         }
         assert!(text.contains("\"uri\"          \"http://localhost:3000/\""));
+        // A fast heartbeat keeps kills and the round close to the moment.
+        assert!(text.contains("\"heartbeat\"    \"2.0\""));
     }
 
     #[test]

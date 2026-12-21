@@ -50,14 +50,23 @@ listens and saves.
   rounds end near three minutes, Casual near four; Wingman is shorter). Other
   saves (manual, death, mic, markers) take the clip length that is set, not the
   extended window.
-- **Timeline (2.7.0):** every kill (when its rule is on), death and flash is
-  marked with its time; the recorder keeps the marks for 300 s and the trim
-  stamps the ones that land in the kept footage into the clip. A flash is
+- **Timeline:** every kill (when its rule is on), death and flash is marked
+  with its time; the recorder keeps the marks for 300 s and the trim stamps the
+  ones that land in the kept footage into the clip. A flash is
   `player_state.flashed` (0–255) jumping up between two pushes — it decays
   after, so only a rise counts. The marks live in the library and in the clip
   file's tag, and the player shows them as icons on the progress line
   (crosshair, skull, light burst); clicking one seeks to it. Manual clips and
   recordings carry no marks yet.
+- **More marks (2.8.0):** headshot (`round_killhs` up), MVP (`mvps` up), ace
+  (`round_kills` crossing 5), sniper kill (active weapon is an awp/ssg/scar/
+  g3sg), kill made while flashed or in a smoke (your level at the kill), and
+  the bomb planted / exploded (`round.bomb` — read even while spectating, since
+  the round section belongs to the match). Kill-derived marks need the kill
+  rule; the rest always mark. The cfg now asks `round` and `player_weapons`,
+  so CS2 must be restarted once after the update.
+- **Pre/post-roll (2.8.0):** Settings → Triggers chooses the seconds kept
+  before and after every kill in a trigger clip (defaults 5 and 3).
 - **cfg refresh:** the recorder rewrites an installed CS2 cfg on start, so the
   heartbeat (2 s, one push can carry several kills — each counts) and the
   `map` / `round` sections stay current.

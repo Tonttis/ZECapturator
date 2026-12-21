@@ -1,3 +1,5 @@
+- The timeline marks more: headshots, MVP, ace, sniper kills, kills made while flashed or in a smoke, and the bomb planted and exploded
+- You choose how much stays before and after every kill in a trigger clip
 - Clips carry a timeline: kills, deaths and flashes are marked with an icon on the player, and clicking a mark seeks to it
 - Only your own kills are counted — after your death, the kills of the teammate you spectate are no longer saved as yours
 - Round clips really wait: kills of one round join into one clip, saved when the round ends

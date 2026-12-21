@@ -13,7 +13,24 @@ use serde::{Deserialize, Serialize};
 pub enum EventKind {
     Kill,
     Death,
+    /// A flashbang hit the player.
     Flash,
+    /// A kill that was a headshot.
+    Headshot,
+    /// The player was given the MVP of the round.
+    Mvp,
+    /// The fifth kill of one round.
+    Ace,
+    /// A kill made with a sniper rifle in hand.
+    Sniper,
+    /// A kill made while the player was flashed.
+    FlashedKill,
+    /// A kill made while the player was inside a smoke.
+    SmokedKill,
+    /// The bomb was planted.
+    BombPlanted,
+    /// The bomb exploded.
+    BombExploded,
 }
 
 impl EventKind {
@@ -22,6 +39,14 @@ impl EventKind {
             Self::Kill => "kill",
             Self::Death => "death",
             Self::Flash => "flash",
+            Self::Headshot => "headshot",
+            Self::Mvp => "mvp",
+            Self::Ace => "ace",
+            Self::Sniper => "sniper",
+            Self::FlashedKill => "flashed_kill",
+            Self::SmokedKill => "smoked_kill",
+            Self::BombPlanted => "bomb_planted",
+            Self::BombExploded => "bomb_exploded",
         }
     }
 
@@ -30,6 +55,14 @@ impl EventKind {
             "kill" => Some(Self::Kill),
             "death" => Some(Self::Death),
             "flash" => Some(Self::Flash),
+            "headshot" => Some(Self::Headshot),
+            "mvp" => Some(Self::Mvp),
+            "ace" => Some(Self::Ace),
+            "sniper" => Some(Self::Sniper),
+            "flashed_kill" => Some(Self::FlashedKill),
+            "smoked_kill" => Some(Self::SmokedKill),
+            "bomb_planted" => Some(Self::BombPlanted),
+            "bomb_exploded" => Some(Self::BombExploded),
             _ => None,
         }
     }
@@ -88,8 +121,9 @@ mod tests {
         let events = vec![ClipEvent::new(EventKind::Kill, 1200), ClipEvent::new(EventKind::Flash, 9_000)];
         let text = to_text(&events);
         assert_eq!(parse(&text), events);
-        // A kind this build does not know is left out; the rest stay.
-        let with_unknown = r#"[{"kind":"kill","at_ms":5},{"kind":"headshot","at_ms":9},{"kind":"death","at_ms":2}]"#;
+        // A kind this build does not know (wallbang is not in GSI at all) is
+        // left out; the rest stay.
+        let with_unknown = r#"[{"kind":"kill","at_ms":5},{"kind":"wallbang","at_ms":9},{"kind":"death","at_ms":2}]"#;
         assert_eq!(parse(with_unknown), vec![ClipEvent::new(EventKind::Kill, 5), ClipEvent::new(EventKind::Death, 2)]);
         // Damage never breaks a clip.
         assert!(parse("not json").is_empty());

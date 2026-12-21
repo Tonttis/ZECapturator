@@ -77,6 +77,22 @@ pub const KILL: &str = glyph::CROSSHAIR;
 pub const DEATH: &str = glyph::SKULL;
 /// A flashbang hit on the player's timeline: the burst of light.
 pub const FLASH: &str = glyph::SUN;
+/// A headshot kill: the target.
+pub const HEADSHOT: &str = glyph::TARGET;
+/// An MVP award: the medal.
+pub const MVP: &str = glyph::MEDAL;
+/// The fifth kill of one round: the trophy.
+pub const ACE: &str = glyph::TROPHY;
+/// A kill with a sniper rifle: the binoculars.
+pub const SNIPER: &str = glyph::BINOCULARS;
+/// A kill made while flashed: the flash beam.
+pub const FLASHED_KILL: &str = glyph::FLASHLIGHT;
+/// A kill made inside a smoke: the fog.
+pub const SMOKED_KILL: &str = glyph::CLOUD_FOG;
+/// The bomb planted: the bomb.
+pub const BOMB_PLANTED: &str = glyph::BOMB;
+/// The bomb exploded: the flame.
+pub const BOMB_EXPLODED: &str = glyph::FLAME;
 /// What stays is solid, what goes is faint, with the playhead between.
 pub const TRIM_START: &str = "shape:trim-start";
 pub const TRIM_END: &str = "shape:trim-end";

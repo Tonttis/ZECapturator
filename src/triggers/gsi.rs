@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::TriggerEvent;
+use crate::clip_event::EventKind;
+
+use super::{now_unix, TriggerEvent};
 
 /// The parts of a push that matter here. Everything else in the payload is
 /// ignored.
@@ -19,7 +21,23 @@ pub struct Payload {
     #[serde(default)]
     pub map: Option<MapNode>,
     #[serde(default)]
+    pub round: Option<RoundNode>,
+    #[serde(default)]
     pub player: Option<PlayerNode>,
+}
+
+/// The round in progress: its phase, the bomb state and who won. The bomb is
+/// left out until it is planted, so an empty `bomb` means not planted. This
+/// section belongs to the match, not the player, so it stays valid while the
+/// player block shows a spectated teammate.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RoundNode {
+    #[serde(default)]
+    pub phase: String,
+    #[serde(default)]
+    pub bomb: String,
+    #[serde(default)]
+    pub win_team: String,
 }
 
 /// The client sending the push. Its steamid is the user's, always — even when
@@ -49,8 +67,45 @@ pub struct PlayerNode {
     pub name: String,
     #[serde(default)]
     pub state: StateNode,
+    #[serde(default)]
+    pub weapons: Option<WeaponsNode>,
     #[serde(default, rename = "match_stats")]
     pub match_stats: MatchStatsNode,
+}
+
+impl PlayerNode {
+    /// The weapon in hand right now, when the push says which one it is.
+    pub fn active_weapon(&self) -> Option<&WeaponNode> {
+        match &self.weapons {
+            Some(WeaponsNode::List(list)) => list.values().find(|w| w.state == "active"),
+            _ => None,
+        }
+    }
+}
+
+/// The weapons a player carries, as `weapon_0`, `weapon_1`, ... Some pushes
+/// put something else there; those are kept as they are and simply ignored.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum WeaponsNode {
+    List(std::collections::HashMap<String, WeaponNode>),
+    Other(serde_json::Value),
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WeaponNode {
+    /// For example `weapon_awp`, `weapon_ak47`, `weapon_knife_t`.
+    #[serde(default)]
+    pub name: String,
+    /// `active`, `holstered` or `reloading`.
+    #[serde(default)]
+    pub state: String,
+}
+
+/// The sniper rifles: the AWP, the SSG 08, the SCAR-20 and the G3SG1. Matched
+/// by name because the weapon type is not always sent.
+pub fn is_sniper_rifle(name: &str) -> bool {
+    name.starts_with("weapon_awp") || name.starts_with("weapon_ssg") || name.starts_with("weapon_scar") || name.starts_with("weapon_g3sg")
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -61,6 +116,15 @@ pub struct StateNode {
     /// then decays, so a jump up between two pushes is a new flash.
     #[serde(default)]
     pub flashed: i32,
+    /// How far inside a smoke the player is, 0-255.
+    #[serde(default)]
+    pub smoked: i32,
+    /// Kills this round; it resets when the round starts.
+    #[serde(default)]
+    pub round_kills: i32,
+    /// Headshot kills this round; it resets when the round starts.
+    #[serde(default)]
+    pub round_killhs: i32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -69,6 +133,9 @@ pub struct MatchStatsNode {
     pub kills: i32,
     #[serde(default)]
     pub deaths: i32,
+    /// MVP awards of the whole match.
+    #[serde(default)]
+    pub mvps: i32,
 }
 
 /// Turns pushes into events. The first push of a session and the first of a
@@ -83,6 +150,10 @@ pub struct Watcher {
     last_deaths: i32,
     last_health: i32,
     last_flashed: i32,
+    last_mvps: i32,
+    last_round_killhs: i32,
+    last_round_kills: i32,
+    last_bomb: String,
     /// Whether the last push showed a spectated teammate instead of the user.
     spectating: bool,
 }
@@ -90,11 +161,16 @@ pub struct Watcher {
 /// How much the flash level must jump between two pushes for it to be a new
 /// flashbang hit; small changes are the level decaying or a graze.
 const FLASH_RISE: i32 = 16;
+/// How blinded or smoky the player must be for a kill to count as made while
+/// flashed or in a smoke; the same bar as a new flash.
+const EFFECT_HIT: i32 = 16;
+/// The fifth kill of one round is the Ace.
+const ACE_KILLS: i32 = 5;
 
-/// What one push gave: the clip events, and the signals that tell the recorder
+/// What one push gave: the clip events, the signals that tell the recorder
 /// a batch of kills is over — the round went on, the player died, or the map
-/// changed. The signals come from the state itself, so they arrive even when
-/// the death rule is off.
+/// changed — and the timeline moments. The signals come from the state itself,
+/// so they arrive even when the death rule is off.
 #[derive(Debug, Clone, Default)]
 pub struct Observed {
     pub events: Vec<TriggerEvent>,
@@ -105,12 +181,14 @@ pub struct Observed {
     /// The first push of a session, or of a new map; anything pending is from
     /// before this.
     pub seeded: bool,
-    /// Unix seconds of the pushes where the player got flashed.
-    pub flashes: Vec<i64>,
+    /// Timeline moments: a kind and its time in unix seconds. The engine
+    /// decides which of them mark a clip.
+    pub marks: Vec<(EventKind, i64)>,
 }
 
 impl Watcher {
     pub fn observe(&mut self, payload: &Payload) -> Observed {
+        let now = now_unix();
         let map = payload.map.as_ref().map(|m| m.name.clone());
         let seed = self.seen == 0 || map != self.last_map;
         self.last_map = map;
@@ -123,6 +201,21 @@ impl Watcher {
             self.round = round;
         }
         self.seen += 1;
+        let mut marks: Vec<(EventKind, i64)> = Vec::new();
+
+        // The bomb state belongs to the match, not the player, so it is read
+        // even while the player block shows a spectated teammate. The bomb is
+        // left out until it is planted; only planted and exploded are moments.
+        let bomb = payload.round.as_ref().map_or("", |r| r.bomb.as_str());
+        if !seed {
+            if bomb == "planted" && self.last_bomb != "planted" {
+                marks.push((EventKind::BombPlanted, now));
+            }
+            if bomb == "exploded" && self.last_bomb != "exploded" {
+                marks.push((EventKind::BombExploded, now));
+            }
+        }
+        self.last_bomb = bomb.to_owned();
 
         // After a death CS2 puts the spectated teammate in the player block,
         // with their stats. Only the user's own block counts; the switch to
@@ -139,12 +232,12 @@ impl Watcher {
         if watching_other {
             // The teammate's stats: nothing here is the user's. The counters
             // stay put, so the user's own kills are not missed when they come
-            // back next round.
-            return Observed { events: Vec::new(), round_over, died: just_died, seeded: seed, flashes: Vec::new() };
+            // back next round. The bomb marks above still apply.
+            return Observed { events: Vec::new(), round_over, died: just_died, seeded: seed, marks };
         }
 
         let Some(player) = &payload.player else {
-            return Observed { events: Vec::new(), round_over, died: false, seeded: seed, flashes: Vec::new() };
+            return Observed { events: Vec::new(), round_over, died: false, seeded: seed, marks };
         };
         let (kills, deaths, health) =
             (player.match_stats.kills, player.match_stats.deaths, player.state.health);
@@ -152,27 +245,61 @@ impl Watcher {
         let mut events = Vec::new();
         let mut died = just_died;
         if !seed {
+            // What was in hand and what the player was under at the kill.
+            let sniper = player.active_weapon().is_some_and(|w| is_sniper_rifle(&w.name));
             // A push can carry several kills at once; each one counts.
             while self.last_kills < kills {
                 events.push(TriggerEvent::Kill);
                 self.last_kills += 1;
+                if sniper {
+                    marks.push((EventKind::Sniper, now));
+                }
+                if player.state.flashed > EFFECT_HIT {
+                    marks.push((EventKind::FlashedKill, now));
+                }
+                if player.state.smoked > EFFECT_HIT {
+                    marks.push((EventKind::SmokedKill, now));
+                }
             }
             if deaths > self.last_deaths || (self.last_health > 0 && health == 0) {
                 events.push(TriggerEvent::Death);
                 died = true;
             }
         }
+        // The round counters and the MVPs: tracked on every push, so joining
+        // mid-round never fires what already happened; only a real change
+        // after the seed marks. The headshot counter resets when the round
+        // starts, so a lower value is the reset. The ace is the crossing of
+        // five kills of one round.
+        let hsk = player.state.round_killhs;
+        let rk = player.state.round_kills;
+        let mvps = player.match_stats.mvps;
+        if !seed {
+            if hsk > self.last_round_killhs {
+                for _ in self.last_round_killhs..hsk {
+                    marks.push((EventKind::Headshot, now));
+                }
+            }
+            if self.last_round_kills < ACE_KILLS && rk >= ACE_KILLS {
+                marks.push((EventKind::Ace, now));
+            }
+            for _ in self.last_mvps..mvps {
+                marks.push((EventKind::Mvp, now));
+            }
+        }
+        self.last_round_killhs = hsk;
+        self.last_round_kills = rk;
+        self.last_mvps = mvps;
         // The flash level jumps when a flashbang hits and decays after; a jump
         // up between two pushes is a new flash, not the decay.
-        let mut flashes = Vec::new();
         if !seed && player.state.flashed > self.last_flashed + FLASH_RISE {
-            flashes.push(super::now_unix());
+            marks.push((EventKind::Flash, now));
         }
         self.last_kills = kills;
         self.last_deaths = deaths;
         self.last_health = health;
         self.last_flashed = player.state.flashed;
-        Observed { events, round_over, died, seeded: seed, flashes }
+        Observed { events, round_over, died, seeded: seed, marks }
     }
 
     /// The round of the last push, when the game said one.
@@ -200,8 +327,10 @@ pub fn cfg_text(port: u16) -> String {
     out.push_str("    \"heartbeat\"    \"2.0\"\n");
     out.push_str("    \"data\"\n    {\n");
     // `provider` carries the user's steamid, so a spectated teammate's block
-    // can be told apart from the user's own.
-    for key in ["provider", "player_id", "player_state", "player_match_stats", "map"] {
+    // can be told apart from the user's own. `round` carries the bomb state,
+    // `player_weapons` the weapon in hand, so kills can be told from headshots
+    // and sniper kills.
+    for key in ["provider", "player_id", "player_state", "player_weapons", "player_match_stats", "map", "round"] {
         out.push_str(&format!("        \"{key}\"{}\"1\"\n", " ".repeat(26 - key.len())));
     }
     out.push_str("    }\n}\n");
@@ -422,13 +551,182 @@ mod tests {
     #[test]
     fn the_cfg_keeps_quoted_keys_clean() {
         let text = cfg_text(3000);
-        for key in ["provider", "player_id", "player_state", "player_match_stats", "map"] {
+        for key in ["provider", "player_id", "player_state", "player_weapons", "player_match_stats", "map", "round"] {
             assert!(text.contains(&format!("\"{key}\"")), "missing {key}");
             assert!(!text.contains(&format!("{key} ")), "{key} carries trailing space");
         }
         assert!(text.contains("\"uri\"          \"http://localhost:3000/\""));
         // A fast heartbeat keeps kills and the round close to the moment.
         assert!(text.contains("\"heartbeat\"    \"2.0\""));
+    }
+
+    /// A push with the state extras the marks need: round counters, weapons
+    /// and the bomb.
+    fn mark_payload(state: serde_json::Value, stats: serde_json::Value, round: serde_json::Value, weapons: serde_json::Value) -> Payload {
+        let value = serde_json::json!({
+            "provider": { "steamid": USER },
+            "map": { "name": "de_mirage", "round": 0 },
+            "round": round,
+            "player": {
+                "steamid": USER,
+                "state": state,
+                "weapons": weapons,
+                "match_stats": stats,
+            },
+        });
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn kinds(observed: &Observed) -> Vec<EventKind> {
+        observed.marks.iter().map(|(k, _)| *k).collect()
+    }
+
+    #[test]
+    fn headshots_aces_mvps_and_bombs_are_marked() {
+        let mut w = Watcher::default();
+        w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 0, "round_killhs": 0 }),
+            serde_json::json!({ "kills": 0, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        )); // seed
+        // A headshot kill: both round counters go up together.
+        let hs = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 1, "round_killhs": 1 }),
+            serde_json::json!({ "kills": 1, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        ));
+        assert!(kinds(&hs).contains(&EventKind::Headshot));
+        // The fifth kill of the round is the Ace; the rounds before are not.
+        for rk in 2..=5 {
+            let out = w.observe(&mark_payload(
+                serde_json::json!({ "health": 100, "round_kills": rk, "round_killhs": 0 }),
+                serde_json::json!({ "kills": rk, "deaths": 0, "mvps": 0 }),
+                serde_json::json!({ "phase": "live" }),
+                serde_json::Value::Null,
+            ));
+            assert_eq!(kinds(&out).contains(&EventKind::Ace), rk == 5, "round {rk}");
+        }
+        // An MVP award of the match.
+        let mvp = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 0, "round_killhs": 0 }),
+            serde_json::json!({ "kills": 5, "deaths": 0, "mvps": 1 }),
+            serde_json::json!({ "phase": "over" }),
+            serde_json::Value::Null,
+        ));
+        assert!(kinds(&mvp).contains(&EventKind::Mvp));
+        // The bomb: planted, then exploded.
+        let planted = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 0, "round_killhs": 0 }),
+            serde_json::json!({ "kills": 5, "deaths": 0, "mvps": 1 }),
+            serde_json::json!({ "phase": "live", "bomb": "planted" }),
+            serde_json::Value::Null,
+        ));
+        assert!(kinds(&planted).contains(&EventKind::BombPlanted));
+        let exploded = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 0, "round_killhs": 0 }),
+            serde_json::json!({ "kills": 5, "deaths": 0, "mvps": 1 }),
+            serde_json::json!({ "phase": "over", "bomb": "exploded" }),
+            serde_json::Value::Null,
+        ));
+        assert!(kinds(&exploded).contains(&EventKind::BombExploded));
+    }
+
+    #[test]
+    fn a_kill_with_the_awp_while_flashed_is_marked() {
+        let mut w = Watcher::default();
+        w.observe(&mark_payload(
+            serde_json::json!({ "health": 100 }),
+            serde_json::json!({ "kills": 0, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        )); // seed
+        let weapons = serde_json::json!({
+            "weapon_0": { "name": "weapon_knife_t", "state": "holstered" },
+            "weapon_1": { "name": "weapon_awp", "state": "active" },
+        });
+        let kill = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "flashed": 100, "smoked": 50 }),
+            serde_json::json!({ "kills": 1, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            weapons,
+        ));
+        let k = kinds(&kill);
+        assert!(k.contains(&EventKind::Sniper));
+        assert!(k.contains(&EventKind::FlashedKill));
+        assert!(k.contains(&EventKind::SmokedKill));
+        // The flash level also jumped: the flash itself is a mark.
+        assert!(k.contains(&EventKind::Flash));
+    }
+
+    #[test]
+    fn a_rifle_kill_is_not_a_sniper_kill_and_the_bomb_marks_while_spectating() {
+        let mut w = Watcher::default();
+        w.observe(&mark_payload(
+            serde_json::json!({ "health": 100 }),
+            serde_json::json!({ "kills": 0, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        ));
+        let weapons = serde_json::json!({ "weapon_0": { "name": "weapon_ak47", "state": "active" } });
+        let kill = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100 }),
+            serde_json::json!({ "kills": 1, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            weapons,
+        ));
+        assert!(!kinds(&kill).contains(&EventKind::Sniper));
+        // While spectating a teammate, the bomb state still marks: it belongs
+        // to the match, not the player block.
+        let spectating = serde_json::json!({
+            "provider": { "steamid": USER },
+            "map": { "name": "de_mirage", "round": 0 },
+            "round": { "phase": "live", "bomb": "planted" },
+            "player": { "steamid": OTHER, "state": { "health": 100 }, "match_stats": { "kills": 9, "deaths": 0, "mvps": 0 } },
+        });
+        let out = w.observe(&serde_json::from_value(spectating).unwrap());
+        assert!(out.died);
+        assert!(kinds(&out).contains(&EventKind::BombPlanted));
+        assert!(out.events.is_empty());
+    }
+
+    #[test]
+    fn joining_mid_round_fires_nothing_that_already_happened() {
+        // The seed already shows a headshot, two round kills and one MVP of
+        // this round; the pushes after it must not fire them again.
+        let mut w = Watcher::default();
+        w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 2, "round_killhs": 1 }),
+            serde_json::json!({ "kills": 4, "deaths": 0, "mvps": 1 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        ));
+        let same = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 2, "round_killhs": 1 }),
+            serde_json::json!({ "kills": 4, "deaths": 0, "mvps": 1 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        ));
+        assert!(same.marks.is_empty());
+        // A new headshot after joining still marks; the round is not at five
+        // yet, so no ace.
+        let hs = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 3, "round_killhs": 2 }),
+            serde_json::json!({ "kills": 5, "deaths": 0, "mvps": 1 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        ));
+        assert!(kinds(&hs).contains(&EventKind::Headshot));
+        assert!(!kinds(&hs).contains(&EventKind::Ace));
+        // The fifth kill of the round is the ace.
+        let ace = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100, "round_kills": 5, "round_killhs": 2 }),
+            serde_json::json!({ "kills": 7, "deaths": 0, "mvps": 1 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        ));
+        assert!(kinds(&ace).contains(&EventKind::Ace));
     }
 
     #[test]

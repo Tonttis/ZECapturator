@@ -116,7 +116,7 @@ fn meta(cat: SettingsCategory) -> PageMeta {
             "Triggers",
             "Games that save a clip on a kill, a death or a sound.",
             &[],
-            "trigger triggers kills deaths cs2 counter-strike game state gsi sound marker audio automatic save clip cooldown post buffer",
+            "trigger triggers kills deaths cs2 counter-strike game state gsi sound marker audio automatic save clip cooldown post buffer pre roll headshot mvp ace sniper bomb timeline",
         ),
         C::Storage => (
             icons::STORAGE,

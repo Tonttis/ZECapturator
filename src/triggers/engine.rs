@@ -61,8 +61,8 @@ pub struct EngineOutput {
     /// The first push of a session, or of a new map; anything pending is from
     /// before this.
     pub seeded: bool,
-    /// What happened for the timeline: kills when their rule is on, deaths and
-    /// flashes always.
+    /// What happened for the timeline: kills and kill-derived marks when their
+    /// rule is on, deaths, flashes, MVPs and bombs always.
     pub events: Vec<TimedEvent>,
 }
 
@@ -180,8 +180,17 @@ impl Engine {
         if observed.died && !death_marked {
             events.push(TimedEvent { kind: EventKind::Death, at_unix: now });
         }
-        for at in observed.flashes {
-            events.push(TimedEvent { kind: EventKind::Flash, at_unix: at });
+        for (kind, at) in observed.marks {
+            // Kill-derived marks (headshot, ace, sniper, flashed or smoked
+            // kill) only appear when the kill rule is on; the rest — flash,
+            // MVP and the bomb — always mark.
+            let kill_kind = matches!(
+                kind,
+                EventKind::Headshot | EventKind::Ace | EventKind::Sniper | EventKind::FlashedKill | EventKind::SmokedKill
+            );
+            if want_kill || !kill_kind {
+                events.push(TimedEvent { kind, at_unix: at });
+            }
         }
         EngineOutput {
             hits,

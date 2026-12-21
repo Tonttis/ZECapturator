@@ -221,7 +221,15 @@ pub(super) fn save_clip_immediate_named(
     // between them, joined back into one straight clip; the moments that land
     // in what is kept are stamped into it.
     let offset = rewarp::win_ffi::qpc_now_100ns() - unix_now_secs() * 10_000_000;
-    let parts = trim_idle(parts, &kills, &events, post_secs, offset);
+    let parts = trim_idle(
+        parts,
+        &kills,
+        &events,
+        i64::from(cfg.trigger_pre_roll_secs),
+        i64::from(cfg.trigger_post_roll_secs),
+        post_secs,
+        offset,
+    );
     if !kills.is_empty() {
         let kept: f64 = parts.iter().map(|p| p.part.secs()).sum();
         rewarp::log::info(
@@ -311,10 +319,6 @@ fn made_up_title(game: &str, created_unix: i64, ms: u32, seq: u64) -> String {
     }
 }
 
-/// Seconds kept before and after a kill; the idle between them is cut away.
-const PRE_KILL_SECS: i64 = 5;
-const TAIL_KILL_SECS: i64 = 3;
-
 /// One piece of kept footage, with the timeline moments stamped into it.
 struct TrimmedPart {
     part: FootagePart,
@@ -324,10 +328,12 @@ struct TrimmedPart {
 
 /// Keeps a window around every kill and cuts the idle between them; the kept
 /// packets are re-stamped straight, so the clip plays through without jumps.
+/// `pre` and `tail` are the seconds kept before and after every kill (the
+/// settings); `post_tail` widens the last kill's window to the post-buffer.
 /// `offset` maps unix seconds to the capture clock the buffer uses. The
 /// moments in `events` that land in a kept window are stamped into the clip at
 /// the same place their footage lands; the idle that was cut carries none.
-fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], events: &[(EventKind, i64)], post_secs: u32, offset: i64) -> Vec<TrimmedPart> {
+fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], events: &[(EventKind, i64)], pre: i64, tail: i64, post_tail: u32, offset: i64) -> Vec<TrimmedPart> {
     if kills.is_empty() || parts.is_empty() {
         return parts.into_iter().map(|part| TrimmedPart { part, events: Vec::new() }).collect();
     }
@@ -341,13 +347,13 @@ fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], events: &[(EventKind, i64)]
         for &k in kills {
             let at = part.gaps.squeeze(k * 10_000_000 + offset);
             if at >= part.start_100ns && at < part.end_100ns {
-                keeps.push((at - PRE_KILL_SECS * 10_000_000, at + TAIL_KILL_SECS * 10_000_000));
+                keeps.push((at - pre * 10_000_000, at + tail * 10_000_000));
             }
         }
         if let Some(last) = kills.last() {
             let at = part.gaps.squeeze(last * 10_000_000 + offset);
             if at >= part.start_100ns && at < part.end_100ns {
-                keeps.push((at, at + i64::from(post_secs) * 10_000_000));
+                keeps.push((at, at + i64::from(post_tail) * 10_000_000));
             }
         }
         keeps.sort();
@@ -763,7 +769,7 @@ mod tests {
         };
         // Kills are unix seconds; the part spans 300 s at one-second steps.
         let kills = [10, 200];
-        let out = trim_idle(vec![part], &kills, &[], 5, 0);
+        let out = trim_idle(vec![part], &kills, &[], 5, 3, 5, 0);
         assert_eq!(out.len(), 1);
         let pts: Vec<i64> = out[0].part.packets.iter().map(|p| p.pts_100ns).collect();
         // Two windows — 5..13 s and 195..205 s (the post tail widens the
@@ -782,7 +788,7 @@ mod tests {
             start_100ns: 0,
             end_100ns: 50 * 10_000_000,
         };
-        let out = trim_idle(vec![part], &[], &[], 5, 0);
+        let out = trim_idle(vec![part], &[], &[], 5, 3, 5, 0);
         assert_eq!(out[0].part.packets.len(), 50);
         assert!(out[0].events.is_empty());
     }
@@ -806,7 +812,7 @@ mod tests {
             (EventKind::Flash, 100),
             (EventKind::Flash, 12),
         ];
-        let out = trim_idle(vec![part], &kills, &events, 5, 0);
+        let out = trim_idle(vec![part], &kills, &events, 5, 3, 5, 0);
         assert_eq!(out.len(), 1);
         // The kill at 11 s sits 6 s into the clip; the flash at 12 s, 7 s.
         // The death at 200 s sits 8 s (first window) + 5 s into the second.

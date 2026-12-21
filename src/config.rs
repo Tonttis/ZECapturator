@@ -171,6 +171,10 @@ pub struct AppConfig {
     pub trigger_rules: Vec<TriggerRule>,
     /// Seconds kept after a trigger fires.
     pub trigger_post_buffer_secs: u32,
+    /// Seconds kept before every kill of a trigger clip.
+    pub trigger_pre_roll_secs: u32,
+    /// Seconds kept after every kill of a trigger clip.
+    pub trigger_post_roll_secs: u32,
     /// Seconds between two trigger clips of the same game.
     pub trigger_cooldown_secs: u32,
     /// A sudden loud moment on the mic saves a clip.
@@ -285,6 +289,8 @@ impl Default for AppConfig {
             autoplay_clips: true,
             trigger_rules: Vec::new(),
             trigger_post_buffer_secs: 5,
+            trigger_pre_roll_secs: 5,
+            trigger_post_roll_secs: 3,
             trigger_cooldown_secs: 20,
             trigger_mic_spike: true,
         }
@@ -332,6 +338,8 @@ pub fn normalize_loaded_config(mut cfg: AppConfig) -> AppConfig {
     cfg.cqp_qp = cfg.cqp_qp.clamp(12, 32);
     cfg.compress_mb = cfg.compress_mb.clamp(5, 1000);
     cfg.trigger_post_buffer_secs = cfg.trigger_post_buffer_secs.clamp(0, 15);
+    cfg.trigger_pre_roll_secs = cfg.trigger_pre_roll_secs.clamp(0, 30);
+    cfg.trigger_post_roll_secs = cfg.trigger_post_roll_secs.clamp(0, 30);
     cfg.trigger_cooldown_secs = cfg.trigger_cooldown_secs.clamp(5, 600);
     let mut rules: Vec<TriggerRule> = Vec::new();
     for rule in cfg.trigger_rules.iter().map(|r| TriggerRule {

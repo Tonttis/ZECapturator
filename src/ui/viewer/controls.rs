@@ -194,6 +194,14 @@ fn event_icon(kind: EventKind) -> &'static str {
         EventKind::Kill => icons::KILL,
         EventKind::Death => icons::DEATH,
         EventKind::Flash => icons::FLASH,
+        EventKind::Headshot => icons::HEADSHOT,
+        EventKind::Mvp => icons::MVP,
+        EventKind::Ace => icons::ACE,
+        EventKind::Sniper => icons::SNIPER,
+        EventKind::FlashedKill => icons::FLASHED_KILL,
+        EventKind::SmokedKill => icons::SMOKED_KILL,
+        EventKind::BombPlanted => icons::BOMB_PLANTED,
+        EventKind::BombExploded => icons::BOMB_EXPLODED,
     }
 }
 
@@ -203,6 +211,14 @@ fn event_label(kind: EventKind) -> &'static str {
         EventKind::Kill => "Kill",
         EventKind::Death => "Death",
         EventKind::Flash => "Flashed",
+        EventKind::Headshot => "Headshot",
+        EventKind::Mvp => "MVP",
+        EventKind::Ace => "Ace",
+        EventKind::Sniper => "Sniper kill",
+        EventKind::FlashedKill => "Flashed kill",
+        EventKind::SmokedKill => "Smoked kill",
+        EventKind::BombPlanted => "Bomb planted",
+        EventKind::BombExploded => "Bomb exploded",
     }
 }
 

@@ -92,6 +92,39 @@ fn behavior_card(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
             });
         });
         divider(ui);
+        let pre = state.snapshot.config.trigger_pre_roll_secs;
+        let pres = [(3_u32, "3 seconds"), (5, "5 seconds"), (10, "10 seconds"), (15, "15 seconds")];
+        let pre_label = pres.iter().find(|(s, _)| *s == pre).map_or("5 seconds", |(_, l)| l);
+        row(ui, "Time before every kill", tr_ui("Seconds kept before each kill in the clip."), |ui| {
+            kit::dropdown(ui, "trig_pre_roll", tr_ui(pre_label), DD_W, DD_W, |ui| {
+                let mut picked = false;
+                for (secs, label) in pres {
+                    if kit::option(ui, label, pre == secs) {
+                        state.snapshot.config.trigger_pre_roll_secs = secs;
+                        commit(state, now);
+                        picked = true;
+                    }
+                }
+                picked
+            });
+        });
+        divider(ui);
+        let post_roll = state.snapshot.config.trigger_post_roll_secs;
+        let post_rolls = [(3_u32, "3 seconds"), (5, "5 seconds"), (10, "10 seconds"), (15, "15 seconds")];
+        let post_roll_label = post_rolls.iter().find(|(s, _)| *s == post_roll).map_or("3 seconds", |(_, l)| l);
+        row(ui, "Time after every kill", tr_ui("Seconds kept after each kill in the clip."), |ui| {
+            kit::dropdown(ui, "trig_post_roll", tr_ui(post_roll_label), DD_W, DD_W, |ui| {
+                let mut picked = false;
+                for (secs, label) in post_rolls {
+                    if kit::option(ui, label, post_roll == secs) {
+                        state.snapshot.config.trigger_post_roll_secs = secs;
+                        commit(state, now);
+                        picked = true;
+                    }
+                }
+                picked
+            });
+        });
         divider(ui);
         let mut mic_spike = state.snapshot.config.trigger_mic_spike;
         row(ui, "Save a clip when your mic gets loud", tr_ui("A sudden loud moment on your microphone saves a clip."), |ui| {

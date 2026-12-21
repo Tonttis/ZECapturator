@@ -63,6 +63,30 @@ Not done (would need demo parsing or live game traffic — outside the passive
 rule): wallbang, enemy-flash / thru-smoke kills, true 1vX alive counts. Demo
 parsing is a possible later phase if you want them; it is heavy (289 game events).
 
+### Shipped in 2.8.0
+
+- [x] **Headshot**: `player_state.round_killhs` going up (per round; a lower
+      value is the round reset, not headshots).
+- [x] **MVP**: `match_stats.mvps` going up.
+- [x] **Ace**: `round_kills` crossing 5 in one round.
+- [x] **Sniper kill**: the active weapon (`player_weapons`, `state: active`)
+      named awp / ssg / scar / g3sg — matched by name because the weapon type
+      is not always sent. A precise *flick* is not measurable from GSI.
+- [x] **Flash / smoke kill**: your `flashed` / `smoked` level above the bar at
+      the kill.
+- [x] **Bomb planted / exploded**: `round.bomb`; read even while spectating,
+      because the round section belongs to the match.
+- [x] **Configurable pre-roll / post-roll**: Settings → Triggers, seconds kept
+      before and after every kill (defaults 5 / 3, as before).
+- [x] The cfg now asks `round` and `player_weapons` — CS2 must be restarted
+      once so it reads the fresh cfg.
+
+Kill-derived marks (headshot, ace, sniper, flashed/smoked kill) only appear
+when the kill rule is on; deaths, flashes, MVP and bombs always mark.
+
+Still open in this phase: match & round organization (folders/naming) and
+highlight scoring.
+
 ## Phase 3 — AI-assisted highlight selection
 
 Structured events say *what* happened; the footage says *how good it looked*. A

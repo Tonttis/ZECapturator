@@ -1,17 +1,19 @@
 //! In-game triggers on the recorder side: a small listener that reads the
-//! game's Game State pushes, and the dispatch that turns a hit into a clip.
-//! Nothing here touches the game — it only listens and saves.
+//! game's Game State pushes, and the queue that turns hits into clips. Kills
+//! that land close together become one clip ("Kill", "2K", "3K", "4K", "Ace");
+//! the wait between clips keeps it from spamming. Nothing here touches the
+//! game — it only listens and saves.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use rewarp::triggers::engine::Hit;
+use rewarp::triggers::engine::{Hit, HitKind};
 use rewarp::triggers::gsi;
-use rewarp::triggers::GSI_PORT;
+use rewarp::triggers::{multikill_name, now_unix, GSI_PORT};
 
 use super::*;
 
@@ -108,16 +110,106 @@ fn observe_push(core: &Arc<Mutex<DaemonCore>>, payload: &gsi::Payload) {
     }
 }
 
-/// Saves a clip for each hit, after the trigger's post-buffer so the moment
-/// stays in the clip. Never holds the core lock while it waits or writes.
+/// Hits wait here until the action goes quiet, then save as one clip.
+struct PendingBatch {
+    game: String,
+    kind: HitKind,
+    what: String,
+    count: usize,
+    last_unix: i64,
+    deadline: Instant,
+    post: u32,
+}
+
+static QUEUE: Mutex<VecDeque<PendingBatch>> = Mutex::new(VecDeque::new());
+/// Unix seconds when the last trigger clip began saving; the wait between
+/// clips is measured from here.
+static LAST_TRIGGER_CLIP: AtomicI64 = AtomicI64::new(0);
+/// Never let the queue grow without end when hits pile up.
+const MAX_QUEUE: usize = 4;
+
+/// Puts hits into the queue: a kill that lands close to the last one joins it
+/// (the clip becomes "2K", "3K"...), and a new clip only starts once the wait
+/// between clips has passed. Never holds the core lock while it waits.
 pub(super) fn dispatch_hits(core: &Arc<Mutex<DaemonCore>>, hits: Vec<Hit>) {
-    let post = core.lock().ok().map(|g| g.config.trigger_post_buffer_secs);
-    let Some(post) = post else { return };
+    let (post, cooldown) = match core.lock() {
+        Ok(g) => (g.config.trigger_post_buffer_secs, i64::from(g.config.trigger_cooldown_secs)),
+        Err(_) => return,
+    };
+    let now = now_unix();
+    let last_clip = LAST_TRIGGER_CLIP.load(Ordering::Acquire);
+    let mut q = QUEUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     for hit in hits {
-        rewarp::log::info("triggers", &format!("{} — {} — saving a clip", hit.game, hit.what));
-        if let Err(e) = trigger_save_clip_post(core, Some(post)) {
-            rewarp::log::warn("triggers", &format!("clip not saved: {e}"));
+        place_hit(&mut q, &hit, post, cooldown, last_clip, now);
+    }
+}
+
+/// Where one hit goes: joined to the last batch, queued as a new one, or held
+/// back by the wait between clips. `last_clip` is when the last clip began
+/// saving; `now` is in unix seconds.
+fn place_hit(q: &mut VecDeque<PendingBatch>, hit: &Hit, post: u32, cooldown: i64, last_clip: i64, now: i64) {
+    if let Some(b) = q.back_mut() {
+        if b.game == hit.game && b.kind == hit.kind && b.what == hit.what && now - b.last_unix <= i64::from(post) {
+            // The action went on: one more of the same in the same clip.
+            b.count += 1;
+            b.last_unix = now;
+            b.deadline = Instant::now() + Duration::from_secs(u64::from(post));
+            return;
         }
+    }
+    if now - last_clip < cooldown {
+        rewarp::log::info("triggers", &format!("{} — {} — the wait between clips has not passed", hit.game, hit.what));
+        return;
+    }
+    if q.len() >= MAX_QUEUE {
+        q.pop_front();
+    }
+    q.push_back(PendingBatch {
+        game: hit.game.clone(),
+        kind: hit.kind,
+        what: hit.what.clone(),
+        count: 1,
+        last_unix: now,
+        deadline: Instant::now() + Duration::from_secs(u64::from(post)),
+        post,
+    });
+}
+
+/// Saves queued trigger clips one at a time, each after the action has gone
+/// quiet. One save at a time, so clips never collide.
+pub(super) fn run_trigger_queue(core: &Arc<Mutex<DaemonCore>>, stop: &Arc<AtomicBool>) {
+    while !stop.load(Ordering::Acquire) {
+        let due = {
+            let mut q = QUEUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            match q.front() {
+                Some(b) if b.deadline <= Instant::now() => q.pop_front(),
+                _ => None,
+            }
+        };
+        match due {
+            Some(batch) => save_trigger_batch(core, &batch),
+            None => thread::sleep(Duration::from_millis(100)),
+        }
+    }
+}
+
+/// Names and saves one batch: kills by their count, deaths and markers by name.
+fn save_trigger_batch(core: &Arc<Mutex<DaemonCore>>, batch: &PendingBatch) {
+    let title = match batch.kind {
+        HitKind::Kill => multikill_name(batch.count).to_owned(),
+        HitKind::Death | HitKind::Marker => batch.what.clone(),
+    };
+    let chime = match (batch.kind, batch.count) {
+        (HitKind::Kill, 1) => Chime::TriggerKill,
+        (HitKind::Kill, 2..=4) => Chime::TriggerMulti,
+        (HitKind::Kill, _) => Chime::TriggerAce,
+        (HitKind::Death, _) => Chime::TriggerDeath,
+        (HitKind::Marker, _) => Chime::TriggerMarker,
+    };
+    rewarp::log::info("triggers", &format!("{} — {} — saving a clip", batch.game, title));
+    LAST_TRIGGER_CLIP.store(now_unix(), Ordering::Release);
+    if let Err(e) = trigger_save_clip_event(core, batch.post, &title, chime) {
+        rewarp::log::warn("triggers", &format!("clip not saved: {e}"));
     }
 }
 
@@ -136,5 +228,43 @@ mod tests {
     fn the_body_length_is_read() {
         assert_eq!(parse_content_length("POST / HTTP/1.1\r\ncontent-length: 42\r\n\r\n"), Some(42));
         assert_eq!(parse_content_length("POST / HTTP/1.1\r\n\r\n"), None);
+    }
+
+    fn kill_hit() -> Hit {
+        Hit { game: "Counter-Strike 2".to_owned(), what: "Kill".to_owned(), kind: HitKind::Kill }
+    }
+
+    #[test]
+    fn close_kills_join_one_clip() {
+        let mut q = VecDeque::new();
+        place_hit(&mut q, &kill_hit(), 5, 20, 0, 100);
+        place_hit(&mut q, &kill_hit(), 5, 20, 0, 103); // 3 s later: joins
+        place_hit(&mut q, &kill_hit(), 5, 20, 0, 107); // 4 s after that: joins
+        assert_eq!(q.len(), 1);
+        assert_eq!(q.back().unwrap().count, 3);
+        // A gap longer than the post-buffer starts a new clip.
+        place_hit(&mut q, &kill_hit(), 5, 20, 0, 130);
+        assert_eq!(q.len(), 2);
+        assert_eq!(q.back().unwrap().count, 1);
+    }
+
+    #[test]
+    fn a_death_does_not_join_a_kill_clip() {
+        let mut q = VecDeque::new();
+        place_hit(&mut q, &kill_hit(), 5, 20, 0, 100);
+        let death = Hit { game: "Counter-Strike 2".to_owned(), what: "Death".to_owned(), kind: HitKind::Death };
+        place_hit(&mut q, &death, 5, 20, 0, 102);
+        assert_eq!(q.len(), 2);
+    }
+
+    #[test]
+    fn the_wait_between_clips_holds_new_ones() {
+        let mut q = VecDeque::new();
+        // The last clip began saving 5 s ago; the wait is 20 s.
+        place_hit(&mut q, &kill_hit(), 5, 20, 100, 105);
+        assert!(q.is_empty());
+        // Once the wait has passed, the clip goes in.
+        place_hit(&mut q, &kill_hit(), 5, 20, 100, 121);
+        assert_eq!(q.len(), 1);
     }
 }

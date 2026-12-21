@@ -5,7 +5,7 @@
 You need Windows 11 (x64), stable [Rust](https://rustup.rs) and the Windows SDK.
 
 ```powershell
-git clone https://github.com/reqonn/Rewarp.git
+git clone https://github.com/Tonttis/Rewarp.git
 cd Rewarp
 cargo build --release --bin rewarp --bin rewarp-recorder
 powershell -ExecutionPolicy Bypass -File tools/check.ps1

@@ -11,7 +11,7 @@ const HELLO: u32 = 0;
 const MESSAGE: u32 = 1;
 
 /// Discord fetches the picture itself.
-const LOGO: &str = "https://raw.githubusercontent.com/reqonn/Rewarp/main/assets/icon.png";
+const LOGO: &str = "https://raw.githubusercontent.com/Tonttis/Rewarp/main/assets/icon.png";
 
 /// What others see.
 #[derive(Debug, Clone, PartialEq, Eq)]

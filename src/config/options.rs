@@ -453,10 +453,19 @@ pub enum UiSound {
     Recording,
     Countdown,
     Microphone,
+    Trigger,
 }
 
 impl UiSound {
-    pub const ALL: [Self; 6] = [Self::Clip, Self::Screenshot, Self::Bookmark, Self::Recording, Self::Countdown, Self::Microphone];
+    pub const ALL: [Self; 7] = [
+        Self::Clip,
+        Self::Screenshot,
+        Self::Bookmark,
+        Self::Recording,
+        Self::Countdown,
+        Self::Microphone,
+        Self::Trigger,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -466,6 +475,7 @@ impl UiSound {
             Self::Recording => "Recording started or stopped",
             Self::Countdown => "Countdown",
             Self::Microphone => "Microphone muted or unmuted",
+            Self::Trigger => "In-game trigger",
         }
     }
 }

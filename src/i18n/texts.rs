@@ -623,6 +623,7 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Recording started or stopped", "Aufnahme gestartet oder gestoppt", "Η εγγραφή ξεκίνησε ή σταμάτησε"),
     ("Countdown", "Countdown", "Αντίστροφη μέτρηση"),
     ("Microphone muted or unmuted", "Mikrofon stumm oder an", "Σίγαση ή ενεργοποίηση μικροφώνου"),
+    ("In-game trigger", "In-Game-Trigger", "Ενέργεια στο παιχνίδι"),
     ("Projects", "Projekte", "Έργα"),
     ("Your edits are kept here by themselves.", "Deine Bearbeitungen werden hier von selbst aufgehoben.", "Οι επεξεργασίες σου φυλάσσονται εδώ αυτόματα."),
     ("New project", "Neues Projekt", "Νέο έργο"),

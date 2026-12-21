@@ -29,7 +29,7 @@ const SIZE: Vec2 = Vec2::new(520.0, 420.0);
 const BAR_H: f32 = 44.0;
 /// Setup closes itself this long after it is done.
 const STAY_SECS: f64 = 20.0;
-const HOME: &str = "https://github.com/reqonn/Rewarp";
+const HOME: &str = "https://github.com/Tonttis/Rewarp";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Job {

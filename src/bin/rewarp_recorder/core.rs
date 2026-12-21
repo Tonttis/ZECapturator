@@ -142,7 +142,7 @@ impl DaemonCore {
         let now = unix_now_secs();
         let library_was_lost = library_notice.is_some();
         let notices = AppConfig::take_last_load_warning().into_iter().chain(library_notice);
-        let mut triggers = Engine::new(&config.trigger_rules, config.trigger_cooldown_secs);
+        let mut triggers = Engine::new(&config.trigger_rules);
         triggers.set_active_game(initial_game.as_ref().map(|g| g.display_name.as_str()));
         Self {
             config,

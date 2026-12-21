@@ -1,13 +1,12 @@
-//! In-game triggers: what is worth a clip while a game runs, and how often
-//! that may fire. Two sources feed it: the game itself (Game State
-//! Integration, which Valve titles push to us) and sound markers we hear in
-//! the audio that is already being captured. Nothing here touches the game.
+//! In-game triggers: what is worth a clip while a game runs. Two sources feed
+//! it: the game itself (Game State Integration, which Valve titles push to us)
+//! and sound markers we hear in the audio that is already being captured.
+//! Nothing here touches the game.
 
 pub mod engine;
 pub mod gsi;
 pub mod markers;
 
-use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -41,36 +40,20 @@ pub struct TriggerRule {
     pub death: bool,
 }
 
-/// How often a trigger may fire: one clip per event, and at most one per
-/// cooldown per game.
-#[derive(Debug, Clone, Default)]
-pub struct TriggerGate {
-    cooldown_secs: i64,
-    last: HashMap<String, i64>,
-}
-
-impl TriggerGate {
-    pub fn new(cooldown_secs: u32) -> Self {
-        Self { cooldown_secs: i64::from(cooldown_secs), last: HashMap::new() }
-    }
-
-    /// `true` when the event may fire now, and marks the time when it did.
-    pub fn allow(&mut self, game: &str, now: i64) -> bool {
-        let last = self.last.get(game).copied();
-        if last.is_some_and(|t| now - t < self.cooldown_secs) {
-            return false;
-        }
-        self.last.insert(game.to_owned(), now);
-        true
-    }
-
-    /// For tests: forget when things last fired.
-    pub fn reset(&mut self) {
-        self.last.clear();
+/// The name a string of kills gets, the way players say it: one kill, then
+/// 2K, 3K, 4K, and Ace for the whole enemy team.
+pub fn multikill_name(kills: usize) -> &'static str {
+    match kills {
+        1 => "Kill",
+        2 => "2K",
+        3 => "3K",
+        4 => "4K",
+        n if n >= 5 => "Ace",
+        _ => "",
     }
 }
 
-/// Unix seconds now, for the gate and the marker files.
+/// Unix seconds now, for the cooldown and the marker files.
 pub fn now_unix() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -80,13 +63,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_gate_lets_one_then_waits() {
-        let mut gate = TriggerGate::new(20);
-        assert!(gate.allow("cs", 100));
-        assert!(!gate.allow("cs", 110));
-        assert!(!gate.allow("cs", 119));
-        assert!(gate.allow("cs", 120));
-        // Other games have their own turn.
-        assert!(gate.allow("lol", 121));
+    fn kills_are_named_the_way_players_say() {
+        assert_eq!(multikill_name(1), "Kill");
+        assert_eq!(multikill_name(2), "2K");
+        assert_eq!(multikill_name(3), "3K");
+        assert_eq!(multikill_name(4), "4K");
+        assert_eq!(multikill_name(5), "Ace");
+        assert_eq!(multikill_name(7), "Ace");
+        assert_eq!(multikill_name(0), "");
     }
 }

@@ -1,19 +1,31 @@
-//! The trigger engine: holds the game-state watcher, the cooldown gate and the
-//! sound markers, and turns what it sees into clips worth saving. It keeps its
-//! own copy of the rules and the active game, so the hot paths (a GSI push, a
-//! packet of captured sound) never need the daemon's big lock.
+//! The trigger engine: holds the game-state watcher and the sound markers, and
+//! turns what it sees into clips worth saving. It keeps its own copy of the
+//! rules and the active game, so the hot paths (a GSI push, a packet of
+//! captured sound) never need the daemon's big lock. Merging close hits and
+//! the wait between clips happen on the recorder, where the saves happen.
 
 use super::gsi::{Payload, Watcher};
 use super::markers::{self, Marker, MarkerInfo, Matcher};
-use super::{now_unix, TriggerEvent, TriggerGate, TriggerRule, CS2_GAME};
+use super::{now_unix, TriggerEvent, TriggerRule, CS2_GAME};
 
-/// Something worth a clip, already past the cooldown gate.
+/// What kind of thing a hit is, so the recorder can name and merge clips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HitKind {
+    Kill,
+    Death,
+    /// A sound marker fired; `what` is the marker's name.
+    Marker,
+}
+
+/// Something worth a clip.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
     /// The game it happened in.
     pub game: String,
     /// What happened: "Kill", "Death", or the marker's name.
     pub what: String,
+    /// The kind of event, for naming and merging.
+    pub kind: HitKind,
 }
 
 /// How often the marker folder is looked at again, so a marker made in another
@@ -22,7 +34,6 @@ const SYNC_EVERY_SECS: i64 = 2;
 
 pub struct Engine {
     watcher: Watcher,
-    gate: TriggerGate,
     rules: Vec<TriggerRule>,
     active_game: Option<String>,
     markers: Vec<Marker>,
@@ -31,10 +42,9 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(rules: &[TriggerRule], cooldown_secs: u32) -> Self {
+    pub fn new(rules: &[TriggerRule]) -> Self {
         let mut engine = Self {
             watcher: Watcher::default(),
-            gate: TriggerGate::new(cooldown_secs),
             rules: rules.to_vec(),
             active_game: None,
             markers: Vec::new(),
@@ -45,11 +55,8 @@ impl Engine {
         engine
     }
 
-    /// New rules and cooldown from the settings.
-    pub fn set_rules(&mut self, rules: &[TriggerRule], cooldown_secs: u32) {
-        if self.gate.cooldown_secs != i64::from(cooldown_secs) {
-            self.gate = TriggerGate::new(cooldown_secs);
-        }
+    /// New rules from the settings.
+    pub fn set_rules(&mut self, rules: &[TriggerRule]) {
         self.rules = rules.to_vec();
     }
 
@@ -61,7 +68,8 @@ impl Engine {
     }
 
     /// Reads a Game State push: a kill or a death of the player, when that
-    /// game's rule asks for it and the cooldown has passed.
+    /// game's rule asks for it. Close ones are merged into one clip later, on
+    /// the recorder.
     pub fn observe(&mut self, payload: &Payload) -> Vec<Hit> {
         let events = self.watcher.observe(payload);
         if events.is_empty() {
@@ -69,18 +77,15 @@ impl Engine {
         }
         let Some(rule) = self.rule_for(CS2_GAME) else { return Vec::new() };
         let (want_kill, want_death) = (rule.kill, rule.death);
-        let now = now_unix();
         events
             .into_iter()
-            .filter(|event| match event {
-                TriggerEvent::Kill => want_kill,
-                TriggerEvent::Death => want_death,
-            })
             .filter_map(|event| {
-                if !self.gate.allow(CS2_GAME, now) {
-                    return None;
-                }
-                Some(Hit { game: CS2_GAME.to_owned(), what: event.label().to_owned() })
+                let kind = match event {
+                    TriggerEvent::Kill if want_kill => HitKind::Kill,
+                    TriggerEvent::Death if want_death => HitKind::Death,
+                    _ => return None,
+                };
+                Some(Hit { game: CS2_GAME.to_owned(), what: event.label().to_owned(), kind })
             })
             .collect()
     }
@@ -96,17 +101,13 @@ impl Engine {
         let mono = markers::to_mono(pcm);
         let mut hits = Vec::new();
         for (marker, matcher) in &mut self.live {
-            // Field-level borrows: the rules and the gate are separate from the
-            // live matchers being fed here.
             let allowed = self.rules.iter().any(|r| r.game.eq_ignore_ascii_case(&marker.game));
             if !marker.game.eq_ignore_ascii_case(&active) || !allowed {
                 continue;
             }
             if matcher.feed(&mono, now_secs) {
-                if self.gate.allow(&marker.game, now_unix()) {
-                    matcher.fired(now_secs);
-                    hits.push(Hit { game: marker.game.clone(), what: marker.name.clone() });
-                }
+                matcher.fired(now_secs);
+                hits.push(Hit { game: marker.game.clone(), what: marker.name.clone(), kind: HitKind::Marker });
             }
         }
         hits
@@ -166,19 +167,21 @@ mod tests {
     }
 
     #[test]
-    fn a_kill_needs_its_rule_and_the_cooldown() {
-        let mut engine = Engine::new(&[TriggerRule { game: CS2_GAME.to_owned(), kill: true, death: false }], 20);
+    fn every_kill_needs_its_rule_and_comes_through() {
+        let rules = [TriggerRule { game: CS2_GAME.to_owned(), kill: true, death: false }];
+        let mut engine = Engine::new(&rules);
         engine.set_active_game(Some(CS2_GAME));
         engine.observe(&payload("de_mirage", 0, 0, 100)); // seed
         assert_eq!(engine.observe(&payload("de_mirage", 1, 0, 100)).len(), 1);
-        // Cooldown: the next kill is held back.
-        assert!(engine.observe(&payload("de_mirage", 2, 0, 100)).is_empty());
+        // Close kills all come through; the recorder merges them into one clip.
+        assert_eq!(engine.observe(&payload("de_mirage", 2, 0, 100)).len(), 1);
+        assert_eq!(engine.observe(&payload("de_mirage", 3, 0, 100)).len(), 1);
     }
 
     #[test]
     fn a_death_without_its_rule_is_held() {
-        let engine_rules = [TriggerRule { game: CS2_GAME.to_owned(), kill: true, death: false }];
-        let mut engine = Engine::new(&engine_rules, 5);
+        let rules = [TriggerRule { game: CS2_GAME.to_owned(), kill: true, death: false }];
+        let mut engine = Engine::new(&rules);
         engine.set_active_game(Some(CS2_GAME));
         engine.observe(&payload("de_mirage", 0, 0, 100));
         assert!(engine.observe(&payload("de_mirage", 0, 1, 100)).is_empty());

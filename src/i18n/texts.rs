@@ -604,6 +604,8 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Wallbang", "Wallbang", "Wallbang"),
     ("Jump-shot", "Sprungschuss", "Jump-shot"),
     ("Special kills from the feed", "Spezial-Kills aus dem Feed", "Special kills από το feed"),
+    ("Marks and sound, repaired", "Marker und Ton repariert", "Σήματα και ήχος, διορθωμένα"),
+    ("Timeline marks land on their footage, and a sound stream that died is opened again.", "Timeline-Marker landen auf ihrem Bild, und eine tote Tonspur wird wieder geöffnet.", "Τα σήματα της γραμμής κάθονται στο πλάνο τους, και ένα νεκρό ηχητικό ρεύμα ξανανοίγει."),
     ("No-scope, knife, wallbang, through-smoke and jump-shot kills get their own marks.", "No-Scope-, Messer-, Wallbang-, Rauch- und Sprungschuss-Kills bekommen eigene Marker.", "Kills με no-scope, μαχαίρι, wallbang, μέσω καπνού και jump-shot έχουν τη δική τους ένδειξη."),
     ("Flashed kill", "Kill bei Blendung", "Kill με flash"),
     ("Smoked kill", "Kill im Rauch", "Kill σε καπνό"),

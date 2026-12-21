@@ -1,3 +1,5 @@
+- Timeline marks now land where their footage lands, even after a pause in the recording
+- A sound stream that stopped delivering is noticed and opened again
 - A sniper kill fired unscoped is marked as a no-scope
 - Knife kills get their own mark
 - Wallbang, through-smoke and jump-shot kills are marked from the kill feed

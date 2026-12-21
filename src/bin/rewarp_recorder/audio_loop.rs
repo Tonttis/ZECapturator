@@ -50,7 +50,7 @@ pub(super) fn run_audio_capture_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Atomi
             continue;
         };
         if lost {
-            tell(core, "Audio device disconnected — switched to default");
+            tell(core, "Sound was lost — it is being opened again");
         }
         if std::mem::take(&mut sounds.fell_back) {
             tell(core, "Game audio: per-app capture unavailable, using system audio for this session");

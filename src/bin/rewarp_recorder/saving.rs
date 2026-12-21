@@ -410,10 +410,13 @@ fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], events: &[(EventKind, i64)]
         let last = kept.last().unwrap();
         let end = last.pts_100ns + last.duration_100ns;
         let end_ms = (end - start) / 10_000;
-        // The moments that land in a kept window stamp into the clip.
+        // The moments that land in a kept window stamp into the clip. Their
+        // clock goes through the same squeeze as the kills: the footage times
+        // are the capture times without the pauses, so a raw clock would miss
+        // the window (or land at the wrong place) after a pause.
         let mut stamped: Vec<ClipEvent> = Vec::new();
         for &(kind, at) in events {
-            let clock = at * 10_000_000 + offset;
+            let clock = part.gaps.squeeze(at * 10_000_000 + offset);
             if let Some(k) = merged.iter().position(|&(a, b)| a <= clock && clock < b) {
                 let ms = (clock - cum[k]) / 10_000;
                 if (0..=end_ms).contains(&ms) {
@@ -818,5 +821,35 @@ mod tests {
         // The death at 200 s sits 8 s (first window) + 5 s into the second.
         let stamped: Vec<(&str, u32)> = out[0].events.iter().map(|e| (e.kind.as_str(), e.at_ms)).collect();
         assert_eq!(stamped, vec![("kill", 6_000), ("flash", 7_000), ("death", 13_000)]);
+    }
+
+    #[test]
+    fn moments_stamp_right_after_a_pause_too() {
+        let mut gaps = Gaps::default();
+        // A four-second pause: the video goes on at 100 s having skipped four.
+        gaps.add(100 * 10_000_000, 4 * 10_000_000);
+        let part = FootagePart {
+            format: StreamFormat { width: 1280, height: 720, fps: 100, codec: VideoCodec::Hevc },
+            packets: (0..300).map(|i| packet(i * 10_000_000)).collect(),
+            gaps,
+            start_100ns: 0,
+            end_100ns: 300 * 10_000_000,
+        };
+        // The kill at 98 s is before the pause; the one at 150 s is after it,
+        // so its footage sits four seconds earlier than its clock says.
+        let kills = [98, 150];
+        let events = [
+            (EventKind::Flash, 94),
+            (EventKind::Kill, 98),
+            (EventKind::Death, 150),
+            // Past the pause and past the last window: stamps nowhere.
+            (EventKind::Flash, 120),
+        ];
+        let out = trim_idle(vec![part], &kills, &events, 5, 3, 5, 0);
+        assert_eq!(out.len(), 1);
+        let stamped: Vec<(&str, u32)> = out[0].events.iter().map(|e| (e.kind.as_str(), e.at_ms)).collect();
+        // The death lands where its footage lands (146 s squeezed, 133 s of
+        // idle cut before it), not where its raw clock says (17 s).
+        assert_eq!(stamped, vec![("flash", 1_000), ("kill", 5_000), ("death", 13_000)]);
     }
 }

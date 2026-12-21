@@ -21,7 +21,8 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 16] = [
+const NEWS: [News; 17] = [
+    News { version: "2.8.3", icon: icons::CHECK, title: "Marks and sound, repaired", text: "Timeline marks land on their footage, and a sound stream that died is opened again." },
     News { version: "2.8.2", icon: icons::NOSCOPE, title: "Special kills from the feed", text: "No-scope, knife, wallbang, through-smoke and jump-shot kills get their own marks." },
     News { version: "2.8.1", icon: icons::CLIPS, title: "Real timeline icons", text: "The marks on the player are their own icons now." },
     News { version: "2.8.0", icon: icons::GAMES, title: "Headshots, MVP and the bomb", text: "More moments on the timeline, and you choose how much stays before and after each kill." },

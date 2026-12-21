@@ -29,6 +29,8 @@ use track::{Clock, Track};
 
 /// Pause between tries to open a device that does not work.
 const RETRY: Duration = Duration::from_secs(2);
+/// How long a sound stream may bring no buffer before it counts as dead.
+const STALL_QUIET: Duration = Duration::from_secs(6);
 
 /// The programs that play sound right now.
 pub fn enumerate_active_audio_apps() -> Vec<String> {
@@ -168,8 +170,25 @@ impl AudioCaptureManager {
     /// Looks for new programs and devices from time to time, and opens what is
     /// missing. True if a device had been lost.
     pub fn refresh(&mut self, cfg: &AppConfig) -> bool {
+        // A stream that stopped bringing buffers is dead even when Windows
+        // says nothing: reopen it.
+        let stalled = {
+            let mut stalled = false;
+            for track in [&mut self.game, &mut self.voice, &mut self.music] {
+                for stream in &mut track.streams {
+                    stalled |= stream.stall_check(STALL_QUIET);
+                }
+            }
+            if let Some(mic) = &mut self.mic {
+                stalled |= mic.stall_check(STALL_QUIET);
+            }
+            stalled
+        };
+        if stalled {
+            crate::log::warn("sound", "the sound went quiet and is being opened again");
+        }
         let mic_lost = self.mic.as_ref().is_some_and(|s| s.lost);
-        let any_lost = mic_lost || [&self.game, &self.voice, &self.music].iter().any(|t| t.lost());
+        let any_lost = mic_lost || stalled || [&self.game, &self.voice, &self.music].iter().any(|t| t.lost());
         // Only when programs are recorded one by one does a new one need to be
         // found fast; looking costs time next to a game.
         let one_by_one = matches!(self.bound_route, Some(GameRoute::Only(_)));

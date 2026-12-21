@@ -2,6 +2,7 @@
 //! microphone. Windows converts all of them to 48 kHz.
 
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use windows::core::{implement, Interface, HRESULT, PROPVARIANT};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
@@ -40,6 +41,9 @@ pub(crate) fn f32_48k(channels: u16) -> WAVEFORMATEX {
 pub struct SoundStream {
     /// The device is gone; open a new one.
     pub lost: bool,
+    /// When the last real buffer arrived. A dead loopback reports no error, it
+    /// simply stops delivering, so this is what tells a quiet death apart.
+    last_data: Instant,
     /// The recorded program (the root of its tree); 0 for a device.
     pub(super) program: u32,
     /// Read but not yet mixed with the other streams of the track.
@@ -105,6 +109,7 @@ impl SoundStream {
         client.Start()?;
         Ok(Self {
             lost: false,
+            last_data: Instant::now(),
             program: 0,
             pending: Vec::new(),
             client,
@@ -120,6 +125,21 @@ impl SoundStream {
     /// Signalled when there is new sound.
     pub(super) fn event(&self) -> HANDLE {
         self.ready.0
+    }
+
+    /// A stream that brings no buffer for this long counts as lost: Windows
+    /// reports no error on a dead loopback, it simply stops delivering, and a
+    /// quiet stream keeps delivering silent buffers, so silence alone is safe.
+    /// True once per episode, not while it stays lost.
+    pub fn stall_check(&mut self, quiet_for: Duration) -> bool {
+        if self.lost {
+            return false;
+        }
+        if self.last_data.elapsed() >= quiet_for {
+            self.lost = true;
+            return true;
+        }
+        false
     }
 
     /// Everything since the last call: 48 kHz, stereo, 16 bit.
@@ -138,6 +158,7 @@ impl SoundStream {
                     break;
                 }
                 let frames = got as usize;
+                self.last_data = Instant::now();
                 if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || data.is_null() {
                     self.out.resize(self.out.len() + frames * 4, 0);
                 } else {

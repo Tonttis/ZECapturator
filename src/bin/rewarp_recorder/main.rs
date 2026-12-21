@@ -104,6 +104,9 @@ use rewarp::win_ffi::{
 };
 
 fn main() {
+    // A thread that dies must say so: without this a panic takes the audio
+    // thread with it and nothing is written anywhere.
+    rewarp::log::install_panic_hook("recorder");
     rewarp::win_ffi::harden_dll_search_order();
     rewarp::win_ffi::enable_per_monitor_dpi_awareness();
     if rewarp::old_name::hand_over(is_process_elevated()) {

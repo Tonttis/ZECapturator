@@ -7,8 +7,9 @@ impl AppConfig {
         self.estimated_clip_mb_for((1920, 1080))
     }
 
-    pub fn estimated_clip_mb_for(&self, source: (u32, u32)) -> u32 {
-        let effective_mbps = match self.rate_control {
+    /// The expected video bitrate in Mbps for what is really captured.
+    pub fn estimated_mbps_for(&self, source: (u32, u32)) -> f32 {
+        match self.rate_control {
             RateControl::Cqp => {
                 let res_scale = match self.resolution {
                     Resolution::K4 => 2.8,
@@ -35,9 +36,12 @@ impl AppConfig {
                 (24.0 * res_scale * fps_scale * codec_scale * qp_scale).clamp(4.0, 120.0)
             }
             RateControl::Cbr => self.bitrate_mbps as f32,
-        };
+        }
+    }
+
+    pub fn estimated_clip_mb_for(&self, source: (u32, u32)) -> u32 {
         let total_secs = self.total_replay_window_secs() as f32;
-        ((effective_mbps * total_secs) / 8.0).round() as u32
+        ((self.estimated_mbps_for(source) * total_secs) / 8.0).round() as u32
     }
 
     pub fn total_replay_window_secs(&self) -> u32 {
@@ -53,8 +57,15 @@ impl AppConfig {
     }
 
     pub fn ring_buffer_budget_bytes_for(&self, source: (u32, u32)) -> usize {
-        let clip_mb = self.estimated_clip_mb_for(source) as u64;
-        let audio_mb = (self.total_replay_window_secs() as u64 * 384) / 1024;
+        self.ring_buffer_budget_bytes_for_window(source, self.total_replay_window_secs())
+    }
+
+    /// The memory the replay buffer may take for `window_secs` of footage. The
+    /// window the buffer is asked to keep decides the budget, so a long window
+    /// (a whole CS2 round) is never cut short by a budget sized for a short clip.
+    pub fn ring_buffer_budget_bytes_for_window(&self, source: (u32, u32), window_secs: u32) -> usize {
+        let clip_mb = ((self.estimated_mbps_for(source) * window_secs as f32) / 8.0).round() as u64;
+        let audio_mb = (window_secs as u64 * 384) / 1024;
         let headroom_pct = match self.rate_control {
             RateControl::Cqp => 300,
             RateControl::Cbr => 125,

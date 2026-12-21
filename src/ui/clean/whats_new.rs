@@ -21,7 +21,8 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 11] = [
+const NEWS: [News; 12] = [
+    News { version: "2.6.2", icon: icons::GAMES, title: "Only your own kills", text: "After you die, the kills of the teammate you spectate are no longer counted as yours." },
     News { version: "2.6.1", icon: icons::GAMES, title: "Round clips wait for the round", text: "Every kill of a round now lands in one clip, saved when the round ends." },
     News { version: "2.6.0", icon: icons::CHECK, title: "The files are ZECapturator too", text: "Program, recorder and installer carry the new name." },
     News { version: "2.5.0", icon: icons::GAMES, title: "Multikills that stick", text: "CS2 kills join per round, and the idle between them is cut." },

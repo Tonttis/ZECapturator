@@ -216,6 +216,13 @@ pub(super) fn save_clip_immediate_named(
         let offset = rewarp::win_ffi::qpc_now_100ns() - unix_now_secs() * 10_000_000;
         trim_idle(parts, &kills, post_secs, offset)
     };
+    if !kills.is_empty() {
+        let kept: f64 = parts.iter().map(|p| p.secs()).sum();
+        rewarp::log::info(
+            "triggers",
+            &format!("trim: {} kills -> {} parts, {:.1}s kept of the {}s window", kills.len(), parts.len(), kept, window_secs),
+        );
+    }
     let Some(newest_end) = parts.last().map(|p| p.end_100ns) else {
         return Err("Nothing recorded yet. Try again in a few seconds.".to_owned());
     };

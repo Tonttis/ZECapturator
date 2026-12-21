@@ -15,24 +15,30 @@ use super::TriggerEvent;
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Payload {
     #[serde(default)]
-    pub map: Option<MapNode>,
+    pub provider: Option<ProviderNode>,
     #[serde(default)]
-    pub round: Option<RoundNode>,
+    pub map: Option<MapNode>,
     #[serde(default)]
     pub player: Option<PlayerNode>,
 }
 
-/// The round the player is in, so kills of one round can join one clip.
+/// The client sending the push. Its steamid is the user's, always — even when
+/// the player block shows a spectated teammate.
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct RoundNode {
+pub struct ProviderNode {
     #[serde(default)]
-    pub num: i32,
+    pub steamid: String,
 }
 
+/// The map and its round counter. `map.round` is the number of rounds already
+/// finished; it goes up as soon as a round ends, so a change of it ends the
+/// round the kills belong to. (CS2's `round` section carries no number.)
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct MapNode {
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub round: i32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -72,6 +78,8 @@ pub struct Watcher {
     last_kills: i32,
     last_deaths: i32,
     last_health: i32,
+    /// Whether the last push showed a spectated teammate instead of the user.
+    spectating: bool,
 }
 
 /// What one push gave: the clip events, and the signals that tell the recorder
@@ -95,14 +103,34 @@ impl Watcher {
         let map = payload.map.as_ref().map(|m| m.name.clone());
         let seed = self.seen == 0 || map != self.last_map;
         self.last_map = map;
-        let round = payload.round.as_ref().map(|r| r.num);
-        // A push without a round keeps the last known one; the round ends
-        // only when the game says a different one.
+        // The round counter lives in the map section: rounds already finished,
+        // going up as soon as a round ends. A push without a map keeps the last
+        // known one; the round ends only when the game says a different one.
+        let round = payload.map.as_ref().map(|m| m.round);
         let round_over = !seed && self.round.is_some() && round.is_some() && round != self.round;
         if round.is_some() {
             self.round = round;
         }
         self.seen += 1;
+
+        // After a death CS2 puts the spectated teammate in the player block,
+        // with their stats. Only the user's own block counts; the switch to
+        // spectating is the death that ends the round's kills.
+        let watching_other = match (payload.provider.as_ref(), payload.player.as_ref()) {
+            (Some(prov), Some(play)) => {
+                !prov.steamid.is_empty() && !play.steamid.is_empty() && play.steamid != prov.steamid
+            }
+            _ => false,
+        };
+        let just_died = watching_other && !self.spectating && !seed;
+        self.spectating = watching_other;
+
+        if watching_other {
+            // The teammate's stats: nothing here is the user's. The counters
+            // stay put, so the user's own kills are not missed when they come
+            // back next round.
+            return Observed { events: Vec::new(), round_over, died: just_died, seeded: seed };
+        }
 
         let Some(player) = &payload.player else {
             return Observed { events: Vec::new(), round_over, died: false, seeded: seed };
@@ -111,7 +139,7 @@ impl Watcher {
             (player.match_stats.kills, player.match_stats.deaths, player.state.health);
 
         let mut events = Vec::new();
-        let mut died = false;
+        let mut died = just_died;
         if !seed {
             // A push can carry several kills at once; each one counts.
             while self.last_kills < kills {
@@ -153,7 +181,9 @@ pub fn cfg_text(port: u16) -> String {
     out.push_str("    \"throttle\"     \"0.1\"\n");
     out.push_str("    \"heartbeat\"    \"2.0\"\n");
     out.push_str("    \"data\"\n    {\n");
-    for key in ["player_id", "player_state", "player_match_stats", "map", "round"] {
+    // `provider` carries the user's steamid, so a spectated teammate's block
+    // can be told apart from the user's own.
+    for key in ["provider", "player_id", "player_state", "player_match_stats", "map"] {
         out.push_str(&format!("        \"{key}\"{}\"1\"\n", " ".repeat(26 - key.len())));
     }
     out.push_str("    }\n}\n");
@@ -256,24 +286,31 @@ fn parse_installdir(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    const USER: &str = "76561198000000000";
+    const OTHER: &str = "76561198000000001";
+
     fn payload(map: Option<&str>, kills: i32, deaths: i32, health: i32) -> Payload {
-        payload_round(map, None, kills, deaths, health)
+        build(map, 0, USER, USER, kills, deaths, health)
     }
 
-    fn payload_round(map: Option<&str>, round: Option<i32>, kills: i32, deaths: i32, health: i32) -> Payload {
+    fn payload_round(map: Option<&str>, round: i32, kills: i32, deaths: i32, health: i32) -> Payload {
+        build(map, round, USER, USER, kills, deaths, health)
+    }
+
+    fn payload_spectating(map: Option<&str>, round: i32, kills: i32, deaths: i32, health: i32) -> Payload {
+        build(map, round, USER, OTHER, kills, deaths, health)
+    }
+
+    fn build(map: Option<&str>, round: i32, provider: &str, player_id: &str, kills: i32, deaths: i32, health: i32) -> Payload {
         let map_node = match map {
-            Some(m) => serde_json::json!({ "name": m }),
-            None => serde_json::Value::Null,
-        };
-        let round_node = match round {
-            Some(n) => serde_json::json!({ "num": n }),
+            Some(m) => serde_json::json!({ "name": m, "round": round }),
             None => serde_json::Value::Null,
         };
         let value = serde_json::json!({
+            "provider": { "steamid": provider },
             "map": map_node,
-            "round": round_node,
             "player": {
-                "steamid": "76561198000000000",
+                "steamid": player_id,
                 "state": { "health": health },
                 "match_stats": { "kills": kills, "deaths": deaths },
             },
@@ -298,29 +335,48 @@ mod tests {
     }
 
     #[test]
-    fn the_round_ends_when_the_game_says_a_new_one() {
+    fn the_round_ends_when_the_counter_goes_up() {
         let mut w = Watcher::default();
-        w.observe(&payload_round(Some("de_mirage"), Some(4), 0, 0, 100));
+        // The first round: the counter of finished rounds is 0.
+        w.observe(&payload_round(Some("de_mirage"), 0, 0, 0, 100));
         // The same round goes on: nothing ended.
-        let same = w.observe(&payload_round(Some("de_mirage"), Some(4), 1, 0, 100));
+        let same = w.observe(&payload_round(Some("de_mirage"), 0, 1, 0, 100));
         assert!(!same.round_over);
         assert_eq!(same.events, vec![TriggerEvent::Kill]);
-        // A new round number: the round of the kills is over.
-        let next = w.observe(&payload_round(Some("de_mirage"), Some(5), 1, 0, 100));
+        // The round ended: the counter went up.
+        let next = w.observe(&payload_round(Some("de_mirage"), 1, 1, 0, 100));
         assert!(next.round_over);
-        // A push without a round keeps the last known one and ends nothing.
-        let quiet = w.observe(&payload(Some("de_mirage"), 1, 0, 100));
-        assert!(!quiet.round_over);
-        assert_eq!(w.round(), Some(5));
+        assert_eq!(w.round(), Some(1));
     }
 
     #[test]
     fn dying_is_a_signal_even_when_it_fires_no_event() {
         let mut w = Watcher::default();
-        w.observe(&payload_round(Some("de_mirage"), Some(4), 0, 0, 100));
-        let dead = w.observe(&payload_round(Some("de_mirage"), Some(4), 0, 1, 0));
+        w.observe(&payload_round(Some("de_mirage"), 0, 0, 0, 100));
+        let dead = w.observe(&payload_round(Some("de_mirage"), 0, 0, 1, 0));
         assert!(dead.died);
         assert_eq!(dead.events, vec![TriggerEvent::Death]);
+    }
+
+    #[test]
+    fn a_spectated_teammates_kills_are_not_the_users() {
+        let mut w = Watcher::default();
+        // The user plays and gets a kill.
+        w.observe(&payload_round(Some("de_mirage"), 0, 0, 0, 100));
+        let kill = w.observe(&payload_round(Some("de_mirage"), 0, 1, 0, 100));
+        assert_eq!(kill.events, vec![TriggerEvent::Kill]);
+        // The user dies: the player block becomes the spectated teammate,
+        // whose kills climb. None of them are the user's, and the switch to
+        // spectating is the death that ends the round's kills.
+        let spectating = w.observe(&payload_spectating(Some("de_mirage"), 0, 5, 0, 100));
+        assert!(spectating.died);
+        assert!(spectating.events.is_empty());
+        // More teammate kills: still nothing of the user's.
+        let more = w.observe(&payload_spectating(Some("de_mirage"), 0, 7, 0, 100));
+        assert!(more.events.is_empty());
+        // Back next round, the user's own counters resume where they were.
+        let back = w.observe(&payload_round(Some("de_mirage"), 1, 2, 0, 100));
+        assert_eq!(back.events, vec![TriggerEvent::Kill]);
     }
 
     #[test]
@@ -348,7 +404,7 @@ mod tests {
     #[test]
     fn the_cfg_keeps_quoted_keys_clean() {
         let text = cfg_text(3000);
-        for key in ["player_id", "player_state", "player_match_stats", "map", "round"] {
+        for key in ["provider", "player_id", "player_state", "player_match_stats", "map"] {
             assert!(text.contains(&format!("\"{key}\"")), "missing {key}");
             assert!(!text.contains(&format!("{key} ")), "{key} carries trailing space");
         }

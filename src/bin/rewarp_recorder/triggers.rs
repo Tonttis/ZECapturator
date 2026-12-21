@@ -177,37 +177,39 @@ pub(super) fn dispatch_hits(core: &Arc<Mutex<DaemonCore>>, hits: Vec<Hit>) {
     }
 }
 
-/// Where one hit goes: joined to the last batch, queued as a new one, or held
-/// back by the wait between clips. Kills of the same round join even when they
-/// are far apart, and a round clip waits for the round instead of saving as
-/// soon as it goes quiet. `last_clip` is when the last clip began saving;
-/// `now` is in unix seconds.
+/// Where one hit goes: joined to a batch it belongs to, queued as a new one,
+/// or held back by the wait between clips. A kill joins any kill batch of the
+/// same round already waiting — a loud-mic clip between two kills must not split
+/// the round into two clips. Kills are never held by the wait: the round merge
+/// is what keeps them from spamming. `last_clip` is when the last clip began
+/// saving; `now` is in unix seconds.
 fn place_hit(q: &mut VecDeque<PendingBatch>, hit: &Hit, post: u32, cooldown: i64, last_clip: i64, last_round: i32, now: i64) {
-    if let Some(b) = q.back_mut() {
-        let close = now - b.last_unix <= i64::from(post);
-        let same_round = b.round.is_some() && b.round == hit.round;
-        if b.game == hit.game
+    let joinable = |b: &PendingBatch| {
+        b.game == hit.game
             && b.kind == hit.kind
             && b.what == hit.what
             && b.count < MAX_COUNT
-            && (close || (same_round && now - b.last_unix <= ROUND_GAP_SECS))
-        {
-            // The action went on: one more of the same in the same clip.
-            b.count += 1;
-            b.last_unix = now;
-            // A round clip does not go quiet on its own; joining does not
-            // bring its deadline closer, the round decides.
-            if b.round.is_none() {
-                b.deadline = Instant::now() + Duration::from_secs(u64::from(post));
-            }
-            if hit.kind == HitKind::Kill {
-                b.kills.push(now);
-            }
-            return;
+            && (now - b.last_unix <= i64::from(post)
+                || (b.round.is_some() && b.round == hit.round && now - b.last_unix <= ROUND_GAP_SECS))
+    };
+    if let Some(b) = q.iter_mut().rev().find(|b| joinable(b)) {
+        // The action went on: one more of the same in the same clip.
+        b.count += 1;
+        b.last_unix = now;
+        // A round clip does not go quiet on its own; joining does not bring its
+        // deadline closer, the round decides.
+        if b.round.is_none() {
+            b.deadline = Instant::now() + Duration::from_secs(u64::from(post));
         }
+        if hit.kind == HitKind::Kill {
+            b.kills.push(now);
+        }
+        return;
     }
-    let same_round = hit.round.is_some_and(|r| r == last_round);
-    if now - last_clip < cooldown && !same_round {
+    let held = hit.kind != HitKind::Kill
+        && now - last_clip < cooldown
+        && !hit.round.is_some_and(|r| r == last_round);
+    if held {
         rewarp::log::info("triggers", &format!("{} — {} — the wait between clips has not passed", hit.game, hit.what));
         return;
     }
@@ -290,7 +292,21 @@ fn save_trigger_batch(core: &Arc<Mutex<DaemonCore>>, batch: &PendingBatch) {
         (HitKind::Marker, _) => Chime::TriggerMarker,
         (HitKind::Mic, _) => Chime::TriggerMic,
     };
-    rewarp::log::info("triggers", &format!("{} — {} — saving a clip", batch.game, title));
+    let span = match (batch.kills.first(), batch.kills.last()) {
+        (Some(first), Some(last)) => last - first,
+        _ => 0,
+    };
+    rewarp::log::info(
+        "triggers",
+        &format!(
+            "{} — {} — saving a clip: {} kills over {}s, round {}",
+            batch.game,
+            title,
+            batch.count,
+            span,
+            batch.round.map_or("-".to_owned(), |r| r.to_string()),
+        ),
+    );
     LAST_TRIGGER_CLIP.store(now_unix(), Ordering::Release);
     LAST_TRIGGER_ROUND.store(batch.round.unwrap_or(i32::MIN), Ordering::Release);
     if let Err(e) = trigger_save_clip_event(core, batch.post, &title, chime, batch.map.as_deref(), &batch.kills) {
@@ -371,14 +387,25 @@ mod tests {
     }
 
     #[test]
-    fn the_wait_between_clips_holds_new_ones() {
+    fn the_wait_holds_deaths_but_never_kills() {
         let mut q = VecDeque::new();
-        // The last clip began saving 5 s ago; the wait is 20 s.
+        // A kill is never held by the wait between clips: the round merge is
+        // what keeps kills from spamming.
         place_hit(&mut q, &kill_hit(), 5, 20, 100, i32::MIN, 105);
-        assert!(q.is_empty());
-        // Once the wait has passed, the clip goes in.
-        place_hit(&mut q, &kill_hit(), 5, 20, 100, i32::MIN, 121);
         assert_eq!(q.len(), 1);
+        let death = Hit {
+            game: "Counter-Strike 2".to_owned(),
+            what: "Death".to_owned(),
+            kind: HitKind::Death,
+            round: None,
+            map: None,
+        };
+        // A death 5 s after the last clip (wait 20 s) is held.
+        place_hit(&mut q, &death, 5, 20, 105, i32::MIN, 110);
+        assert_eq!(q.len(), 1);
+        // Once the wait has passed, the death goes in.
+        place_hit(&mut q, &death, 5, 20, 105, i32::MIN, 126);
+        assert_eq!(q.len(), 2);
     }
 
     #[test]

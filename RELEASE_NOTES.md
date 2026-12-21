@@ -1,3 +1,4 @@
+- Only your own kills are counted — after your death, the kills of the teammate you spectate are no longer saved as yours
 - Round clips really wait: kills of one round join into one clip, saved when the round ends
 - The program, the recorder and the installer are now called ZECapturator
 - A sudden loud moment on your mic saves a clip

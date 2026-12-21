@@ -587,6 +587,8 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Program, recorder and installer carry the new name.", "Programm, Recorder und Installer tragen den neuen Namen.", "Το πρόγραμμα, ο recorder και ο installer φέρουν το νέο όνομα."),
     ("Round clips wait for the round", "Runden-Clips warten auf die Runde", "Κλιπ γύρων περιμένουν τον γύρο"),
     ("Every kill of a round now lands in one clip, saved when the round ends.", "Jeder Kill einer Runde landet jetzt in einem Clip, gespeichert wenn die Runde endet.", "Κάθε kill ενός γύρου μαζεύεται τώρα σε ένα κλιπ, που αποθηκεύεται όταν τελειώσει ο γύρος."),
+    ("Only your own kills", "Nur deine eigenen Kills", "Μόνο οι δικοί σου kills"),
+    ("After you die, the kills of the teammate you spectate are no longer counted as yours.", "Nach deinem Tod werden die Kills des Teamkollegen, den du beobachtest, nicht mehr als deine gezählt.", "Αφού πεθάνεις, τα kills του συμπαίκτη που παρακολουθείς δεν μετρούν πια ως δικά σου."),
     ("Updates, news and credits, in the settings.", "Updates, Neuigkeiten und Credits, in den Einstellungen.", "Νέα και αλλαγές, στις ρυθμίσεις."),
     ("New name, new look. Your clips and settings stayed.", "Neuer Name, neuer Look. Deine Clips und Einstellungen blieben.", "Νέο όνομα, νέα εμφάνιση. Τα κλιπ και οι ρυθμίσεις σου έμειναν."),
     ("Clips named after the moment", "Clips nach dem Moment benannt", "Κλιπ με όνομα από τη στιγμή"),

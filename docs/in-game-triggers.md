@@ -11,10 +11,15 @@ listens and saves.
 - `gsi.rs` — Game State Integration. Parses a CS2 push and diffs your own
   `match_stats.kills` / `match_stats.deaths` and `state.health`; a counter going
   up is a Kill, a death count going up (or health hitting 0) is a Death. The
-  first push of a session and of a new map only seeds the counters, so joining
-  mid-match never fires. Also holds the cfg contents, CS2 folder discovery
-  (Steam registry → `libraryfolders.vdf` → `appmanifest_730.acf`), and cfg
-  write/remove.
+  round is `map.round` (rounds already finished; it goes up when a round ends),
+  because CS2's `round` section carries no number. After your death CS2 fills the
+  `player` block with the teammate you spectate — `provider.steamid` (always you)
+  is compared with `player.steamid`, and a spectated block is ignored, so the
+  teammate's kills are never yours; the switch to spectating is the death that
+  ends the round's kills. The first push of a session and of a new map only seeds
+  the counters, so joining mid-match never fires. Also holds the cfg contents,
+  CS2 folder discovery (Steam registry → `libraryfolders.vdf` →
+  `appmanifest_730.acf`), and cfg write/remove.
 - `markers.rs` — sound markers. A slice of a clip's audio becomes a template of
   band energies (Goertzel, 24 log-spaced bands, Hann window, unit-normalised so
   pictures compare by direction). Stored as TOML under `%APPDATA%\Rewarp\markers`.
@@ -28,17 +33,16 @@ listens and saves.
 ### Recorder (daemon `src/bin/rewarp_recorder/triggers.rs`)
 - A localhost HTTP listener on port 3000 reads GSI pushes (hand-rolled TCP + HTTP,
   no new dependency), answers every push with 200, and hands hits to a queue.
-- **Multikill merge:** hits queue as batches. Kills join one batch when they
-  are close (within the post-buffer) or in the same CS2 round (up to 60 s
-  apart); the batch is named by its count (`Kill`, `2K`, `3K`, `4K`, `Ace`) with
-  the map in the name (`2K (de_mirage)`). A batch without round info saves once
-  the action goes quiet. A round batch **waits for the round**: it saves when
-  the game says a new round number, when the player dies (health to zero or the
-  death counter up — even with the death rule off), or at the limits (60 s of
-  silence, or 210 s of age so the kills never leave the replay buffer). Deaths
-  and markers stay their own clips. The wait between clips
-  (`trigger_cooldown_secs`) still gates new clips, but never holds the kills of
-  the round in progress.
+- **Multikill merge:** hits queue as batches. A kill joins any kill batch of the
+  same round already waiting (up to 60 s apart, at most an Ace) — a loud-mic clip
+  between two kills does not split the round. The batch is named by its count
+  (`Kill`, `2K`, `3K`, `4K`, `Ace`) with the map in the name (`2K (de_mirage)`).
+  A batch without round info saves once the action goes quiet. A round batch
+  **waits for the round**: it saves when `map.round` goes up (the round ended),
+  when the player dies (health to zero or the spectate switch, even with the
+  death rule off), or at the limits (60 s of silence, or 210 s of age so the
+  kills never leave the replay buffer). Kills are never held by the wait between
+  clips; deaths and markers still are.
 - **Idle cut:** a trigger clip keeps a window around every kill (5 s before,
   3 s after, plus the post tail) and cuts the idle between them, joined
   straight back into one clip. The replay buffer keeps at least four minutes

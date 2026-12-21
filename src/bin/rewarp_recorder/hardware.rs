@@ -14,10 +14,12 @@ pub(super) fn same_stream(a: &AppConfig, b: &AppConfig) -> bool {
     a.resolution == b.resolution && a.fps == b.fps && a.codec == b.codec
 }
 
-/// How much memory the replay buffer may take for what is really captured.
+/// How much memory the replay buffer may take for what is really captured. The
+/// budget follows the window the buffer keeps — a whole CS2 round when its
+/// triggers are armed — so a long window is never cut short.
 pub(super) fn replay_budget(cfg: &AppConfig, dims: (u32, u32)) -> usize {
     let source = if dims.0 > 0 && dims.1 > 0 { dims } else { (1920, 1080) };
-    cfg.ring_buffer_budget_bytes_for(source)
+    cfg.ring_buffer_budget_bytes_for_window(source, cfg.replay_window_secs(cfg.cs2_triggers_armed()))
 }
 
 pub(super) fn sanitize_config_for_hardware(cfg: &mut AppConfig, hw: &HardwareInfo) {

@@ -94,7 +94,7 @@ pub(in crate::ui) fn render_shell(
             }
             match state.active_tab {
                 NavTab::Home => super::home::render(&mut c, state, now_secs),
-                NavTab::Screenshots => super::screenshots::render(&mut c, state, now_secs),
+                NavTab::Screenshots => super::screenshots::render(&mut c, state, now_secs, modal_blocking),
                 NavTab::Projects => super::projects::render(&mut c, state),
                 NavTab::Settings => super::settings::render(&mut c, state, now_secs),
                 _ => library::render_page(&mut c, state, now_secs),

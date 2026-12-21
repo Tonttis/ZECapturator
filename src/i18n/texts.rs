@@ -800,4 +800,13 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("It goes to the Recycle Bin.", "Es landet im Papierkorb.", "Πάει στον Κάδο ανακύκλωσης."),
     ("Your screenshots, in the app", "Deine Screenshots in der App", "Τα screenshots σου στην εφαρμογή"),
     ("The Screenshots tab shows your pictures: click one to open it, hover to send it to the Recycle Bin.", "Der Screenshots-Tab zeigt deine Bilder: Klick öffnet eines, Hover schickt es in den Papierkorb.", "Ο ἑτικέτας Screenshots δείχνει τις φωτογραφίες σου: κλικ ανοίγει μία, hover τη στέλνει στον Κάδο."),
+    ("screenshot", "Screenshot", "Στιγμιότυπο"),
+    ("screenshot selected", "Screenshot ausgewählt", "screenshot επιλέχθηκε"),
+    ("screenshots selected", "Screenshots ausgewählt", "screenshot επιλέχθηκαν"),
+    ("Screenshot copied. Paste it anywhere with Ctrl+V", "Screenshot kopiert. Mit Strg+V überall einfügen", "Το screenshot αντιγράφηκε. Επικόλλησέ το οπουδήποτε με Ctrl+V"),
+    ("Couldn't copy the screenshot", "Screenshot konnte nicht kopiert werden", "Δεν ήταν δυνατή η αντιγραφή του screenshot"),
+    ("Delete screenshots", "Screenshots löschen", "Διαγραφή screenshots"),
+    ("Goes to the Recycle Bin. Shortcut: Delete", "Geht in den Papierkorb. Kurztaste: Entf", "Πάει στον Κάδο ανακύκλωσης. Συντόμευση: Delete"),
+    ("Screenshots work like the library", "Screenshots arbeiten wie die Bibliothek", "Τα screenshots λειτουργούν όπως η βιβλιοθήκη"),
+    ("The same cards, right-click menus, selection and sizing: click opens a picture, tick or Ctrl picks several, Delete sends them to the Recycle Bin.", "Die gleichen Karten, Rechtsklick-Menüs, Auswahl und Größen: Klick öffnet ein Bild, Ankreuzen oder Strg wählt mehrere, Delete schickt sie in den Papierkorb.", "Ίδιες κάρτες, μενού δεξιού κλικ, επιλογή και μεγέθη: κλικ ανοίγει μία φωτογραφία, το ἑτικέτα ή το Ctrl επιλέγει πολλές, το Delete τις στέλνει στον Κάδο."),
 ];

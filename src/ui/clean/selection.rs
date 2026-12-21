@@ -11,7 +11,7 @@ use super::folders;
 use crate::state::RewarpUiState;
 use crate::ui::tr_ui;
 
-const BAR_H: f32 = 56.0;
+pub(super) const BAR_H: f32 = 56.0;
 
 pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewarpUiState, now_secs: f64, blocked: bool) {
     let active = state.should_show_bulk_action_bar(blocked);
@@ -166,7 +166,7 @@ pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewarpUiState, now_
     }
 }
 
-fn bar_button(ui: &mut Ui, icon: &str, label: &str, danger: bool) -> egui::Response {
+pub(super) fn bar_button(ui: &mut Ui, icon: &str, label: &str, danger: bool) -> egui::Response {
     let g = ui.painter().layout_no_wrap(tr_ui(label).to_owned(), text::label(), color::TEXT);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 40.0, 36.0), Sense::click());
     let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.10);

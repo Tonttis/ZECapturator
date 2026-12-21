@@ -608,6 +608,8 @@ pub(super) static TEXTS: &[(&str, &str, &str)] = &[
     ("Seconds kept after each kill in the clip.", "Sekunden, die nach jedem Kill im Clip bleiben.", "Δευτερόλεπτα που μένουν μετά από κάθε kill στο κλιπ."),
     ("Headshots, MVP and the bomb", "Headshots, MVP und die Bombe", "Headshots, MVP και η βόμβα"),
     ("More moments on the timeline, and you choose how much stays before and after each kill.", "Mehr Momente auf der Zeitleiste, und du wählst, wie viel vor und nach jedem Kill bleibt.", "Παραπάνω στιγμές στη γραμμή, και εσύ επιλέγεις τι μένει πριν και μετά από κάθε kill."),
+    ("Real timeline icons", "Eigene Icons für die Zeitleiste", "Δικά εικονίδια στη γραμμή"),
+    ("The marks on the player are their own icons now.", "Die Marker auf dem Player sind jetzt eigene Icons.", "Οι ενδείξεις στο player είναι τώρα δικά εικονίδια."),
     ("Updates, news and credits, in the settings.", "Updates, Neuigkeiten und Credits, in den Einstellungen.", "Νέα και αλλαγές, στις ρυθμίσεις."),
     ("New name, new look. Your clips and settings stayed.", "Neuer Name, neuer Look. Deine Clips und Einstellungen blieben.", "Νέο όνομα, νέα εμφάνιση. Τα κλιπ και οι ρυθμίσεις σου έμειναν."),
     ("Clips named after the moment", "Clips nach dem Moment benannt", "Κλιπ με όνομα από τη στιγμή"),

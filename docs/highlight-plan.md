@@ -14,8 +14,13 @@ input.
 `win_team`. `player_weapons`: the active weapon (e.g. `weapon_awp`).
 
 Not available to a playing client: `all_players` (alive counts — observer only),
-per-kill detail (weapon, headshot, penetration, victim flash) — those live in CS2
-game events / demos, not GSI.
+and per-kill detail — weapon used, headshot, penetration (wallbang), no-scope,
+through-smoke, attacker blind, in-air, hit group, distance. Those live in CS2
+game events / **demos**, not GSI. The demo's `player_death` event carries
+`noscope`, `penetrated`, `thrusmoke`, `attackerblind`, `attackerinair`,
+`headshot`, `hitgroup`, `distance`, `dominated`/`revenge`/`wipe` — ground truth,
+because the game itself flags them. Reading them needs a demo parser (a later
+phase); see "Demo parsing" below.
 
 ## Phase 1 — the player event timeline  (done in 2.7.0)
 
@@ -38,6 +43,13 @@ timeline with a simple icon per event — kill, death, flashed — click to seek
       line on hover, click snaps to it. Icons by name from `ui_kit`, theme
       tokens only.
 - [x] i18n (DE + EL) for every new string.
+- [x] **Real icons (2.8.1):** the marks are drawn from the sheet in
+      `src/ui_kit/event_icons.png` (one white icon per kind, parsed by
+      `src/ui_kit/event_icons.rs`) instead of font glyphs — crosshair, skull,
+      burst, headshot target, medal, trophy, binoculars, flash beam, fog, bomb,
+      flame. The sheet's rifle is spare. A new sheet replaces the file and keeps
+      the order. The no-scope icon (`noscope.png`) is parsed as well, ready for
+      the demo phase below.
 
 Not yet: events on manual clips and recordings (only trigger clips carry them),
 and events following an edit (a cut shifts times; bookmarks do, events not yet).
@@ -50,18 +62,20 @@ and events following an edit (a cut shifts times; bookmarks do, events not yet).
 | **Headshot** | `player_state.round_killhs` going up (per round) | ✅ |
 | **Ace** | 5 kills in one round (we count round kills) | ✅ |
 | **Sniper kill** | the active weapon is AWP/SSG at the kill (`player_weapons`) | ✅ — a precise *flick* (quick-scope timing) is not measurable from GSI; marked as a sniper kill |
+| **No-scope kill** | the `player_death.noscope` demo flag | ❌ not in GSI (the game never reports scope state) — needs demo parsing; the footage can also tell (the scope overlay is visible), Phase 3 |
 | **Flash/smoke kill** | *your* `flashed`/`smoked` state at the kill | ✅ "you killed while flashed/smoked". Killing a *flashed enemy* or *through smoke* needs the `player_death` game event — not in GSI ❌ |
 | **Bomb planted/exploded** | `round.bomb` | ✅ as a round marker |
 | **Bomb clutch** | kills while `round.bomb == planted` | ✅ partial — "last alive" needs alive counts ❌ |
 | **1vX clutch** | visible-enemy count from the video (Phase 3), or alive counts ❌ | ⚠️ GSI hides `all_players` from players; the camera can estimate enemies on screen |
-| **Wallbang** | `player_death.penetrated` game event | ❌ not in GSI (needs demo/game-event parsing) |
+| **Wallbang** | `player_death.penetrated` demo flag | ❌ not in GSI (needs demo parsing) |
 | **Configurable pre-roll / post-roll** | we already trim around kills | ✅ expose as settings |
 | **Match & round organization** | `map.name` + `map.round` + date | ✅ folders/naming |
 | **Highlight scoring** | derive a score from the events above | ✅ |
 
-Not done (would need demo parsing or live game traffic — outside the passive
-rule): wallbang, enemy-flash / thru-smoke kills, true 1vX alive counts. Demo
-parsing is a possible later phase if you want them; it is heavy (289 game events).
+Not done from GSI: no-scope, wallbang, enemy-flash / thru-smoke kills, blind
+kills, mid-air kills, true 1vX alive counts. The first five are ground truth in
+the **demo** (the game flags them); the last needs the camera. See "Demo
+parsing" below.
 
 ### Shipped in 2.8.0
 
@@ -86,6 +100,31 @@ when the kill rule is on; deaths, flashes, MVP and bombs always mark.
 
 Still open in this phase: match & round organization (folders/naming) and
 highlight scoring.
+
+## Demo parsing — the unlock for the special kills (a decision, not yet built)
+
+GSI never tells us whether you were scoped, shot through a wall or smoke, or
+were blind. The **demo** does: CS2 writes a `.dem` recording, and its
+`player_death` event carries `noscope`, `penetrated` (wallbang), `thrusmoke`,
+`attackerblind`, `attackerinair`, `headshot`, `hitgroup`, `distance`,
+`dominated`/`revenge`/`wipe`. Tools like Vodwolf use exactly this to find
+no-scopes, wallbangs, blind and mid-air kills.
+
+Reading it is passive — we read a file the game wrote; no memory, no hooks —
+but it is a heavy new subsystem (a protobuf game-event parser, ~289 event
+types), and it needs the demo to exist:
+
+- [ ] Decide: build a demo-parsing phase, or leave the special kills to the
+      Phase 3 vision model (the scope overlay and wall hits are visible in the
+      footage, but it is a heuristic, not ground truth).
+- [ ] Check whether CS2 writes a usable local demo during the user's matches
+      (official servers keep server-side demos; client-side recording varies).
+- [ ] Match demo kills to our clips by time, then mark `noscope`, wallbang,
+      thru-smoke, blind and mid-air on the timeline — ground truth, better than
+      GSI counters or vision.
+
+The no-scope icon is in the kit (`src/ui_kit/noscope.png`, parsed as
+`icons::NOSCOPE`); nothing draws it yet — it waits for the demo phase below.
 
 ## Phase 3 — AI-assisted highlight selection
 

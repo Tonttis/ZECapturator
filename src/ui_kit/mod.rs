@@ -6,6 +6,7 @@
 
 pub mod button;
 pub mod dialog;
+pub mod event_icons;
 pub mod fonts;
 pub mod icons;
 pub mod media;

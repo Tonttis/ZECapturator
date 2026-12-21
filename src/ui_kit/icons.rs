@@ -2,7 +2,7 @@
 //! [`super::fonts`]. Use the names below rather than raw glyph strings so the
 //! whole app can swap an icon in one place.
 
-use egui::{Color32, FontFamily, FontId, Pos2, Rect, RichText};
+use egui::{Color32, FontFamily, FontId, Pos2, Rect, RichText, Vec2};
 
 pub use egui_phosphor::fill as glyph;
 use egui_phosphor::bold;
@@ -71,28 +71,22 @@ pub const UNDO: &str = bold::ARROW_U_UP_LEFT;
 pub const REDO: &str = bold::ARROW_U_UP_RIGHT;
 pub const FRAME_BACK: &str = glyph::SKIP_BACK;
 pub const FRAME_ON: &str = glyph::SKIP_FORWARD;
-/// A kill on the player's timeline: the crosshair.
-pub const KILL: &str = glyph::CROSSHAIR;
-/// A death on the player's timeline: the skull.
-pub const DEATH: &str = glyph::SKULL;
-/// A flashbang hit on the player's timeline: the burst of light.
-pub const FLASH: &str = glyph::SUN;
-/// A headshot kill: the target.
-pub const HEADSHOT: &str = glyph::TARGET;
-/// An MVP award: the medal.
-pub const MVP: &str = glyph::MEDAL;
-/// The fifth kill of one round: the trophy.
-pub const ACE: &str = glyph::TROPHY;
-/// A kill with a sniper rifle: the binoculars.
-pub const SNIPER: &str = glyph::BINOCULARS;
-/// A kill made while flashed: the flash beam.
-pub const FLASHED_KILL: &str = glyph::FLASHLIGHT;
-/// A kill made inside a smoke: the fog.
-pub const SMOKED_KILL: &str = glyph::CLOUD_FOG;
-/// The bomb planted: the bomb.
-pub const BOMB_PLANTED: &str = glyph::BOMB;
-/// The bomb exploded: the flame.
-pub const BOMB_EXPLODED: &str = glyph::FLAME;
+/// The timeline icons, drawn from the sheet in [`super::event_icons`] rather
+/// than from a font, so they look the way the sheet was drawn.
+pub const KILL: &str = "clip:kill";
+pub const DEATH: &str = "clip:death";
+pub const FLASH: &str = "clip:flash";
+pub const HEADSHOT: &str = "clip:headshot";
+pub const MVP: &str = "clip:mvp";
+pub const ACE: &str = "clip:ace";
+pub const SNIPER: &str = "clip:sniper";
+pub const FLASHED_KILL: &str = "clip:flashed_kill";
+pub const SMOKED_KILL: &str = "clip:smoked_kill";
+/// Ready for the demo-parsing phase: GSI never reports the scope state, so
+/// nothing draws this yet.
+pub const NOSCOPE: &str = "clip:noscope";
+pub const BOMB_PLANTED: &str = "clip:bomb_planted";
+pub const BOMB_EXPLODED: &str = "clip:bomb_exploded";
 /// What stays is solid, what goes is faint, with the playhead between.
 pub const TRIM_START: &str = "shape:trim-start";
 pub const TRIM_END: &str = "shape:trim-end";
@@ -126,6 +120,22 @@ pub fn text(icon: &str, size: f32, color: Color32) -> RichText {
 /// they stay crisp and even at any size.
 pub const FULLSCREEN: &str = "shape:fullscreen";
 pub const FULLSCREEN_EXIT: &str = "shape:fullscreen-exit";
+
+/// One icon of the event sheet, fitted into a `size` box and tinted. The
+/// sheet is parsed once (see [`super::event_icons`]); a name it does not have
+/// paints nothing.
+fn paint_sheet_icon(painter: &egui::Painter, center: Pos2, name: &str, size: f32, color: Color32) -> Rect {
+    let Some(image) = super::event_icons::lookup(name) else {
+        // Nothing to draw: an empty rect at the center.
+        return Rect::from_center_size(center, Vec2::ZERO);
+    };
+    let tex = super::event_icons::texture(painter.ctx(), name, image);
+    let (iw, ih) = (image.size[0] as f32, image.size[1] as f32);
+    let scale = size / iw.max(ih).max(1.0);
+    let rect = Rect::from_center_size(center, Vec2::new(iw * scale, ih * scale));
+    painter.image(tex, rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
+    rect
+}
 
 fn paint_brackets(p: &egui::Painter, center: Pos2, size: f32, out: bool, color: Color32) -> Rect {
     let half = size * 0.40;
@@ -167,6 +177,9 @@ fn paint_trim(p: &egui::Painter, center: Pos2, size: f32, start: bool, color: Co
 
 /// Paints an icon centred on `center`. Returns the painted rect.
 pub fn paint(painter: &egui::Painter, center: Pos2, icon: &str, size: f32, color: Color32) -> Rect {
+    if let Some(name) = icon.strip_prefix("clip:") {
+        return paint_sheet_icon(painter, center, name, size, color);
+    }
     if let Some(line) = icon.strip_prefix("line:") {
         let font = FontId::new(size, FontFamily::Name(BOLD_FAMILY.into()));
         return painter.text(center, egui::Align2::CENTER_CENTER, line, font, color);

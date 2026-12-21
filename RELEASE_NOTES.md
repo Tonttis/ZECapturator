@@ -1,3 +1,4 @@
+- The timeline marks use their own icons instead of font symbols
 - The timeline marks more: headshots, MVP, ace, sniper kills, kills made while flashed or in a smoke, and the bomb planted and exploded
 - You choose how much stays before and after every kill in a trigger clip
 - Clips carry a timeline: kills, deaths and flashes are marked with an icon on the player, and clicking a mark seeks to it

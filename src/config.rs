@@ -173,6 +173,8 @@ pub struct AppConfig {
     pub trigger_post_buffer_secs: u32,
     /// Seconds between two trigger clips of the same game.
     pub trigger_cooldown_secs: u32,
+    /// A sudden loud moment on the mic saves a clip.
+    pub trigger_mic_spike: bool,
 }
 
 impl Default for AppConfig {
@@ -264,6 +266,7 @@ impl Default for AppConfig {
             trigger_rules: Vec::new(),
             trigger_post_buffer_secs: 5,
             trigger_cooldown_secs: 20,
+            trigger_mic_spike: true,
         }
     }
 }

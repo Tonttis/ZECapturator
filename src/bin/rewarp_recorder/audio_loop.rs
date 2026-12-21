@@ -64,10 +64,11 @@ pub(super) fn run_audio_capture_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Atomi
     }
 }
 
-/// Feeds captured game sound to the sound markers; a marker that hears its
-/// sound saves a clip. Skipped when the core is busy, so sound is never late.
+/// Feeds captured game sound to the sound markers and the mic listener; a
+/// marker that hears its sound, or a sudden loud mic moment, saves a clip.
+/// Skipped when the core is busy, so sound is never late.
 fn tap_triggers(core: &Arc<Mutex<DaemonCore>>, packets: &[EncodedPacket]) {
-    if !packets.iter().any(|p| p.track == PacketTrack::GameAudio) {
+    if !packets.iter().any(|p| matches!(p.track, PacketTrack::GameAudio | PacketTrack::MicAudio)) {
         return;
     }
     let hits = {
@@ -76,10 +77,14 @@ fn tap_triggers(core: &Arc<Mutex<DaemonCore>>, packets: &[EncodedPacket]) {
             Err(_) => return,
         };
         let mut hits = Vec::new();
-        for p in packets.iter().filter(|p| p.track == PacketTrack::GameAudio) {
+        for p in packets.iter() {
             if let Ok(pcm) = p.data.read() {
                 let now = p.pts_100ns as f64 / 1e7;
-                hits.extend(g.triggers.feed_audio(&pcm, now));
+                match p.track {
+                    PacketTrack::GameAudio => hits.extend(g.triggers.feed_audio(&pcm, now)),
+                    PacketTrack::MicAudio => hits.extend(g.triggers.feed_mic(&pcm, now)),
+                    _ => {}
+                }
             }
         }
         hits

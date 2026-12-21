@@ -55,6 +55,7 @@ pub(super) fn update(core: &Core, mut new: AppConfig) -> Answer {
     rewarp::audio::set_sounds(&new);
     let old = std::mem::replace(&mut g.config, new.clone());
     g.triggers.set_rules(&new.trigger_rules);
+    g.triggers.set_mic_spike(new.trigger_mic_spike);
 
     if new.real_files && !old.real_files {
         // Once; from now on moves and renames keep the files in step.

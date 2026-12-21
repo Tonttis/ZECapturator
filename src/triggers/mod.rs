@@ -6,6 +6,7 @@
 pub mod engine;
 pub mod gsi;
 pub mod markers;
+pub mod mic;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -92,6 +92,15 @@ fn behavior_card(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
             });
         });
         divider(ui);
+        divider(ui);
+        let mut mic_spike = state.snapshot.config.trigger_mic_spike;
+        row(ui, "Save a clip when your mic gets loud", tr_ui("A sudden loud moment on your microphone saves a clip."), |ui| {
+            if ui.add(Toggle::new(&mut mic_spike, color::ACCENT_DEFAULT)).changed() {
+                state.snapshot.config.trigger_mic_spike = mic_spike;
+                commit(state, now);
+            }
+        });
+        divider(ui);
         let cool = state.snapshot.config.trigger_cooldown_secs;
         let cools = [(10_u32, "10 seconds"), (20, "20 seconds"), (30, "30 seconds"), (60, "60 seconds")];
         let cool_label = cools.iter().find(|(s, _)| *s == cool).map_or("20 seconds", |(_, l)| l);

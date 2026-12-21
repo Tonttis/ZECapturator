@@ -35,6 +35,10 @@ listens and saves.
   (`trigger_cooldown_secs`) still gates new clips, measured from the last save.
 - `run_trigger_queue` (its own supervised thread) saves one batch at a time, so
   clips never collide; each save plays the event's chime.
+- **Loud mic** (2.4.1): the captured mic audio is watched for a peak that jumps
+  far above its two-second average (`src/triggers/mic.rs`); a shout saves a
+  "Loud mic" clip, gated by the same wait between clips. Toggle in
+  Settings → Triggers → "Save a clip when your mic gets loud".
 
 ### Clip naming
 - Trigger clips are named after what happened: **Kill**, **2K**, **3K**, **4K**,

@@ -197,7 +197,7 @@ pub(super) fn run_trigger_queue(core: &Arc<Mutex<DaemonCore>>, stop: &Arc<Atomic
 fn save_trigger_batch(core: &Arc<Mutex<DaemonCore>>, batch: &PendingBatch) {
     let title = match batch.kind {
         HitKind::Kill => multikill_name(batch.count).to_owned(),
-        HitKind::Death | HitKind::Marker => batch.what.clone(),
+        HitKind::Death | HitKind::Marker | HitKind::Mic => batch.what.clone(),
     };
     let chime = match (batch.kind, batch.count) {
         (HitKind::Kill, 1) => Chime::TriggerKill,
@@ -205,6 +205,7 @@ fn save_trigger_batch(core: &Arc<Mutex<DaemonCore>>, batch: &PendingBatch) {
         (HitKind::Kill, _) => Chime::TriggerAce,
         (HitKind::Death, _) => Chime::TriggerDeath,
         (HitKind::Marker, _) => Chime::TriggerMarker,
+        (HitKind::Mic, _) => Chime::TriggerMic,
     };
     rewarp::log::info("triggers", &format!("{} — {} — saving a clip", batch.game, title));
     LAST_TRIGGER_CLIP.store(now_unix(), Ordering::Release);

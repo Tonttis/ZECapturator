@@ -6,6 +6,7 @@
 
 use super::gsi::{Payload, Watcher};
 use super::markers::{self, Marker, MarkerInfo, Matcher};
+use super::mic::MicSpike;
 use super::{now_unix, TriggerEvent, TriggerRule, CS2_GAME};
 
 /// What kind of thing a hit is, so the recorder can name and merge clips.
@@ -15,6 +16,8 @@ pub enum HitKind {
     Death,
     /// A sound marker fired; `what` is the marker's name.
     Marker,
+    /// The microphone got suddenly loud.
+    Mic,
 }
 
 /// Something worth a clip.
@@ -39,6 +42,8 @@ pub struct Engine {
     markers: Vec<Marker>,
     live: Vec<(Marker, Matcher)>,
     synced: i64,
+    mic: MicSpike,
+    mic_on: bool,
 }
 
 impl Engine {
@@ -50,6 +55,8 @@ impl Engine {
             markers: Vec::new(),
             live: Vec::new(),
             synced: 0,
+            mic: MicSpike::default(),
+            mic_on: false,
         };
         engine.sync_markers(true);
         engine
@@ -58,6 +65,23 @@ impl Engine {
     /// New rules from the settings.
     pub fn set_rules(&mut self, rules: &[TriggerRule]) {
         self.rules = rules.to_vec();
+    }
+
+    /// Whether a sudden loud moment on the mic saves a clip.
+    pub fn set_mic_spike(&mut self, on: bool) {
+        self.mic_on = on;
+    }
+
+    /// Feeds captured mic sound; a sudden loud moment becomes a "Loud mic" hit.
+    pub fn feed_mic(&mut self, pcm: &[u8], now_secs: f64) -> Option<Hit> {
+        if !self.mic_on {
+            return None;
+        }
+        if self.mic.feed(pcm, now_secs) {
+            let game = self.active_game.clone().unwrap_or_else(|| "Desktop".to_owned());
+            return Some(Hit { game, what: "Loud mic".to_owned(), kind: HitKind::Mic });
+        }
+        None
     }
 
     /// Which game is in front; markers only listen to their own game.

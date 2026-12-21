@@ -29,6 +29,8 @@ pub enum Chime {
     TriggerAce,
     /// A trigger clip: a sound marker fired.
     TriggerMarker,
+    /// A trigger clip: the mic got suddenly loud.
+    TriggerMic,
 }
 
 const fn note(start: f32, len: f32, freq: f32, gain: f32) -> Note {
@@ -72,6 +74,8 @@ impl Chime {
             }
             // A marker: one soft mid pip.
             Self::TriggerMarker => const { &[note(0.0, 0.11, 739.99, 0.45)] },
+            // A loud mic: two quick, urgent pips.
+            Self::TriggerMic => const { &[note(0.0, 0.06, 1046.5, 0.5), note(0.05, 0.10, 1568.0, 0.5)] },
         }
     }
 
@@ -84,9 +88,12 @@ impl Chime {
             Self::RecordStart | Self::RecordStop => UiSound::Recording,
             Self::Tick => UiSound::Countdown,
             Self::MicOn | Self::MicOff => UiSound::Microphone,
-            Self::TriggerKill | Self::TriggerDeath | Self::TriggerMulti | Self::TriggerAce | Self::TriggerMarker => {
-                UiSound::Trigger
-            }
+            Self::TriggerKill
+            | Self::TriggerDeath
+            | Self::TriggerMulti
+            | Self::TriggerAce
+            | Self::TriggerMarker
+            | Self::TriggerMic => UiSound::Trigger,
         }
     }
 }
@@ -125,7 +132,7 @@ pub fn preview_sound(sound: UiSound, volume_pct: u32) {
 }
 
 fn play_at(chime: Chime, volume_pct: u32) {
-    static MADE: [OnceLock<Vec<[f32; 2]>>; 13] = [const { OnceLock::new() }; 13];
+    static MADE: [OnceLock<Vec<[f32; 2]>>; 14] = [const { OnceLock::new() }; 14];
     if volume_pct > 0 {
         let sound = MADE[chime as usize].get_or_init(|| render_notes(chime.notes()));
         // Loudness is heard roughly by the square of the gain.

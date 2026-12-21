@@ -147,4 +147,17 @@ impl RewarpUiState {
         let open = self.selected_clip_id.and_then(|id| self.any_clip(id));
         open.map(|c| c.bookmarks_ms.iter().map(|ms| *ms as f32 / 1000.0).collect()).unwrap_or_default()
     }
+
+    /// What happened in the open clip — kills, deaths, flashes — in seconds.
+    /// Marks this build does not know are left out.
+    pub fn open_clip_events(&self) -> Vec<(rewarp::clip_event::EventKind, f32)> {
+        let open = self.selected_clip_id.and_then(|id| self.any_clip(id));
+        open.map(|c| {
+            c.events
+                .iter()
+                .filter_map(|e| e.kind().map(|k| (k, e.at_ms as f32 / 1000.0)))
+                .collect()
+        })
+        .unwrap_or_default()
+    }
 }

@@ -3,6 +3,7 @@ pub mod audio;
 pub mod audio_out;
 pub mod backup;
 pub mod capture;
+pub mod clip_event;
 pub mod clip_tag;
 pub mod config;
 pub mod discord_rpc;

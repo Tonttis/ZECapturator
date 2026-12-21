@@ -572,6 +572,7 @@ fn stand_in(m: &Media) -> ClipRecord {
         favorite: false,
         collection: None,
         bookmarks_ms: Vec::new(),
+        events: Vec::new(),
     }
 }
 

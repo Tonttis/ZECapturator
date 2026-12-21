@@ -57,6 +57,10 @@ pub struct PlayerNode {
 pub struct StateNode {
     #[serde(default)]
     pub health: i32,
+    /// How blinded the player is, 0-255. It jumps when a flashbang hits and
+    /// then decays, so a jump up between two pushes is a new flash.
+    #[serde(default)]
+    pub flashed: i32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -78,9 +82,14 @@ pub struct Watcher {
     last_kills: i32,
     last_deaths: i32,
     last_health: i32,
+    last_flashed: i32,
     /// Whether the last push showed a spectated teammate instead of the user.
     spectating: bool,
 }
+
+/// How much the flash level must jump between two pushes for it to be a new
+/// flashbang hit; small changes are the level decaying or a graze.
+const FLASH_RISE: i32 = 16;
 
 /// What one push gave: the clip events, and the signals that tell the recorder
 /// a batch of kills is over — the round went on, the player died, or the map
@@ -96,6 +105,8 @@ pub struct Observed {
     /// The first push of a session, or of a new map; anything pending is from
     /// before this.
     pub seeded: bool,
+    /// Unix seconds of the pushes where the player got flashed.
+    pub flashes: Vec<i64>,
 }
 
 impl Watcher {
@@ -129,11 +140,11 @@ impl Watcher {
             // The teammate's stats: nothing here is the user's. The counters
             // stay put, so the user's own kills are not missed when they come
             // back next round.
-            return Observed { events: Vec::new(), round_over, died: just_died, seeded: seed };
+            return Observed { events: Vec::new(), round_over, died: just_died, seeded: seed, flashes: Vec::new() };
         }
 
         let Some(player) = &payload.player else {
-            return Observed { events: Vec::new(), round_over, died: false, seeded: seed };
+            return Observed { events: Vec::new(), round_over, died: false, seeded: seed, flashes: Vec::new() };
         };
         let (kills, deaths, health) =
             (player.match_stats.kills, player.match_stats.deaths, player.state.health);
@@ -151,10 +162,17 @@ impl Watcher {
                 died = true;
             }
         }
+        // The flash level jumps when a flashbang hits and decays after; a jump
+        // up between two pushes is a new flash, not the decay.
+        let mut flashes = Vec::new();
+        if !seed && player.state.flashed > self.last_flashed + FLASH_RISE {
+            flashes.push(super::now_unix());
+        }
         self.last_kills = kills;
         self.last_deaths = deaths;
         self.last_health = health;
-        Observed { events, round_over, died, seeded: seed }
+        self.last_flashed = player.state.flashed;
+        Observed { events, round_over, died, seeded: seed, flashes }
     }
 
     /// The round of the last push, when the game said one.

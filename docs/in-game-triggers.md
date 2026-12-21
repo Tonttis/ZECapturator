@@ -50,6 +50,14 @@ listens and saves.
   rounds end near three minutes, Casual near four; Wingman is shorter). Other
   saves (manual, death, mic, markers) take the clip length that is set, not the
   extended window.
+- **Timeline (2.7.0):** every kill (when its rule is on), death and flash is
+  marked with its time; the recorder keeps the marks for 300 s and the trim
+  stamps the ones that land in the kept footage into the clip. A flash is
+  `player_state.flashed` (0–255) jumping up between two pushes — it decays
+  after, so only a rise counts. The marks live in the library and in the clip
+  file's tag, and the player shows them as icons on the progress line
+  (crosshair, skull, light burst); clicking one seeks to it. Manual clips and
+  recordings carry no marks yet.
 - **cfg refresh:** the recorder rewrites an installed CS2 cfg on start, so the
   heartbeat (2 s, one push can carry several kills — each counts) and the
   `map` / `round` sections stay current.

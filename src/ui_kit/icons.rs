@@ -71,6 +71,12 @@ pub const UNDO: &str = bold::ARROW_U_UP_LEFT;
 pub const REDO: &str = bold::ARROW_U_UP_RIGHT;
 pub const FRAME_BACK: &str = glyph::SKIP_BACK;
 pub const FRAME_ON: &str = glyph::SKIP_FORWARD;
+/// A kill on the player's timeline: the crosshair.
+pub const KILL: &str = glyph::CROSSHAIR;
+/// A death on the player's timeline: the skull.
+pub const DEATH: &str = glyph::SKULL;
+/// A flashbang hit on the player's timeline: the burst of light.
+pub const FLASH: &str = glyph::SUN;
 /// What stays is solid, what goes is faint, with the playhead between.
 pub const TRIM_START: &str = "shape:trim-start";
 pub const TRIM_END: &str = "shape:trim-end";

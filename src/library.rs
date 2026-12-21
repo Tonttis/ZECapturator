@@ -41,6 +41,10 @@ pub struct ClipRecord {
     /// Bookmarked moments, in milliseconds from the start.
     #[serde(default)]
     pub bookmarks_ms: Vec<u32>,
+    /// What happened in the clip — kills, deaths, flashes — with the moment
+    /// each one landed at, in milliseconds from the start.
+    #[serde(default)]
+    pub events: Vec<crate::clip_event::ClipEvent>,
 }
 
 impl ClipRecord {
@@ -81,7 +85,7 @@ impl ClipRecord {
 
 /// Everything in a [`ClipRecord`], in the order `row_to_clip` reads it.
 const COLUMNS: &str = "id, file_path, thumb_path, title, game, duration_secs, width, height, fps, codec,
-    size_bytes, created_at_unix, favorite, collection, bookmarks";
+    size_bytes, created_at_unix, favorite, collection, bookmarks, events";
 
 const SCHEMA: &str = "PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
@@ -120,6 +124,7 @@ impl ClipLibrary {
         conn.execute_batch(SCHEMA).map_err(|e| format!("init schema: {e}"))?;
         // Added later; fails harmlessly when the column is already there.
         let _ = conn.execute("ALTER TABLE clips ADD COLUMN bookmarks TEXT", []);
+        let _ = conn.execute("ALTER TABLE clips ADD COLUMN events TEXT", []);
         Ok(Self { conn })
     }
 
@@ -219,6 +224,11 @@ impl ClipLibrary {
         self.change("UPDATE clips SET bookmarks = ?1 WHERE id = ?2", params![text, id])
     }
 
+    /// Replaces a clip's timeline events.
+    pub fn set_events(&self, id: i64, events: &[crate::clip_event::ClipEvent]) -> Result<(), String> {
+        self.change("UPDATE clips SET events = ?1 WHERE id = ?2", params![crate::clip_event::to_text(events), id])
+    }
+
     fn forget(&self, id: i64) -> Result<(), String> {
         self.change("DELETE FROM clips WHERE id = ?1", [id])
     }
@@ -251,6 +261,7 @@ fn row_to_clip(r: &rusqlite::Row<'_>) -> rusqlite::Result<ClipRecord> {
         favorite: r.get(12)?,
         collection: r.get(13)?,
         bookmarks_ms: parse_bookmarks(&r.get::<_, Option<String>>(14)?.unwrap_or_default()),
+        events: crate::clip_event::parse(&r.get::<_, Option<String>>(15)?.unwrap_or_default()),
     })
 }
 
@@ -277,6 +288,30 @@ mod tests {
         lib.soft_delete_clip(trashed, 10).unwrap();
         let order: Vec<i64> = lib.quota_candidates().unwrap().iter().map(|c| c.id).collect();
         assert_eq!(order, [trashed, old, new]);
+    }
+
+    #[test]
+    fn events_survive_the_database() {
+        let base = crate::test_dir::TestDir::new("events");
+        let root = base.join("clips");
+        fs::create_dir_all(&root).unwrap();
+        let lib = ClipLibrary::open(&base.join("clips.db")).unwrap();
+        let p = root.join("a.mkv");
+        fs::write(&p, vec![0_u8; 100]).unwrap();
+        let rec = lib
+            .register_clip(&p, &root, "Ace", "G", &Mp4Metadata { duration_secs: 1.0, width: 1, height: 1, fps: 30, codec: "H.264".into(), track_count: 1 }, 1)
+            .unwrap();
+        assert!(rec.events.is_empty());
+        let events = vec![
+            crate::clip_event::ClipEvent::new(crate::clip_event::EventKind::Kill, 1_200),
+            crate::clip_event::ClipEvent::new(crate::clip_event::EventKind::Death, 9_000),
+        ];
+        lib.set_events(rec.id, &events).unwrap();
+        // A fresh connection reads them back, and a damaged entry stays empty.
+        let reopened = ClipLibrary::open(&base.join("clips.db")).unwrap();
+        assert_eq!(reopened.get_by_id(rec.id).unwrap().unwrap().events, events);
+        lib.change("UPDATE clips SET events = ?1 WHERE id = ?2", params!["broken{", rec.id]).unwrap();
+        assert!(reopened.get_by_id(rec.id).unwrap().unwrap().events.is_empty());
     }
 
     #[test]

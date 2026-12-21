@@ -21,7 +21,8 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 12] = [
+const NEWS: [News; 13] = [
+    News { version: "2.7.0", icon: icons::CLIPS, title: "See what happened", text: "Clips mark their kills, deaths and flashes on the player." },
     News { version: "2.6.2", icon: icons::GAMES, title: "Only your own kills", text: "After you die, the kills of the teammate you spectate are no longer counted as yours." },
     News { version: "2.6.1", icon: icons::GAMES, title: "Round clips wait for the round", text: "Every kill of a round now lands in one clip, saved when the round ends." },
     News { version: "2.6.0", icon: icons::CHECK, title: "The files are ZECapturator too", text: "Program, recorder and installer carry the new name." },

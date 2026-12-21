@@ -30,6 +30,10 @@ pub struct ClipTag {
     pub created_unix: i64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bookmarks_ms: Vec<u32>,
+    /// What happened in the clip — kills, deaths, flashes — with the moment
+    /// each one landed at, in milliseconds from the start.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<crate::clip_event::ClipEvent>,
 }
 
 impl From<&crate::library::ClipRecord> for ClipTag {
@@ -41,6 +45,7 @@ impl From<&crate::library::ClipRecord> for ClipTag {
             favorite: clip.favorite,
             created_unix: clip.created_at_unix,
             bookmarks_ms: clip.bookmarks_ms.clone(),
+            events: clip.events.clone(),
         }
     }
 }
@@ -169,7 +174,19 @@ mod tests {
         fake_mp4(&p);
         let before = std::fs::metadata(&p).unwrap().len();
         assert_eq!(read(&p), None);
-        let mut t = ClipTag { game: "Valorant".into(), title: "Ace".into(), collection: Some("Aces".into()), favorite: true, created_unix: 5, bookmarks_ms: vec![1200] };
+        let mut t = ClipTag {
+            game: "Valorant".into(),
+            title: "Ace".into(),
+            collection: Some("Aces".into()),
+            favorite: true,
+            created_unix: 5,
+            bookmarks_ms: vec![1200],
+            events: vec![crate::clip_event::ClipEvent::new(crate::clip_event::EventKind::Kill, 1200)],
+        };
+        write(&p, &t).unwrap();
+        assert_eq!(read(&p), Some(t.clone()));
+        // A tag without events (written by an older build) still reads.
+        t.events.clear();
         write(&p, &t).unwrap();
         assert_eq!(read(&p), Some(t.clone()));
         t.title = "Best ace".into();

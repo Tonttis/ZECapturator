@@ -4,6 +4,8 @@
 //! captured sound) never need the daemon's big lock. Merging close hits and
 //! the wait between clips happen on the recorder, where the saves happen.
 
+use crate::clip_event::EventKind;
+
 use super::gsi::{Payload, Watcher};
 use super::markers::{self, Marker, MarkerInfo, Matcher};
 use super::mic::MicSpike;
@@ -35,11 +37,20 @@ pub struct Hit {
     pub map: Option<String>,
 }
 
-/// What one Game State push gave: the clip hits that pass the rules, and the
+/// What happened at a moment, for the clip's timeline: a kind and its time in
+/// unix seconds. These are not clip rules; they only mark what the recorder
+/// stamps into the clips it saves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimedEvent {
+    pub kind: EventKind,
+    pub at_unix: i64,
+}
+
+/// What one Game State push gave: the clip hits that pass the rules, the
 /// signals that end a batch of kills — the round went on, the player died, or
-/// the map changed. The signals are not filtered by the rules: a death clip is
-/// only saved when the death rule is on, but the death still ends the round's
-/// kills.
+/// the map changed — and the timeline moments. The signals are not filtered by
+/// the rules: a death clip is only saved when the death rule is on, but the
+/// death still ends the round's kills and still marks the timeline.
 #[derive(Debug, Clone, Default)]
 pub struct EngineOutput {
     pub hits: Vec<Hit>,
@@ -50,6 +61,9 @@ pub struct EngineOutput {
     /// The first push of a session, or of a new map; anything pending is from
     /// before this.
     pub seeded: bool,
+    /// What happened for the timeline: kills when their rule is on, deaths and
+    /// flashes always.
+    pub events: Vec<TimedEvent>,
 }
 
 /// How often the marker folder is looked at again, so a marker made in another
@@ -126,25 +140,56 @@ impl Engine {
         let (want_kill, want_death) = self
             .rule_for(CS2_GAME)
             .map_or((false, false), |rule| (rule.kill, rule.death));
-        let hits = observed
-            .events
-            .into_iter()
-            .filter_map(|event| {
-                let kind = match event {
-                    TriggerEvent::Kill if want_kill => HitKind::Kill,
-                    TriggerEvent::Death if want_death => HitKind::Death,
-                    _ => return None,
-                };
-                Some(Hit {
-                    game: CS2_GAME.to_owned(),
-                    what: event.label().to_owned(),
-                    kind,
-                    round: self.watcher.round(),
-                    map: self.watcher.map(),
-                })
-            })
-            .collect();
-        EngineOutput { hits, round_over: observed.round_over, died: observed.died, seeded: observed.seeded }
+        let now = now_unix();
+        let mut hits = Vec::new();
+        let mut events = Vec::new();
+        let mut death_marked = false;
+        for event in observed.events {
+            match event {
+                TriggerEvent::Kill => {
+                    if want_kill {
+                        hits.push(Hit {
+                            game: CS2_GAME.to_owned(),
+                            what: event.label().to_owned(),
+                            kind: HitKind::Kill,
+                            round: self.watcher.round(),
+                            map: self.watcher.map(),
+                        });
+                        // Kills mark the timeline only when their rule is on.
+                        events.push(TimedEvent { kind: EventKind::Kill, at_unix: now });
+                    }
+                }
+                TriggerEvent::Death => {
+                    death_marked = true;
+                    if want_death {
+                        hits.push(Hit {
+                            game: CS2_GAME.to_owned(),
+                            what: event.label().to_owned(),
+                            kind: HitKind::Death,
+                            round: self.watcher.round(),
+                            map: self.watcher.map(),
+                        });
+                    }
+                    // A death marks the timeline even when no death clip is
+                    // asked for: it is where the round's kills ended.
+                    events.push(TimedEvent { kind: EventKind::Death, at_unix: now });
+                }
+            }
+        }
+        // The switch to spectating is the death too, when no counter said it.
+        if observed.died && !death_marked {
+            events.push(TimedEvent { kind: EventKind::Death, at_unix: now });
+        }
+        for at in observed.flashes {
+            events.push(TimedEvent { kind: EventKind::Flash, at_unix: at });
+        }
+        EngineOutput {
+            hits,
+            round_over: observed.round_over,
+            died: observed.died,
+            seeded: observed.seeded,
+            events,
+        }
     }
 
     /// Feeds captured game sound (48 kHz stereo 16 bit) to every marker of the
@@ -229,13 +274,28 @@ mod tests {
         serde_json::from_value(value).unwrap()
     }
 
+    fn flashed_payload(map: &str, kills: i32, deaths: i32, health: i32, flashed: i32) -> Payload {
+        let value = serde_json::json!({
+            "map": { "name": map },
+            "player": {
+                "steamid": "76561198000000000",
+                "state": { "health": health, "flashed": flashed },
+                "match_stats": { "kills": kills, "deaths": deaths },
+            },
+        });
+        serde_json::from_value(value).unwrap()
+    }
+
     #[test]
     fn every_kill_needs_its_rule_and_comes_through() {
         let rules = [TriggerRule { game: CS2_GAME.to_owned(), kill: true, death: false }];
         let mut engine = Engine::new(&rules);
         engine.set_active_game(Some(CS2_GAME));
         engine.observe(&payload("de_mirage", 0, 0, 100)); // seed
-        assert_eq!(engine.observe(&payload("de_mirage", 1, 0, 100)).hits.len(), 1);
+        let first = engine.observe(&payload("de_mirage", 1, 0, 100));
+        assert_eq!(first.hits.len(), 1);
+        // A kill also marks the timeline.
+        assert_eq!(first.events.iter().filter(|e| e.kind == EventKind::Kill).count(), 1);
         // Close kills all come through; the recorder merges them into one clip.
         assert_eq!(engine.observe(&payload("de_mirage", 2, 0, 100)).hits.len(), 1);
         assert_eq!(engine.observe(&payload("de_mirage", 3, 0, 100)).hits.len(), 1);
@@ -252,5 +312,22 @@ mod tests {
         assert!(dead.hits.is_empty());
         // The death still ends the round's kills, rule or no rule.
         assert!(dead.died);
+        // And it marks the timeline even without the clip rule.
+        assert_eq!(dead.events.iter().filter(|e| e.kind == EventKind::Death).count(), 1);
+    }
+
+    #[test]
+    fn a_flash_jump_marks_the_timeline_and_the_decay_does_not() {
+        let rules = [TriggerRule { game: CS2_GAME.to_owned(), kill: true, death: false }];
+        let mut engine = Engine::new(&rules);
+        engine.set_active_game(Some(CS2_GAME));
+        engine.observe(&flashed_payload("de_mirage", 0, 0, 100, 0)); // seed
+        assert!(engine.observe(&flashed_payload("de_mirage", 0, 0, 100, 0)).events.is_empty());
+        // The level jumps: a flashbang hit.
+        let flashed = engine.observe(&flashed_payload("de_mirage", 0, 0, 100, 200));
+        assert_eq!(flashed.events.len(), 1);
+        assert_eq!(flashed.events[0].kind, EventKind::Flash);
+        // The level decays after: no new flash.
+        assert!(engine.observe(&flashed_payload("de_mirage", 0, 0, 100, 120)).events.is_empty());
     }
 }

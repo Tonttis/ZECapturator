@@ -3,6 +3,7 @@
 //! lock while it writes files.
 
 use super::*;
+use rewarp::clip_event::{ClipEvent, EventKind};
 use rewarp::recorder::{
     check_recording_packets, read_spool_meta, read_spool_parts, remove_spool, update_spool_meta, RecordingCheck, SpoolMeta,
 };
@@ -87,8 +88,10 @@ pub(super) fn trigger_save_clip_post(core: &Arc<Mutex<DaemonCore>>, post_overrid
 }
 
 /// A trigger clip: waits the post-buffer so the moment stays in, then saves it
-/// under `title` with the event's chime. Runs on the trigger queue thread, so
-/// it may block; it never holds the core lock while it waits or writes.
+/// under `title` with the event's chime. `events` are the recent game moments
+/// (kind, unix seconds); the trim stamps the ones that land in the kept footage
+/// into the clip's timeline. Runs on the trigger queue thread, so it may block;
+/// it never holds the core lock while it waits or writes.
 pub(super) fn trigger_save_clip_event(
     core: &Arc<Mutex<DaemonCore>>,
     post: u32,
@@ -96,6 +99,7 @@ pub(super) fn trigger_save_clip_event(
     chime: Chime,
     map: Option<&str>,
     kills: &[i64],
+    events: &[(EventKind, i64)],
 ) -> Result<(), String> {
     if SAVE_IN_FLIGHT
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -128,7 +132,8 @@ pub(super) fn trigger_save_clip_event(
     let title = title.to_owned();
     let map = map.map(str::to_owned);
     let kills = kills.to_vec();
-    save_clip_immediate_named(&core_bg, Some(title), map, kills, post_secs)?;
+    let events = events.to_vec();
+    save_clip_immediate_named(&core_bg, Some(title), map, kills, events, post_secs)?;
     Ok(())
 }
 
@@ -140,6 +145,8 @@ struct ClipInfo<'a> {
     container: rewarp::config::ContainerFormat,
     separate_audio: bool,
     created_unix: i64,
+    /// The timeline moments stamped into this clip.
+    events: &'a [ClipEvent],
 }
 
 impl DaemonCore {
@@ -156,19 +163,21 @@ impl DaemonCore {
 }
 
 pub(super) fn save_clip_immediate(core: &Arc<Mutex<DaemonCore>>) -> Result<(), String> {
-    save_clip_immediate_named(core, None, None, Vec::new(), 0)
+    save_clip_immediate_named(core, None, None, Vec::new(), Vec::new(), 0)
 }
 
 /// Saves the replay buffer as clips right now. `title_override` names them
 /// (trigger clips: "Kill (de_mirage)", "2K"...); without it the clip is named
 /// after the game and the time, e.g. "Counter-Strike 2 2026-12-21 14:32".
 /// `map` goes into the file name; `kills` trims the idle between them and
-/// keeps the tail of `post_secs` after the last one.
+/// keeps the tail of `post_secs` after the last one; `events` are the recent
+/// game moments the trim stamps into the kept footage.
 pub(super) fn save_clip_immediate_named(
     core: &Arc<Mutex<DaemonCore>>,
     title_override: Option<String>,
     map: Option<String>,
     kills: Vec<i64>,
+    events: Vec<(EventKind, i64)>,
     post_secs: u32,
 ) -> Result<(), String> {
     let (packet_sink, cfg, game_name) = {
@@ -209,25 +218,22 @@ pub(super) fn save_clip_immediate_named(
         thread::sleep(Duration::from_millis(35));
     };
     // A trigger clip keeps a window around each kill and cuts the idle
-    // between them, joined back into one straight clip.
-    let parts = if kills.is_empty() {
-        parts
-    } else {
-        let offset = rewarp::win_ffi::qpc_now_100ns() - unix_now_secs() * 10_000_000;
-        trim_idle(parts, &kills, post_secs, offset)
-    };
+    // between them, joined back into one straight clip; the moments that land
+    // in what is kept are stamped into it.
+    let offset = rewarp::win_ffi::qpc_now_100ns() - unix_now_secs() * 10_000_000;
+    let parts = trim_idle(parts, &kills, &events, post_secs, offset);
     if !kills.is_empty() {
-        let kept: f64 = parts.iter().map(|p| p.secs()).sum();
+        let kept: f64 = parts.iter().map(|p| p.part.secs()).sum();
         rewarp::log::info(
             "triggers",
             &format!("trim: {} kills -> {} parts, {:.1}s kept of the {}s window", kills.len(), parts.len(), kept, window_secs),
         );
     }
-    let Some(newest_end) = parts.last().map(|p| p.end_100ns) else {
+    let Some(newest_end) = parts.last().map(|p| p.part.end_100ns) else {
         return Err("Nothing recorded yet. Try again in a few seconds.".to_owned());
     };
 
-    for p in &parts {
+    for p in parts.iter().map(|p| &p.part) {
         let count = |t: PacketTrack| p.packets.iter().filter(|x| x.track == t).count();
         rewarp::log::info("sound", &format!(
             "save_clip game=\"{game_name}\" dev=\"{}\" vol={} sep_tracks={} ext={} {}x{} {:.1}s of {window_secs}s pkts(vid={}, game_aud={}, mic_aud={})",
@@ -251,13 +257,13 @@ pub(super) fn save_clip_immediate_named(
         let game_dir = PathBuf::from(&cfg.clips_folder).join(&safe_game);
         let files = parts.len();
         let tag = map.as_ref().map_or_else(String::new, |m| format!(" {}", rewarp::library::sanitize_filename(m)));
-        for (i, part) in parts.into_iter().enumerate() {
+        for (i, trimmed) in parts.into_iter().enumerate() {
             // A trigger clip is named and dated by the save, not the trimmed
             // footage time; a manual clip keeps the footage's time.
             let created_unix = if title_override.is_some() {
                 now
             } else {
-                now - (newest_end - part.end_100ns) / 10_000_000
+                now - (newest_end - trimmed.part.end_100ns) / 10_000_000
             };
             let (path, ms, seq) = unique_clip_path(&game_dir, &safe_game, &tag, cfg.container.ext(), created_unix);
             let title = match &title_override {
@@ -273,8 +279,9 @@ pub(super) fn save_clip_immediate_named(
                 container: cfg.container,
                 separate_audio: cfg.separate_audio_tracks,
                 created_unix,
+                events: &trimmed.events,
             };
-            let res = finalize_to_library(&core_bg, &part, &info);
+            let res = finalize_to_library(&core_bg, &trimmed.part, &info);
             if let Ok(mut g) = core_bg.lock() {
                 match res {
                     Ok(()) => g.push_event(format!("Saved clip: {title}")),
@@ -308,12 +315,21 @@ fn made_up_title(game: &str, created_unix: i64, ms: u32, seq: u64) -> String {
 const PRE_KILL_SECS: i64 = 5;
 const TAIL_KILL_SECS: i64 = 3;
 
+/// One piece of kept footage, with the timeline moments stamped into it.
+struct TrimmedPart {
+    part: FootagePart,
+    /// The moments that landed in what was kept, in ms from the clip's start.
+    events: Vec<ClipEvent>,
+}
+
 /// Keeps a window around every kill and cuts the idle between them; the kept
 /// packets are re-stamped straight, so the clip plays through without jumps.
-/// `offset` maps unix seconds to the capture clock the buffer uses.
-fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], post_secs: u32, offset: i64) -> Vec<FootagePart> {
+/// `offset` maps unix seconds to the capture clock the buffer uses. The
+/// moments in `events` that land in a kept window are stamped into the clip at
+/// the same place their footage lands; the idle that was cut carries none.
+fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], events: &[(EventKind, i64)], post_secs: u32, offset: i64) -> Vec<TrimmedPart> {
     if kills.is_empty() || parts.is_empty() {
-        return parts;
+        return parts.into_iter().map(|part| TrimmedPart { part, events: Vec::new() }).collect();
     }
     // The packets are Arc-backed, so keeping the original around for the
     // fallback is cheap.
@@ -345,6 +361,17 @@ fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], post_secs: u32, offset: i64
             }
             merged.push((a, b));
         }
+        // How much idle is cut before each kept window starts. cum[k] is the
+        // same amount the packets of window k lose, so a moment inside the
+        // window stamps exactly where its footage lands.
+        let mut cum: Vec<i64> = Vec::with_capacity(merged.len());
+        let mut idle = 0_i64;
+        let mut window_start = part.start_100ns;
+        for (a, b) in &merged {
+            idle += a - window_start;
+            cum.push(idle);
+            window_start = *b;
+        }
         // Packets outside a kept window go; the rest slide straight together.
         // The idle before each keep is counted once, when the first packet of
         // that keep arrives.
@@ -374,18 +401,35 @@ fn trim_idle(parts: Vec<FootagePart>, kills: &[i64], post_secs: u32, offset: i64
             continue;
         }
         let start = kept[0].pts_100ns;
-        let end = kept.last().map_or(part.end_100ns, |p| p.pts_100ns + p.duration_100ns);
-        out.push(FootagePart {
-            format: part.format,
-            packets: kept,
-            gaps: Gaps::default(),
-            start_100ns: start,
-            end_100ns: end,
+        let last = kept.last().unwrap();
+        let end = last.pts_100ns + last.duration_100ns;
+        let end_ms = (end - start) / 10_000;
+        // The moments that land in a kept window stamp into the clip.
+        let mut stamped: Vec<ClipEvent> = Vec::new();
+        for &(kind, at) in events {
+            let clock = at * 10_000_000 + offset;
+            if let Some(k) = merged.iter().position(|&(a, b)| a <= clock && clock < b) {
+                let ms = (clock - cum[k]) / 10_000;
+                if (0..=end_ms).contains(&ms) {
+                    stamped.push(ClipEvent::new(kind, ms as u32));
+                }
+            }
+        }
+        stamped.sort_by_key(|e| e.at_ms);
+        out.push(TrimmedPart {
+            part: FootagePart {
+                format: part.format,
+                packets: kept,
+                gaps: Gaps::default(),
+                start_100ns: start,
+                end_100ns: end,
+            },
+            events: stamped,
         });
     }
     if out.is_empty() {
         // None of the kills was in the buffer: keep everything.
-        return fallback;
+        return fallback.into_iter().map(|part| TrimmedPart { part, events: Vec::new() }).collect();
     }
     out
 }
@@ -461,6 +505,11 @@ fn finalize_to_library(core: &Arc<Mutex<DaemonCore>>, part: &FootagePart, info: 
                 let marks = bookmarks_in(part, &g.bookmarks, duration);
                 if !marks.is_empty() {
                     let _ = g.library.set_bookmarks(rec.id, &marks);
+                }
+                // The timeline moments go in before the tag, so the clip file
+                // carries them too.
+                if !info.events.is_empty() {
+                    let _ = g.library.set_events(rec.id, info.events);
                 }
                 g.tag(rec.id);
                 saved_id = Some(rec.id);
@@ -620,6 +669,7 @@ fn save_spool(
             container: meta.container,
             separate_audio: meta.separate_audio,
             created_unix,
+            events: &[],
         };
         finalize_to_library(core, part, &info)?;
         meta.parts_saved = i + 1;
@@ -713,9 +763,9 @@ mod tests {
         };
         // Kills are unix seconds; the part spans 300 s at one-second steps.
         let kills = [10, 200];
-        let out = trim_idle(vec![part], &kills, 5, 0);
+        let out = trim_idle(vec![part], &kills, &[], 5, 0);
         assert_eq!(out.len(), 1);
-        let pts: Vec<i64> = out[0].packets.iter().map(|p| p.pts_100ns).collect();
+        let pts: Vec<i64> = out[0].part.packets.iter().map(|p| p.pts_100ns).collect();
         // Two windows — 5..13 s and 195..205 s (the post tail widens the
         // second one) — joined straight from zero.
         assert_eq!(pts.len(), 18);
@@ -732,7 +782,35 @@ mod tests {
             start_100ns: 0,
             end_100ns: 50 * 10_000_000,
         };
-        let out = trim_idle(vec![part], &[], 5, 0);
-        assert_eq!(out[0].packets.len(), 50);
+        let out = trim_idle(vec![part], &[], &[], 5, 0);
+        assert_eq!(out[0].part.packets.len(), 50);
+        assert!(out[0].events.is_empty());
+    }
+
+    #[test]
+    fn moments_stamp_where_their_footage_lands() {
+        let part = FootagePart {
+            format: StreamFormat { width: 1280, height: 720, fps: 100, codec: VideoCodec::Hevc },
+            packets: (0..300).map(|i| packet(i * 10_000_000)).collect(),
+            gaps: Gaps::default(),
+            start_100ns: 0,
+            end_100ns: 300 * 10_000_000,
+        };
+        // The kept windows are 5..13 s and 195..205 s; 5 s and 187 s of idle
+        // are cut before them.
+        let kills = [10, 200];
+        let events = [
+            (EventKind::Kill, 11),
+            (EventKind::Death, 200),
+            // In the idle that was cut: stamps nowhere.
+            (EventKind::Flash, 100),
+            (EventKind::Flash, 12),
+        ];
+        let out = trim_idle(vec![part], &kills, &events, 5, 0);
+        assert_eq!(out.len(), 1);
+        // The kill at 11 s sits 6 s into the clip; the flash at 12 s, 7 s.
+        // The death at 200 s sits 8 s (first window) + 5 s into the second.
+        let stamped: Vec<(&str, u32)> = out[0].events.iter().map(|e| (e.kind.as_str(), e.at_ms)).collect();
+        assert_eq!(stamped, vec![("kill", 6_000), ("flash", 7_000), ("death", 13_000)]);
     }
 }

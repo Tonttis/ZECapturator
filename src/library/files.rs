@@ -68,6 +68,9 @@ impl ClipLibrary {
         if !tag.bookmarks_ms.is_empty() {
             self.set_bookmarks(id, &tag.bookmarks_ms)?;
         }
+        if !tag.events.is_empty() {
+            self.set_events(id, &tag.events)?;
+        }
         Ok(())
     }
 

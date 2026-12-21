@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rewarp::triggers::engine::{Hit, HitKind};
+use rewarp::clip_event::EventKind;
+use rewarp::triggers::engine::{Hit, HitKind, TimedEvent};
 use rewarp::triggers::gsi;
 use rewarp::triggers::{multikill_name, now_unix, GSI_PORT};
 
@@ -99,14 +100,15 @@ fn respond(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
 
 /// One push in: the engine decides, and what passes the gate becomes a clip.
 fn observe_push(core: &Arc<Mutex<DaemonCore>>, payload: &gsi::Payload) {
-    let (hits, round_done) = {
+    let (hits, events, round_done) = {
         let mut g = match core.lock() {
             Ok(g) => g,
             Err(_) => return,
         };
         let out = g.triggers.observe(payload);
-        (out.hits, out.round_over || out.died || out.seeded)
+        (out.hits, out.events, out.round_over || out.died || out.seeded)
     };
+    remember_events(&events);
     if !hits.is_empty() {
         dispatch_hits(core, hits);
     }
@@ -115,6 +117,34 @@ fn observe_push(core: &Arc<Mutex<DaemonCore>>, payload: &gsi::Payload) {
     if round_done {
         flush_round_batches();
     }
+}
+
+/// Recent game moments for the clip's timeline, newest last: kind and unix
+/// seconds. A clip saves only finds what the replay buffer still holds, so
+/// anything older than the buffer falls out.
+static TIMELINE: Mutex<VecDeque<(EventKind, i64)>> = Mutex::new(VecDeque::new());
+/// How long moments are kept for stamping clips.
+const TIMELINE_KEEP_SECS: i64 = 300;
+
+/// Keeps the moments; anything older than the replay window falls out.
+fn remember_events(events: &[TimedEvent]) {
+    if events.is_empty() {
+        return;
+    }
+    let now = now_unix();
+    let mut t = TIMELINE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    for e in events {
+        t.push_back((e.kind, e.at_unix));
+    }
+    while t.front().is_some_and(|(_, at)| now - *at > TIMELINE_KEEP_SECS) {
+        t.pop_front();
+    }
+}
+
+/// The moments kept so far, oldest first.
+fn timeline_events() -> Vec<(EventKind, i64)> {
+    let t = TIMELINE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    t.iter().copied().collect()
 }
 
 /// Hits wait here until the action goes quiet, then save as one clip.
@@ -309,7 +339,10 @@ fn save_trigger_batch(core: &Arc<Mutex<DaemonCore>>, batch: &PendingBatch) {
     );
     LAST_TRIGGER_CLIP.store(now_unix(), Ordering::Release);
     LAST_TRIGGER_ROUND.store(batch.round.unwrap_or(i32::MIN), Ordering::Release);
-    if let Err(e) = trigger_save_clip_event(core, batch.post, &title, chime, batch.map.as_deref(), &batch.kills) {
+    // The moments near the kills go with the clip: the trim stamps the ones
+    // that land in what it keeps into the clip's timeline.
+    let events = timeline_events();
+    if let Err(e) = trigger_save_clip_event(core, batch.post, &title, chime, batch.map.as_deref(), &batch.kills, &events) {
         rewarp::log::warn("triggers", &format!("clip not saved: {e}"));
     }
 }

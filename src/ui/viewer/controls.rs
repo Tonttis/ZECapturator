@@ -1,7 +1,10 @@
 //! Player controls over the video in the clip viewer: progress line with a
-//! frame preview on hover (see `scrub`), play, mute, volume, time, speed and fullscreen.
+//! frame preview on hover (see `scrub`), play, mute, volume, time, speed and
+//! fullscreen. The line also carries the clip's timeline: an icon per moment —
+//! kill, death, flash — that clicks seek to it.
 
 use super::*;
+use rewarp::clip_event::EventKind;
 use rewarp::ui_kit::theme::{color, radius, text};
 use rewarp::ui_kit::{icon_button, icons, level_slider, progress_line};
 
@@ -13,6 +16,12 @@ const ICON_BTN: f32 = 30.0;
 const ICON: f32 = 18.0;
 /// Strip around the progress line that reacts to the pointer.
 const LINE_HIT_H: f32 = 16.0;
+/// The dark dot behind a timeline icon, so it reads over any footage.
+const EVENT_DOT_R: f32 = 9.0;
+/// The size of the timeline icon itself.
+const EVENT_ICON: f32 = 13.0;
+/// How close the pointer must be to the icon for its name to show.
+const EVENT_HIT_PX: f32 = 11.0;
 
 pub(super) fn render_player_controls_overlay(
     ui: &mut Ui,
@@ -106,11 +115,13 @@ fn line_range(state: &RewarpUiState, dur: f32) -> (f32, f32) {
     (from, state.trim_end_secs.clamp((from + 0.1).min(dur), dur))
 }
 
-/// The progress line on the top edge of the strip, with a small mark at each
-/// bookmark. Click or drag to seek; a click near a bookmark lands on it.
+/// The progress line on the top edge of the strip: a small mark at each
+/// bookmark, an icon at each moment of the clip (kill, death, flash). Click or
+/// drag to seek; a click near a mark or icon lands on it.
 fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect) {
     let dur = f.dur;
     let marks = state.open_clip_bookmarks();
+    let events = state.open_clip_events();
     let y = bar.top();
     let hit = Rect::from_min_max(Pos2::new(bar.left(), y - LINE_HIT_H / 2.0), Pos2::new(bar.right(), y + LINE_HIT_H / 2.0));
     let resp = ui.interact(hit, Id::new("player_scrub"), Sense::click_and_drag());
@@ -121,13 +132,19 @@ fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect
     let (t_min, t_max) = line_range(state, dur);
     let span = (t_max - t_min).max(0.001);
     let frac_of = |t: f32| ((t - t_min) / span).clamp(0.0, 1.0);
+    let at = |t: f32| hit.left() + frac_of(t) * hit.width();
     let mut pos = state.player.pos_secs.clamp(t_min, t_max);
     let pressed = (resp.dragged() || resp.clicked() || resp.drag_started()).then(|| resp.interact_pointer_pos()).flatten();
     if let Some(p) = pressed {
         pos = t_min + frac_at(p.x) * span;
         if resp.clicked() {
             let near = span * 7.0 / hit.width().max(1.0);
-            pos = marks.iter().copied().find(|m| (m - pos).abs() <= near).unwrap_or(pos);
+            pos = marks
+                .iter()
+                .copied()
+                .chain(events.iter().map(|(_, t)| *t))
+                .find(|m| (m - pos).abs() <= near)
+                .unwrap_or(pos);
         }
         pos = pos.clamp(t_min, t_max);
         state.player.pos_secs = pos;
@@ -138,6 +155,29 @@ fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect
         let x = hit.left() + frac_of(*m) * hit.width();
         ui.painter().rect_filled(Rect::from_center_size(Pos2::new(x, y), Vec2::new(3.0, 11.0)), Rounding::same(1.5), Color32::WHITE);
     }
+    // The moments of the clip, as icons on the line.
+    let shown: Vec<(EventKind, f32)> = events.iter().copied().filter(|(_, t)| (t_min..=t_max).contains(t)).collect();
+    for (kind, t) in &shown {
+        let center = Pos2::new(at(*t), y);
+        ui.painter().circle_filled(center, EVENT_DOT_R, Color32::from_black_alpha(150));
+        icons::paint(ui.painter(), center, event_icon(*kind), EVENT_ICON, Color32::WHITE);
+    }
+    // The name of the icon under the pointer, above the line.
+    if resp.hovered() && !resp.dragged() {
+        if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
+            if let Some((kind, t)) = shown.iter().find(|(_, t)| (at(*t) - ptr.x).abs() <= EVENT_HIT_PX) {
+                let label = tr_ui(event_label(*kind));
+                let g = ui.painter().layout_no_wrap(label.to_owned(), text::label(), Color32::WHITE);
+                let center = Pos2::new(at(*t), y - EVENT_DOT_R - 4.0 - g.size().y / 2.0);
+                ui.painter().rect_filled(
+                    Rect::from_center_size(center, g.size() + Vec2::splat(8.0)),
+                    Rounding::same(radius::SM),
+                    Color32::from_black_alpha(170),
+                );
+                ui.painter().text(center, egui::Align2::CENTER_CENTER, label, text::label(), Color32::WHITE);
+            }
+        }
+    }
     if active {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
@@ -145,6 +185,24 @@ fn scrub_line(ui: &mut Ui, state: &mut RewarpUiState, f: &ViewerFrame, bar: Rect
         if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
             scrub::hover_card(ui, state, f, hit, ptr.x, t_min + frac_at(ptr.x) * span, t_min);
         }
+    }
+}
+
+/// The icon a timeline moment gets.
+fn event_icon(kind: EventKind) -> &'static str {
+    match kind {
+        EventKind::Kill => icons::KILL,
+        EventKind::Death => icons::DEATH,
+        EventKind::Flash => icons::FLASH,
+    }
+}
+
+/// What the icon is called, for the name above the line.
+fn event_label(kind: EventKind) -> &'static str {
+    match kind {
+        EventKind::Kill => "Kill",
+        EventKind::Death => "Death",
+        EventKind::Flash => "Flashed",
     }
 }
 

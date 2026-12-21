@@ -80,11 +80,17 @@ pub const HEADSHOT: &str = "clip:headshot";
 pub const MVP: &str = "clip:mvp";
 pub const ACE: &str = "clip:ace";
 pub const SNIPER: &str = "clip:sniper";
+pub const KNIFE: &str = "clip:knife";
 pub const FLASHED_KILL: &str = "clip:flashed_kill";
 pub const SMOKED_KILL: &str = "clip:smoked_kill";
-/// Ready for the demo-parsing phase: GSI never reports the scope state, so
-/// nothing draws this yet.
+/// No-scope and knife come from the kill feed and our own footage, not from GSI:
+/// the game never reports the scope state.
 pub const NOSCOPE: &str = "clip:noscope";
+/// The kill-feed sheet: glyphs cut from a real kill-feed row, drawn for the
+/// marks the game state cannot see.
+pub const WALLBANG: &str = "kill:wallbang";
+pub const JUMPSHOT: &str = "kill:jumpshot";
+pub const THRU_SMOKE: &str = "kill:thru_smoke";
 pub const BOMB_PLANTED: &str = "clip:bomb_planted";
 pub const BOMB_EXPLODED: &str = "clip:bomb_exploded";
 /// What stays is solid, what goes is faint, with the playhead between.
@@ -121,15 +127,11 @@ pub fn text(icon: &str, size: f32, color: Color32) -> RichText {
 pub const FULLSCREEN: &str = "shape:fullscreen";
 pub const FULLSCREEN_EXIT: &str = "shape:fullscreen-exit";
 
-/// One icon of the event sheet, fitted into a `size` box and tinted. The
-/// sheet is parsed once (see [`super::event_icons`]); a name it does not have
-/// paints nothing.
-fn paint_sheet_icon(painter: &egui::Painter, center: Pos2, name: &str, size: f32, color: Color32) -> Rect {
-    let Some(image) = super::event_icons::lookup(name) else {
-        // Nothing to draw: an empty rect at the center.
-        return Rect::from_center_size(center, Vec2::ZERO);
-    };
-    let tex = super::event_icons::texture(painter.ctx(), name, image);
+/// One icon of an event sheet, fitted into a `size` box and tinted. The sheets
+/// are parsed once (see [`super::event_icons`]); `key` is the icon's full name,
+/// so a word in both sheets keeps its own texture.
+fn paint_icon_image(painter: &egui::Painter, center: Pos2, key: &str, image: &egui::ColorImage, size: f32, color: Color32) -> Rect {
+    let tex = super::event_icons::texture(painter.ctx(), key, image);
     let (iw, ih) = (image.size[0] as f32, image.size[1] as f32);
     let scale = size / iw.max(ih).max(1.0);
     let rect = Rect::from_center_size(center, Vec2::new(iw * scale, ih * scale));
@@ -178,7 +180,18 @@ fn paint_trim(p: &egui::Painter, center: Pos2, size: f32, start: bool, color: Co
 /// Paints an icon centred on `center`. Returns the painted rect.
 pub fn paint(painter: &egui::Painter, center: Pos2, icon: &str, size: f32, color: Color32) -> Rect {
     if let Some(name) = icon.strip_prefix("clip:") {
-        return paint_sheet_icon(painter, center, name, size, color);
+        let Some(image) = super::event_icons::lookup(name) else {
+            // Nothing to draw: an empty rect at the center.
+            return Rect::from_center_size(center, Vec2::ZERO);
+        };
+        return paint_icon_image(painter, center, icon, image, size, color);
+    }
+    if let Some(name) = icon.strip_prefix("kill:") {
+        let Some(image) = super::event_icons::lookup_kill(name) else {
+            // Nothing to draw: an empty rect at the center.
+            return Rect::from_center_size(center, Vec2::ZERO);
+        };
+        return paint_icon_image(painter, center, icon, image, size, color);
     }
     if let Some(line) = icon.strip_prefix("line:") {
         let font = FontId::new(size, FontFamily::Name(BOLD_FAMILY.into()));

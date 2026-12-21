@@ -109,6 +109,12 @@ fn observe_push(core: &Arc<Mutex<DaemonCore>>, payload: &gsi::Payload) {
         (out.hits, out.events, out.round_over || out.died || out.seeded)
     };
     remember_events(&events);
+    // A kill can carry what the game state never reports: the picture tells a
+    // no-scope, the kill-feed row tells wallbang, through smoke and jump-shot.
+    if let Some(first) = events.iter().find(|e| e.kind.is_kill()) {
+        let sniper = events.iter().any(|e| e.kind == EventKind::Sniper);
+        spawn_special_check(first.at_unix, sniper);
+    }
     if !hits.is_empty() {
         dispatch_hits(core, hits);
     }
@@ -145,6 +151,72 @@ fn remember_events(events: &[TimedEvent]) {
 fn timeline_events() -> Vec<(EventKind, i64)> {
     let t = TIMELINE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     t.iter().copied().collect()
+}
+
+/// Converts a captured BGRA frame to the RGBA picture the readers use.
+fn bgra_to_image(frame: &rewarp::screenshot::RawFrame) -> image::RgbaImage {
+    let mut rgba = frame.bgra.clone();
+    for px in rgba.chunks_exact_mut(4) {
+        px.swap(0, 2);
+    }
+    image::RgbaImage::from_raw(frame.width, frame.height, rgba).unwrap_or_default()
+}
+
+/// Marks a moment on the timeline, keeping the replay window. A kind already
+/// marked within the kill feed's lifetime is not marked twice: an old row still
+/// on screen would otherwise repeat what an earlier kill already carries.
+fn mark_special(kind: EventKind, at_unix: i64) {
+    let now = now_unix();
+    let mut t = TIMELINE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if t.iter().any(|&(k, at)| k == kind && (at - at_unix).abs() <= 8) {
+        return;
+    }
+    t.push_back((kind, at_unix));
+    while t.front().is_some_and(|(_, at)| now - *at > TIMELINE_KEEP_SECS) {
+        t.pop_front();
+    }
+}
+
+/// After a kill, read the next captured picture: the scope tells a no-scope,
+/// the kill-feed row tells wallbang, through smoke and jump-shot. The picture
+/// rides the capture loop's frame request — the one a screenshot uses — so
+/// capture never stalls, and nothing is marked when the picture cannot be read.
+fn spawn_special_check(at_unix: i64, sniper: bool) {
+    thread::spawn(move || {
+        // The kill feed shows its row a moment after the kill.
+        thread::sleep(Duration::from_millis(200));
+        let (tx, rx) = std::sync::mpsc::channel();
+        {
+            let mut slot = match super::screenshot::SCREENSHOT_PENDING.lock() {
+                Ok(s) => s,
+                Err(_) => return,
+            };
+            if slot.is_some() {
+                return; // a screenshot already waits for this slot
+            }
+            *slot = Some(tx);
+        }
+        super::screenshot::SCREENSHOT_REQUESTED.store(true, Ordering::Release);
+        let frame = rx.recv_timeout(Duration::from_millis(500)).ok();
+        if let Ok(mut slot) = super::screenshot::SCREENSHOT_PENDING.lock() {
+            slot.take();
+        }
+        let Some(frame) = frame else { return };
+        let rgba = bgra_to_image(&frame);
+        if rgba.width() == 0 || rgba.height() == 0 {
+            return;
+        }
+        if sniper && !rewarp::killfeed::is_scoped(&rgba) {
+            mark_special(EventKind::NoScope, at_unix);
+        }
+        for kind in rewarp::killfeed::special_kills(&rgba) {
+            if kind == EventKind::NoScope && sniper {
+                // The scope check has already said its word on this kill.
+                continue;
+            }
+            mark_special(kind, at_unix);
+        }
+    });
 }
 
 /// Hits wait here until the action goes quiet, then save as one clip.
@@ -362,6 +434,21 @@ mod tests {
     fn the_body_length_is_read() {
         assert_eq!(parse_content_length("POST / HTTP/1.1\r\ncontent-length: 42\r\n\r\n"), Some(42));
         assert_eq!(parse_content_length("POST / HTTP/1.1\r\n\r\n"), None);
+    }
+
+    #[test]
+    fn the_captured_frame_becomes_an_rgba_picture() {
+        // BGRA in, RGBA out: blue and red swap, green and alpha stay.
+        let frame = rewarp::screenshot::RawFrame {
+            width: 2,
+            height: 1,
+            bgra: vec![10, 20, 30, 255, 40, 50, 60, 255],
+        };
+        let rgba = bgra_to_image(&frame);
+        let a = rgba.get_pixel(0, 0);
+        assert_eq!((a[0], a[1], a[2], a[3]), (30, 20, 10, 255));
+        let b = rgba.get_pixel(1, 0);
+        assert_eq!((b[0], b[1], b[2], b[3]), (60, 50, 40, 255));
     }
 
     fn kill_hit() -> Hit {

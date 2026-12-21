@@ -23,10 +23,20 @@ pub enum EventKind {
     Ace,
     /// A kill made with a sniper rifle in hand.
     Sniper,
+    /// A kill made with the knife.
+    Knife,
+    /// A kill made with a sniper rifle while unscoped.
+    NoScope,
     /// A kill made while the player was flashed.
     FlashedKill,
     /// A kill made while the player was inside a smoke.
     SmokedKill,
+    /// A kill made through a smoke: the shot crossed the smoke on its way.
+    ThruSmoke,
+    /// A kill made through a wall.
+    Wallbang,
+    /// A kill made while the player was in the air.
+    Jumpshot,
     /// The bomb was planted.
     BombPlanted,
     /// The bomb exploded.
@@ -43,8 +53,13 @@ impl EventKind {
             Self::Mvp => "mvp",
             Self::Ace => "ace",
             Self::Sniper => "sniper",
+            Self::Knife => "knife",
+            Self::NoScope => "noscope",
             Self::FlashedKill => "flashed_kill",
             Self::SmokedKill => "smoked_kill",
+            Self::ThruSmoke => "thru_smoke",
+            Self::Wallbang => "wallbang",
+            Self::Jumpshot => "jumpshot",
             Self::BombPlanted => "bomb_planted",
             Self::BombExploded => "bomb_exploded",
         }
@@ -59,12 +74,23 @@ impl EventKind {
             "mvp" => Some(Self::Mvp),
             "ace" => Some(Self::Ace),
             "sniper" => Some(Self::Sniper),
+            "knife" => Some(Self::Knife),
+            "noscope" => Some(Self::NoScope),
             "flashed_kill" => Some(Self::FlashedKill),
             "smoked_kill" => Some(Self::SmokedKill),
+            "thru_smoke" => Some(Self::ThruSmoke),
+            "wallbang" => Some(Self::Wallbang),
+            "jumpshot" => Some(Self::Jumpshot),
             "bomb_planted" => Some(Self::BombPlanted),
             "bomb_exploded" => Some(Self::BombExploded),
             _ => None,
         }
+    }
+
+    /// Whether this kind is a kill the player made: the moments a clip's own
+    /// kill reading is worth a look at.
+    pub fn is_kill(self) -> bool {
+        matches!(self, Self::Kill | Self::Headshot | Self::Sniper | Self::Knife | Self::FlashedKill | Self::SmokedKill)
     }
 }
 
@@ -121,10 +147,20 @@ mod tests {
         let events = vec![ClipEvent::new(EventKind::Kill, 1200), ClipEvent::new(EventKind::Flash, 9_000)];
         let text = to_text(&events);
         assert_eq!(parse(&text), events);
-        // A kind this build does not know (wallbang is not in GSI at all) is
+        // A kind this build does not know (a blind kill needs the demo) is
         // left out; the rest stay.
-        let with_unknown = r#"[{"kind":"kill","at_ms":5},{"kind":"wallbang","at_ms":9},{"kind":"death","at_ms":2}]"#;
+        let with_unknown = r#"[{"kind":"kill","at_ms":5},{"kind":"blind_kill","at_ms":9},{"kind":"death","at_ms":2}]"#;
         assert_eq!(parse(with_unknown), vec![ClipEvent::new(EventKind::Kill, 5), ClipEvent::new(EventKind::Death, 2)]);
+        // The kill-feed kinds travel as words too.
+        let with_specials = r#"[{"kind":"wallbang","at_ms":9},{"kind":"thru_smoke","at_ms":3},{"kind":"jumpshot","at_ms":7}]"#;
+        assert_eq!(
+            parse(with_specials),
+            vec![
+                ClipEvent::new(EventKind::Wallbang, 9),
+                ClipEvent::new(EventKind::ThruSmoke, 3),
+                ClipEvent::new(EventKind::Jumpshot, 7),
+            ]
+        );
         // Damage never breaks a clip.
         assert!(parse("not json").is_empty());
         assert!(parse("[{}]").is_empty());

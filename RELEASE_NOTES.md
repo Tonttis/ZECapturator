@@ -1,3 +1,6 @@
+- A sniper kill fired unscoped is marked as a no-scope
+- Knife kills get their own mark
+- Wallbang, through-smoke and jump-shot kills are marked from the kill feed
 - The timeline marks use their own icons instead of font symbols
 - The timeline marks more: headshots, MVP, ace, sniper kills, kills made while flashed or in a smoke, and the bomb planted and exploded
 - You choose how much stays before and after every kill in a trigger clip

@@ -108,6 +108,11 @@ pub fn is_sniper_rifle(name: &str) -> bool {
     name.starts_with("weapon_awp") || name.starts_with("weapon_ssg") || name.starts_with("weapon_scar") || name.starts_with("weapon_g3sg")
 }
 
+/// The knife and its variants, matched by name.
+pub fn is_knife(name: &str) -> bool {
+    name.contains("knife")
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct StateNode {
     #[serde(default)]
@@ -247,12 +252,16 @@ impl Watcher {
         if !seed {
             // What was in hand and what the player was under at the kill.
             let sniper = player.active_weapon().is_some_and(|w| is_sniper_rifle(&w.name));
+            let knife = player.active_weapon().is_some_and(|w| is_knife(&w.name));
             // A push can carry several kills at once; each one counts.
             while self.last_kills < kills {
                 events.push(TriggerEvent::Kill);
                 self.last_kills += 1;
                 if sniper {
                     marks.push((EventKind::Sniper, now));
+                }
+                if knife {
+                    marks.push((EventKind::Knife, now));
                 }
                 if player.state.flashed > EFFECT_HIT {
                     marks.push((EventKind::FlashedKill, now));
@@ -658,6 +667,29 @@ mod tests {
         assert!(k.contains(&EventKind::SmokedKill));
         // The flash level also jumped: the flash itself is a mark.
         assert!(k.contains(&EventKind::Flash));
+    }
+
+    #[test]
+    fn a_kill_with_the_knife_is_marked() {
+        let mut w = Watcher::default();
+        w.observe(&mark_payload(
+            serde_json::json!({ "health": 100 }),
+            serde_json::json!({ "kills": 0, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            serde_json::Value::Null,
+        )); // seed
+        let weapons = serde_json::json!({
+            "weapon_0": { "name": "weapon_knife", "state": "active" },
+        });
+        let kill = w.observe(&mark_payload(
+            serde_json::json!({ "health": 100 }),
+            serde_json::json!({ "kills": 1, "deaths": 0, "mvps": 0 }),
+            serde_json::json!({ "phase": "live" }),
+            weapons,
+        ));
+        let k = kinds(&kill);
+        assert!(k.contains(&EventKind::Knife), "the knife kill is marked");
+        assert!(!k.contains(&EventKind::Sniper), "a knife is not a sniper");
     }
 
     #[test]

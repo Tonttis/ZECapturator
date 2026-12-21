@@ -62,20 +62,23 @@ and events following an edit (a cut shifts times; bookmarks do, events not yet).
 | **Headshot** | `player_state.round_killhs` going up (per round) | ✅ |
 | **Ace** | 5 kills in one round (we count round kills) | ✅ |
 | **Sniper kill** | the active weapon is AWP/SSG at the kill (`player_weapons`) | ✅ — a precise *flick* (quick-scope timing) is not measurable from GSI; marked as a sniper kill |
-| **No-scope kill** | the `player_death.noscope` demo flag | ❌ not in GSI (the game never reports scope state) — needs demo parsing; the footage can also tell (the scope overlay is visible), Phase 3 |
+| **No-scope kill** | the scope overlay in our own footage, the kill-feed glyph confirms | ✅ 2.8.2 — the corner-versus-centre black difference tells scoped from hip-fire; the demo flag would be ground truth |
 | **Flash/smoke kill** | *your* `flashed`/`smoked` state at the kill | ✅ "you killed while flashed/smoked". Killing a *flashed enemy* or *through smoke* needs the `player_death` game event — not in GSI ❌ |
 | **Bomb planted/exploded** | `round.bomb` | ✅ as a round marker |
 | **Bomb clutch** | kills while `round.bomb == planted` | ✅ partial — "last alive" needs alive counts ❌ |
 | **1vX clutch** | visible-enemy count from the video (Phase 3), or alive counts ❌ | ⚠️ GSI hides `all_players` from players; the camera can estimate enemies on screen |
-| **Wallbang** | `player_death.penetrated` demo flag | ❌ not in GSI (needs demo parsing) |
+| **Wallbang** | the kill-feed glyph (the wall panel) | ✅ 2.8.2 — read off the own-kill row; the demo flag would be ground truth |
+| **Through-smoke kill** | the kill-feed glyph (the cloud) | ✅ 2.8.2 |
+| **Jump-shot kill** | the kill-feed glyph (the wing) | ✅ 2.8.2 |
 | **Configurable pre-roll / post-roll** | we already trim around kills | ✅ expose as settings |
 | **Match & round organization** | `map.name` + `map.round` + date | ✅ folders/naming |
 | **Highlight scoring** | derive a score from the events above | ✅ |
 
-Not done from GSI: no-scope, wallbang, enemy-flash / thru-smoke kills, blind
-kills, mid-air kills, true 1vX alive counts. The first five are ground truth in
-the **demo** (the game flags them); the last needs the camera. See "Demo
-parsing" below.
+Not done from GSI: no-scope, wallbang, through-smoke and mid-air kills — 2.8.2
+reads those four from our own footage (the scope overlay and the kill-feed row).
+Blind kills and true 1vX alive counts still need the demo or the camera. The
+first four are ground truth in the **demo** too, should it ever be read; see
+"Demo parsing" below.
 
 ### Shipped in 2.8.0
 
@@ -97,6 +100,21 @@ parsing" below.
 
 Kill-derived marks (headshot, ace, sniper, flashed/smoked kill) only appear
 when the kill rule is on; deaths, flashes, MVP and bombs always mark.
+
+### Shipped in 2.8.2
+
+- [x] **No-scope**: at a sniper kill the recorder reads the next captured
+      picture (the screenshot frame request, so capture never stalls); the
+      corner-versus-centre black difference tells scoped from hip-fire at any
+      resolution and on any map (`src/killfeed.rs::is_scoped`).
+- [x] **Knife kill**: GSI's active weapon `weapon_knife`.
+- [x] **Wallbang / through-smoke / jump-shot**: the kill feed's own-kill row,
+      found by its red outline, segmented into connected glyph pieces and
+      matched against templates cut from a real row (`src/ui_kit/kill_icons.png`;
+      the cutting tool is `src/killfeed.rs::write_the_kill_icons`). The likeness
+      is a correlation after resizing the template to the glyph, so it holds at
+      any recording resolution.
+- [x] Marks, icons and DE + EL strings for every kind above.
 
 Still open in this phase: match & round organization (folders/naming) and
 highlight scoring.
@@ -123,8 +141,8 @@ types), and it needs the demo to exist:
       thru-smoke, blind and mid-air on the timeline — ground truth, better than
       GSI counters or vision.
 
-The no-scope icon is in the kit (`src/ui_kit/noscope.png`, parsed as
-`icons::NOSCOPE`); nothing draws it yet — it waits for the demo phase below.
+The no-scope and kill-feed icons are in the kit and drawn (2.8.2); the demo
+would still give ground truth for the same marks, and for the blind kills.
 
 ## Phase 3 — AI-assisted highlight selection
 

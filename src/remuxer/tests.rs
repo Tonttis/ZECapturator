@@ -52,9 +52,24 @@ fn remux_120fps_cfr_timestamps_produce_exact_750_tick_stts() {
     assert!((meta.duration_secs - 1.0).abs() < 0.002, "dur={}", meta.duration_secs);
 }
 
+/// The edit path refuses to write when the disk is nearly full; without room
+/// these tests cannot run, and a full disk is not what they check.
+fn temp_has_room() -> bool {
+    let dir = std::env::temp_dir();
+    let free = crate::library::free_disk_space_bytes(&dir).unwrap_or(0);
+    if free < 600 * 1024 * 1024 {
+        eprintln!("skipped: the temp volume has {} MB free, less than the room the edit path needs", free / 1_000_000);
+        return false;
+    }
+    true
+}
+
 /// A clip with one audio track must keep a volume change when it is saved.
 #[test]
 fn volume_change_reaches_single_track_clips() {
+    if !temp_has_room() {
+        return;
+    }
     let mut pkts = Vec::new();
     for i in 0..60_i64 {
         let pts = i * 10_000_000 / 30;
@@ -232,6 +247,9 @@ fn pitch(pcm: &[u8]) -> f32 {
 /// GitHub issue #9: an MKV is cut like an MP4, into an MP4 with every track.
 #[test]
 fn mkv_clips_can_be_edited() {
+    if !temp_has_room() {
+        return;
+    }
     use crate::config::ContainerFormat;
     use super::mp4_parse::read_movie;
     let dir = std::env::temp_dir().join(format!("rewarp_mkv_edit_{}", std::process::id()));
@@ -282,6 +300,9 @@ fn mkv_clips_can_be_edited() {
 /// Muting one track of an MKV takes out that one, and leaves it out of the mix.
 #[test]
 fn muting_a_track_works_on_mkv() {
+    if !temp_has_room() {
+        return;
+    }
     let dir = std::env::temp_dir().join(format!("rewarp_mkv_mute_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let (mkv, out) = (dir.join("a.mkv"), dir.join("out.mp4"));

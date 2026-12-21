@@ -1,3 +1,4 @@
+- Timeline marks land in the clip at last: the clip's own start was never subtracted, so every mark fell outside it
 - Timeline marks now land where their footage lands, even after a pause in the recording
 - A sound stream that stopped delivering is noticed and opened again
 - A sniper kill fired unscoped is marked as a no-scope

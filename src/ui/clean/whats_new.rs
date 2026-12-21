@@ -21,7 +21,8 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 17] = [
+const NEWS: [News; 18] = [
+    News { version: "2.8.4", icon: icons::CHECK, title: "Marks in the clip, at last", text: "The timeline marks were measured from the wrong zero; they land where they happened now." },
     News { version: "2.8.3", icon: icons::CHECK, title: "Marks and sound, repaired", text: "Timeline marks land on their footage, and a sound stream that died is opened again." },
     News { version: "2.8.2", icon: icons::NOSCOPE, title: "Special kills from the feed", text: "No-scope, knife, wallbang, through-smoke and jump-shot kills get their own marks." },
     News { version: "2.8.1", icon: icons::CLIPS, title: "Real timeline icons", text: "The marks on the player are their own icons now." },

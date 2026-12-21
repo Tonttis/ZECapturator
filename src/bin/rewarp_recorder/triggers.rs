@@ -451,6 +451,77 @@ mod tests {
         assert_eq!((b[0], b[1], b[2], b[3]), (60, 50, 40, 255));
     }
 
+    fn test_packet(pts: i64) -> rewarp::ring_buffer::EncodedPacket {
+        rewarp::ring_buffer::EncodedPacket {
+            track: rewarp::ring_buffer::PacketTrack::Video,
+            pts_100ns: pts,
+            dts_100ns: pts,
+            duration_100ns: 10_000_000,
+            is_idr_keyframe: pts == 0,
+            data: rewarp::ring_buffer::PacketData::Memory(Arc::from(vec![0_u8])),
+        }
+    }
+
+    fn kill_payload(kills: i32) -> gsi::Payload {
+        let value = serde_json::json!({
+            "provider": { "steamid": "76561198000000000" },
+            "map": { "name": "de_mirage", "round": 0 },
+            "player": {
+                "steamid": "76561198000000000",
+                "state": { "health": 100 },
+                "match_stats": { "kills": kills, "deaths": 0 },
+            },
+        });
+        serde_json::from_value(value).unwrap()
+    }
+
+    /// The whole chain a real kill walks: the engine sees it, the timeline keeps
+    /// it, and the trim stamps it into the clip it lands in. A link missing here
+    /// is what left clips without marks.
+    #[test]
+    fn a_kill_marks_the_timeline_and_stamps_into_the_clip() {
+        let rules = [rewarp::triggers::TriggerRule {
+            game: rewarp::triggers::CS2_GAME.to_owned(),
+            kill: true,
+            death: false,
+        }];
+        let mut engine = rewarp::triggers::engine::Engine::new(&rules);
+        // Seeding, then the counter goes up: a kill.
+        engine.observe(&kill_payload(0));
+        let out = engine.observe(&kill_payload(1));
+        assert!(out.events.iter().any(|e| e.kind == EventKind::Kill), "the engine marks the kill");
+
+        remember_events(&out.events);
+        let events = timeline_events();
+        assert!(!events.is_empty(), "the timeline keeps the kill");
+        let kill_at = events
+            .iter()
+            .find(|(k, _)| *k == EventKind::Kill)
+            .map(|(_, t)| *t)
+            .expect("the kill is on the timeline");
+
+        // Footage in the capture clock the buffer uses, 60 s wide around the kill.
+        let offset = rewarp::win_ffi::qpc_now_100ns() - rewarp::triggers::now_unix() * 10_000_000;
+        let start = (kill_at - 30) * 10_000_000 + offset;
+        let packets: Vec<rewarp::ring_buffer::EncodedPacket> =
+            (0..600).map(|i| test_packet(start + i as i64 * 10_000_000)).collect();
+        let part = rewarp::ring_buffer::FootagePart {
+            format: rewarp::ring_buffer::StreamFormat {
+                width: 1280,
+                height: 720,
+                fps: 100,
+                codec: rewarp::config::VideoCodec::Hevc,
+            },
+            packets,
+            gaps: rewarp::ring_buffer::Gaps::default(),
+            start_100ns: start,
+            end_100ns: start + 600 * 10_000_000,
+        };
+        let trimmed = crate::saving::trim_idle(vec![part], &[kill_at], &events, 5, 3, 5, offset);
+        assert_eq!(trimmed.len(), 1, "one part is kept");
+        assert!(!trimmed[0].events.is_empty(), "the kill stamps into the clip's timeline");
+    }
+
     fn kill_hit() -> Hit {
         Hit {
             game: "Counter-Strike 2".to_owned(),

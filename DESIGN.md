@@ -1,5 +1,5 @@
 ---
-name: Rewarp
+name: ZECapturator
 description: Local-only Windows 11 instant-replay clipper and gameplay recorder
 source-of-truth: src/ui_kit/theme.rs
 colors:
@@ -46,7 +46,7 @@ sizes:
 icons: "Phosphor Fill (egui-phosphor), 18px, greyscale"
 ---
 
-# Rewarp design
+# ZECapturator design
 
 The tokens above mirror `src/ui_kit/theme.rs`. If the two disagree, the code
 wins; update this file in the same change.
@@ -58,7 +58,8 @@ wins; update this file in the same change.
    layers: dialogs, menus, popovers.
 2. **Greyscale chrome, colourful content.** Navigation, buttons and icons are
    grey or white. Colour comes from clip thumbnails and game art.
-3. **One accent, used sparingly.** Lime green (`#b6f03c`, Medal-like) marks
+3. **One accent, used sparingly.** Violet (`#8b5cf6`, from the ZECapturator
+   mark) marks
    what is on or chosen (switches, ticks, the picked tile or filter, the open
    tool) and the main action of a screen. Sliders and handles are white, other
    buttons white or grey. The editor's tracks have a hue each, see

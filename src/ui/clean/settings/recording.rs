@@ -169,7 +169,7 @@ pub(super) fn fps_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     let fps = state.snapshot.config.fps;
     let over = budget > 0 && !state.snapshot.config.fits_encode_budget(budget);
     let fps_desc = if over {
-        tr_ui("More than your GPU can keep up with. Rewarp lowers it if needed.")
+        tr_ui("More than your GPU can keep up with. ZECapturator lowers it if needed.")
     } else {
         tr_ui("Higher is smoother, with bigger files.")
     };
@@ -438,7 +438,7 @@ pub(super) fn player(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
         });
         divider(ui);
         let cur = state.snapshot.config.stretch_clips_16_9;
-        row(ui, "Aspect ratio", tr_ui("Only changes how clips look in Rewarp."), |ui| {
+        row(ui, "Aspect ratio", tr_ui("Only changes how clips look in ZECapturator."), |ui| {
             if let Some(v) = kit::segmented(ui, "aspect", &[(false, "Original"), (true, "Stretch 16:9")], cur) {
                 state.snapshot.config.stretch_clips_16_9 = v;
                 commit(state, now);

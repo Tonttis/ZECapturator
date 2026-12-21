@@ -90,8 +90,8 @@ fn task_xml(exe: &Path, user: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Author>Rewarp</Author>
-    <Description>Starts Rewarp when you sign in.</Description>
+    <Author>ZECapturator</Author>
+    <Description>Starts ZECapturator when you sign in.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -222,7 +222,7 @@ pub fn set_start_with_windows(enabled: bool, daemon_exe: &Path) -> Result<(), St
         // Works, but not everywhere: worth another try later.
         return Err("The startup task could not be updated".to_owned());
     }
-    Err("Couldn't set Rewarp to start with Windows".to_owned())
+    Err("Couldn't set ZECapturator to start with Windows".to_owned())
 }
 
 #[cfg(test)]

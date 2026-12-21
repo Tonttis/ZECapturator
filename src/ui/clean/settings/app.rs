@@ -23,7 +23,7 @@ pub(super) fn folder(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
         row(
             ui,
             "Keep files in sync",
-            tr_ui("Names and folders in Rewarp also change on your disk."),
+            tr_ui("Names and folders in ZECapturator also change on your disk."),
             |ui| {
                 if ui.add(Toggle::new(&mut state.snapshot.config.real_files, color::ACCENT_DEFAULT)).changed() {
                     commit(state, now);
@@ -215,7 +215,7 @@ pub(super) fn detection(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
     card(ui, "Never games", |ui| {
         game_list(ui, state, now, GameList::Ignored);
     });
-    kit::caption(ui, tr_ui("Rewarp only looks at window names. It never touches the game itself."));
+    kit::caption(ui, tr_ui("ZECapturator only looks at window names. It never touches the game itself."));
 }
 
 fn game_list(ui: &mut Ui, state: &mut RewarpUiState, now: f64, list: GameList) {

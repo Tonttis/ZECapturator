@@ -1,71 +1,50 @@
-//! The logo, drawn at any size.
+//! The logo: the picture in `assets/icon.png`, scaled to any size and given
+//! rounded corners, so the tile matches the app's dark surfaces.
 
 use std::io::Cursor;
 
-use image::{ImageFormat, RgbaImage};
+use image::{imageops, ImageFormat, RgbaImage};
 
-// Accumulate the exact horizontal overlap of a span with each pixel.
-fn add_span(row: &mut [f32], left: f32, right: f32) {
-    let scale = row.len() as f32 / 64.0;
-    let (left, right) = (left * scale, right * scale);
-    let start = left.floor() as usize;
-    for (i, coverage) in row[start..right.ceil() as usize].iter_mut().enumerate() {
-        let x = (start + i) as f32;
-        *coverage += right.min(x + 1.0) - left.max(x);
-    }
-}
-
-// Cross sections of assets/logo/rewarp-mark.svg in its 64-unit viewBox.
-fn add_mark(row: &mut [f32], y: f32) {
-    if !(12.0..52.0).contains(&y) {
-        return;
-    }
-    let shift = (y - 32.0).abs() * 0.75;
-    add_span(row, 4.0 + shift, 16.0 + shift);
-
-    // The second chevron shares its upper stroke with the bowl of the R.
-    // The outer arc meets the diagonal leg at x = 48.
-    let dy = y - 26.0;
-    let join = (14.0_f32.powi(2) - 4.0_f32.powi(2)).sqrt();
-    let right = if dy <= join {
-        44.0 + (14.0 * 14.0 - dy * dy).sqrt()
-    } else {
-        48.0 + (dy - join) * 0.75
-    };
-    if dy.abs() < 5.0 {
-        add_span(row, 22.0 + shift, 33.25 + (31.0 - y) * 0.75);
-        add_span(row, 44.0 + (25.0 - dy * dy).sqrt(), right);
-    } else {
-        add_span(row, 22.0 + shift, right);
-    }
-}
+const ICON: &[u8] = include_bytes!("../assets/icon.png");
 
 /// The logo on its dark tile, `size` pixels wide, as RGBA.
 pub fn render_icon_rgba(size: u32) -> Vec<u8> {
-    const SAMPLES: usize = 16;
-    let size = size.max(1) as usize;
-    let mut rgba = Vec::with_capacity(size * size * 4);
-    let mut tile = vec![0.0; size];
-    let mut mark = vec![0.0; size];
-    for row in 0..size {
-        tile.fill(0.0);
-        mark.fill(0.0);
-        for sample in 0..SAMPLES {
-            let y = (row as f32 + (sample as f32 + 0.5) / SAMPLES as f32) * 64.0 / size as f32;
-            let dy = ((y - 32.0).abs() - 18.0).max(0.0);
-            let inset = 14.0 - (14.0 * 14.0 - dy * dy).sqrt();
-            add_span(&mut tile, inset, 64.0 - inset);
-            add_mark(&mut mark, y);
-        }
-        for (&alpha, &ink) in tile.iter().zip(&mark) {
-            let t = if alpha > 0.0 { ink / alpha } else { 0.0 };
-            let rg = (12.0 + 224.0 * t).round() as u8;
-            let b = (13.0 + 226.0 * t).round() as u8;
-            let a = (255.0 * alpha / SAMPLES as f32).round() as u8;
-            rgba.extend_from_slice(&[rg, rg, b, a]);
+    let side = size.max(1) as u32;
+    let base = image::load(Cursor::new(ICON), ImageFormat::Png)
+        .expect("assets/icon.png is a PNG")
+        .to_rgba8();
+    let mut picture = if base.width() == side && base.height() == side {
+        base
+    } else {
+        imageops::resize(&base, side, side, imageops::FilterType::Lanczos3)
+    };
+    round_corners(&mut picture);
+    picture.into_raw()
+}
+
+/// The tile is a rounded square, like the window's own surfaces: the pixels
+/// outside the corner circles go transparent.
+fn round_corners(picture: &mut RgbaImage) {
+    let (w, h) = picture.dimensions();
+    let r = ((w.min(h) as f32) * 0.18).ceil() as u32;
+    if r == 0 {
+        return;
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let corner = |cx: u32, cy: u32| {
+                let d = ((x as i64 - cx as i64).pow(2) + (y as i64 - cy as i64).pow(2)) as f32;
+                d > (r * r) as f32
+            };
+            let outside = (x < r && y < r && corner(r, r))
+                || (x + r >= w && y < r && corner(w - 1 - r, r))
+                || (x < r && y + r >= h && corner(r, h - 1 - r))
+                || (x + r >= w && y + r >= h && corner(w - 1 - r, h - 1 - r));
+            if outside {
+                picture.get_pixel_mut(x, y)[3] = 0;
+            }
         }
     }
-    rgba
 }
 
 /// The logo as an .ico file, for shortcuts.
@@ -97,14 +76,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn small_icon_preserves_the_chevrons_and_counter() {
+    fn the_icon_is_the_logo_on_its_rounded_tile() {
         let icon = RgbaImage::from_raw(16, 16, render_icon_rgba(16)).unwrap();
-        assert_eq!(icon[(0, 0)][3], 0);
-        assert_eq!(icon[(2, 7)].0, [236, 236, 239, 255]);
-        // The narrow diagonal gap includes partial coverage at 16px.
-        assert!(icon[(5, 7)][0] < 64);
-        assert_eq!(icon[(7, 7)].0, [236, 236, 239, 255]);
-        assert_eq!(icon[(10, 6)].0, [12, 12, 13, 255]);
+        // The corner of a rounded tile is transparent.
+        assert_eq!(icon[(0, 0)].0[3], 0);
+        // The middle of the logo is the violet mark, not the dark tile.
+        let center = icon[(8, 8)].0;
+        assert!(center[2] > center[1] && center[0] > 60, "violet mark in the middle");
     }
 
     #[test]

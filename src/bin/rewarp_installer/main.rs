@@ -29,7 +29,7 @@ const SIZE: Vec2 = Vec2::new(520.0, 420.0);
 const BAR_H: f32 = 44.0;
 /// Setup closes itself this long after it is done.
 const STAY_SECS: f64 = 20.0;
-const HOME: &str = "https://github.com/Tonttis/Rewarp";
+const HOME: &str = "https://github.com/Tonttis/ZECapturator";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Job {
@@ -109,7 +109,7 @@ impl Setup {
 
     fn ready(&mut self, ui: &mut Ui) {
         let update = self.target.exists();
-        title(ui, if update { "Update Rewarp" } else { "Install Rewarp" }, concat!("Version ", env!("CARGO_PKG_VERSION")));
+        title(ui, if update { "Update ZECapturator" } else { "Install ZECapturator" }, concat!("Version ", env!("CARGO_PKG_VERSION")));
 
         row(ui, |ui| {
             ui.label(icons::text(icons::FOLDER, 18.0, color::TEXT_MUTED));
@@ -143,7 +143,7 @@ impl Setup {
     }
 
     fn ready_to_remove(&mut self, ui: &mut Ui) {
-        title(ui, "Remove Rewarp?", "Your clips stay on this PC");
+        title(ui, "Remove ZECapturator?", "Your clips stay on this PC");
         if let Some(clips) = &self.clips {
             row(ui, |ui| {
                 ui.label(icons::text(icons::FOLDER, 18.0, color::TEXT_MUTED));
@@ -152,7 +152,7 @@ impl Setup {
             });
             ui.add_space(space::SM);
         }
-        let what = "Everything is back if you install Rewarp again.";
+        let what = "Everything is back if you install ZECapturator again.";
         switch_row(ui, "Keep settings and backups", what, &mut self.keep);
         if bottom(ui, |ui| ui.add(Button::danger("Remove").full_width()).clicked()) {
             self.start(&ui.ctx().clone());
@@ -161,9 +161,9 @@ impl Setup {
 
     fn working(&self, ui: &mut Ui, progress: &AtomicU32) {
         let heading = match self.job {
-            Job::Remove => "Removing Rewarp",
-            Job::Install if self.update => "Updating Rewarp",
-            Job::Install => "Installing Rewarp",
+            Job::Remove => "Removing ZECapturator",
+            Job::Install if self.update => "Updating ZECapturator",
+            Job::Install => "Installing ZECapturator",
         };
         title(ui, heading, "This takes a few seconds");
         ui.add_space(space::XXL);
@@ -179,10 +179,10 @@ impl Setup {
 
     fn done(&self, ui: &mut Ui) -> bool {
         if self.job == Job::Remove {
-            title(ui, "Rewarp is removed", "Your clips are still there");
+            title(ui, "ZECapturator is removed", "Your clips are still there");
             return bottom(ui, |ui| ui.add(Button::secondary("Close").full_width()).clicked());
         }
-        let heading = if self.update { "Rewarp is up to date" } else { "Thanks for installing Rewarp" };
+        let heading = if self.update { "ZECapturator is up to date" } else { "Thanks for installing ZECapturator" };
         let line = if self.update { concat!("Version ", env!("CARGO_PKG_VERSION")) } else { "Have fun clipping your games" };
         title(ui, heading, line);
         row(ui, |ui| {
@@ -282,7 +282,7 @@ impl eframe::App for Setup {
                     Phase::Working { progress, .. } => self.working(ui, progress),
                     Phase::Done { .. } => close |= self.done(ui),
                     Phase::Failed(why) => {
-                        let what = if self.job == Job::Remove { "Rewarp was not removed" } else { "Rewarp was not installed" };
+                        let what = if self.job == Job::Remove { "ZECapturator was not removed" } else { "ZECapturator was not installed" };
                         title(ui, "That did not work", what);
                         ui.label(RichText::new(why).font(text::body()).color(color::DANGER));
                         if bottom(ui, |ui| ui.add(Button::primary("Try again").full_width()).clicked()) {
@@ -315,7 +315,7 @@ fn main() -> eframe::Result<()> {
     }
     let icon = egui::IconData { rgba: rewarp::app_icon::render_icon_rgba(256), width: 256, height: 256 };
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title(if job == Job::Remove { "Remove Rewarp" } else { "Rewarp Setup" })
+        .with_title(if job == Job::Remove { "Remove ZECapturator" } else { "ZECapturator Setup" })
         .with_inner_size(SIZE)
         .with_resizable(false)
         .with_decorations(false)
@@ -325,5 +325,5 @@ fn main() -> eframe::Result<()> {
         viewport = viewport.with_position(at).with_active(false).with_taskbar(false);
     }
     let options = eframe::NativeOptions { viewport, centered: at.is_none(), ..Default::default() };
-    eframe::run_native("Rewarp Setup", options, Box::new(move |cc| Ok(Box::new(Setup::new(&cc.egui_ctx, job)))))
+    eframe::run_native("ZECapturator Setup", options, Box::new(move |cc| Ok(Box::new(Setup::new(&cc.egui_ctx, job)))))
 }

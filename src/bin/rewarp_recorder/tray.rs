@@ -20,7 +20,7 @@ pub(super) unsafe fn build_tray_nid(
         hIcon: hicon,
         ..Default::default()
     };
-    let tip = "Rewarp";
+    let tip = "ZECapturator";
     for (i, ch) in tip.encode_utf16().take(127).enumerate() {
         nid.szTip[i] = ch;
     }

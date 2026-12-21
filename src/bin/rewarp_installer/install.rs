@@ -397,7 +397,7 @@ fn register(dir: &Path, icon: &Path) {
     for (name, text) in [
         ("DisplayName", "Rewarp"),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
-        ("Publisher", "reqonn"),
+        ("Publisher", "Tonttis"),
         ("InstallLocation", &dir.to_string_lossy()),
         ("DisplayIcon", &icon.to_string_lossy()),
         ("UninstallString", &remove),

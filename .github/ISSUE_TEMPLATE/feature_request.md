@@ -1,6 +1,6 @@
 ---
 name: Feature Request
-about: Suggest an improvement or new feature for Rewarp
+about: Suggest an improvement or new feature for ZECapturator
 title: "[Feature]: "
 labels: enhancement
 ---

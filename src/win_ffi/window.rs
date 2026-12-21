@@ -24,7 +24,7 @@ pub(super) unsafe extern "system" fn enum_thread_wnd_cb(hwnd: HWND, lparam: LPAR
     let state = &mut *(lparam.0 as *mut ThreadWndSearch);
     let mut buf = [0_u16; 64];
     let len = GetWindowTextW(hwnd, &mut buf);
-    if len > 0 && String::from_utf16_lossy(&buf[..len as usize]) == "Rewarp" {
+    if len > 0 && String::from_utf16_lossy(&buf[..len as usize]) == "ZECapturator" {
         state.best = hwnd.0 as isize;
         return FALSE;
     }

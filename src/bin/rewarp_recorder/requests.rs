@@ -14,7 +14,7 @@ type Core = Arc<Mutex<DaemonCore>>;
 type Answer = Result<IpcResponse, String>;
 
 fn lock(core: &Core) -> Result<std::sync::MutexGuard<'_, DaemonCore>, String> {
-    core.lock().map_err(|_| "The recorder has a problem. Restart Rewarp.".to_owned())
+    core.lock().map_err(|_| "The recorder has a problem. Restart ZECapturator.".to_owned())
 }
 
 /// The new state, with a message if there is something to say.
@@ -197,7 +197,7 @@ fn install_cfg(core: &Core) -> Answer {
         Ok(path) => {
             rewarp::log::info("triggers", &format!("CS2 cfg written to {}", path.display()));
             let mut g = lock(core)?;
-            done(&mut g, "Counter-Strike 2 will now send game state to Rewarp".to_owned())
+            done(&mut g, "Counter-Strike 2 will now send game state to ZECapturator".to_owned())
         }
         Err(e) => Ok(IpcResponse::err(e)),
     }
@@ -207,7 +207,7 @@ fn remove_cfg() -> Answer {
     if rewarp::triggers::gsi::remove_cfg() {
         Ok(IpcResponse::ok("Counter-Strike 2 will stop sending game state to Rewarp"))
     } else {
-        Ok(IpcResponse::err("No Rewarp cfg file was found in Counter-Strike 2"))
+        Ok(IpcResponse::err("No ZECapturator cfg file was found in Counter-Strike 2"))
     }
 }
 

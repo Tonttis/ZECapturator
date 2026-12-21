@@ -10,9 +10,9 @@ use std::process::Command;
 use serde_json::Value;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const RELEASES_API_URL: &str = "https://api.github.com/repos/Tonttis/Rewarp/releases/latest";
-pub const HOME_PAGE_URL: &str = "https://github.com/Tonttis/Rewarp";
-pub const RELEASES_PAGE_URL: &str = "https://github.com/Tonttis/Rewarp/releases";
+pub const RELEASES_API_URL: &str = "https://api.github.com/repos/Tonttis/ZECapturator/releases/latest";
+pub const HOME_PAGE_URL: &str = "https://github.com/Tonttis/ZECapturator";
+pub const RELEASES_PAGE_URL: &str = "https://github.com/Tonttis/ZECapturator/releases";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const INSTALLER_NAME: &str = "Rewarp-Setup-x64.exe";
 

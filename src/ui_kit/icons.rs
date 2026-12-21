@@ -98,26 +98,7 @@ pub fn text(icon: &str, size: f32, color: Color32) -> RichText {
     RichText::new(icon).font(font(icon, size)).color(color)
 }
 
-/// Brand marks that no icon font draws right: drawn from a small embedded
-/// white PNG, tinted like any glyph. Use them through [`paint`] as usual.
-pub const DISCORD: &str = "brand:discord";
 
-fn brand_texture(ctx: &egui::Context, icon: &str) -> Option<egui::TextureHandle> {
-    let bytes: &[u8] = match icon {
-        DISCORD => include_bytes!("../../assets/brand/discord.png"),
-        _ => return None,
-    };
-    let id = egui::Id::new(("brand_icon", icon));
-    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
-        return Some(t);
-    }
-    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let size = [img.width() as usize, img.height() as usize];
-    let color_image = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
-    let tex = ctx.load_texture(format!("brand_{icon}"), color_image, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
-    Some(tex)
-}
 
 /// Fullscreen and back: four round-cornered brackets, drawn as shapes so
 /// they stay crisp and even at any size.
@@ -173,13 +154,6 @@ pub fn paint(painter: &egui::Painter, center: Pos2, icon: &str, size: f32, color
     }
     if icon == TRIM_START || icon == TRIM_END {
         return paint_trim(painter, center, size, icon == TRIM_START, color);
-    }
-    if icon.starts_with("brand:") {
-        let rect = Rect::from_center_size(center, egui::Vec2::splat(size));
-        if let Some(tex) = brand_texture(painter.ctx(), icon) {
-            painter.image(tex.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
-        }
-        return rect;
     }
     painter.text(
         center,

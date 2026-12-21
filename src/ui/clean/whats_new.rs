@@ -21,11 +21,12 @@ struct News {
 }
 
 /// Newest first. Only what somebody notices.
-const NEWS: [News; 6] = [
-    News { version: "2.1.1", icon: icons::RESTORE, title: "Updates in one click", text: "Rewarp installs them and opens again by itself." },
+const NEWS: [News; 7] = [
+    News { version: "2.4.0", icon: icons::PROJECTS, title: "ZECapturator", text: "New name, new look. Your clips and settings stayed." },
+    News { version: "2.3.0", icon: icons::CLIPS, title: "Clips named after the moment", text: "Kills save as Kill, 2K, 3K, 4K, Ace — close kills become one clip." },
+    News { version: "2.1.1", icon: icons::RESTORE, title: "Updates in one click", text: "ZECapturator installs them and opens again by itself." },
     News { version: "2.1.1", icon: icons::PLAY, title: "A better player", text: "Quick, sharp full screen. Play and pause follow every click." },
-    News { version: "2.1.1", icon: icons::INFO, title: "An About page", text: "Updates, news and our Discord in one place, in the settings." },
-    News { version: "2.1.0", icon: icons::QUALITY, title: "Rewind is now Rewarp", text: "New name, same app. Your clips and settings stayed." },
+    News { version: "2.1.1", icon: icons::INFO, title: "An About page", text: "Updates, news and credits, in the settings." },
     News { version: "2.1.0", icon: icons::GAMES, title: "The right game icons", text: "Also for Fortnite and other games with an anti-cheat." },
     News { version: "2.1.0", icon: icons::FOLDER, title: "Safer folders", text: "You choose what happens to the clips when you delete one." },
 ];
@@ -90,7 +91,7 @@ pub(in crate::ui) fn render(ctx: &egui::Context, state: &mut RewarpUiState) {
         }
         let p = ui.painter();
         p.text(Pos2::new(x, head.top() + 3.0), Align2::LEFT_TOP, tr_ui("What's new"), text::heading(), color::TEXT);
-        p.text(Pos2::new(x, head.bottom() - 2.0), Align2::LEFT_BOTTOM, format!("Rewarp {CURRENT_VERSION}"), text::body(), color::TEXT_MUTED);
+        p.text(Pos2::new(x, head.bottom() - 2.0), Align2::LEFT_BOTTOM, format!("ZECapturator {CURRENT_VERSION}"), text::body(), color::TEXT_MUTED);
         ui.add_space(space::LG);
 
         egui::Frame::none().fill(color::INSET).rounding(Rounding::same(radius::MD)).show(ui, |ui| {

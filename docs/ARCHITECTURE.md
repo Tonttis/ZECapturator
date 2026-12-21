@@ -1,6 +1,6 @@
 # Architecture
 
-Rewarp is three Windows executables built from one Cargo package.
+ZECapturator is three Windows executables built from one Cargo package.
 
 | Binary | Source | Role |
 |---|---|---|
@@ -23,7 +23,7 @@ keeps running if the daemon restarts.
 | `requests` + `requests/` | Answers each `IpcRequest` from the UI: `clips`, `edits`, `settings`. |
 | `upkeep` | Every few seconds, whether a window is open or not: missing files, details in clip files, the backup shortly after every change, the Trash. Uses its own database connection; slow library work belongs here, never under the core lock. |
 | `games` | Which game is running and in front. |
-| `hotkeys`, `tray`, `menu`, `window` | Keys, the tray icon and its menu, and opening the Rewarp window. |
+| `hotkeys`, `tray`, `menu`, `window` | Keys, the tray icon and its menu, and opening the ZECapturator window. |
 | `hardware`, `elevate`, `discord` | Encoder checks, admin start, Discord status. |
 | `crash` | Starts the recorder again when all of it crashes; single threads are restarted by `supervised` in `main`. |
 
@@ -61,7 +61,7 @@ Shared by all three binaries.
 | `ipc` + `ipc/` | UI ⇄ daemon message types, the pipe (`pipe`), and starting the recorder (`start`). |
 | `i18n` | Translations (English, German, Greek), one line each in `i18n/texts.rs`. |
 | `win_ffi` + `win_ffi/` | Win32 helpers, one file per topic: pickers, window state, monitors, keys, registry, timers. Look here before calling Windows directly. |
-| `standby` | The window that waits hidden for up to 20 s so the tray can open Rewarp at once. |
+| `standby` | The window that waits hidden for up to 20 s so the tray can open ZECapturator at once. |
 | `mf` | Media Foundation helpers for everybody: keeping it running, opening and seeking clips, finding encoders. |
 | `pace` | Keeps a loop at a steady number of frames per second. |
 | `win_ffi::startup` | The scheduled task behind "Start with Windows"; the daemon checks and repairs it. |

@@ -293,7 +293,7 @@ fn main() -> eframe::Result<()> {
     let win_w = if reset_size { 1280.0 } else { raw_w };
     let win_h = if reset_size { 800.0 } else { raw_h };
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Rewarp")
+        .with_title("ZECapturator")
         .with_inner_size([win_w, win_h])
         .with_min_inner_size(MIN_SIZE)
         .with_decorations(false)
@@ -367,7 +367,7 @@ fn main() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Rewarp",
+        "ZECapturator",
         options,
         Box::new(move |cc| Ok(Box::new(RewarpApp::new(cc, waiting)))),
     )

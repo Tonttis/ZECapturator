@@ -79,13 +79,22 @@ pub fn is_newer_version(remote_tag: &str, current: &str) -> bool {
     }
 }
 
-/// Windows' own downloader, https only.
+/// Windows' own downloader, https only. Optionally with a GitHub token for
+/// authenticated requests (5000/hour instead of 60/hour).
 fn curl(max_secs: u32, more: &[&str], url: &str) -> Result<Vec<u8>, String> {
-    let out = Command::new(crate::win_ffi::system_exe("curl.exe"))
-        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-A", "Rewarp-Updater"])
-        .args(["--max-time", &max_secs.to_string()])
-        .args(more)
-        .args(["--", url])
+    curl_with_token(max_secs, more, url, None)
+}
+
+fn curl_with_token(max_secs: u32, more: &[&str], url: &str, token: Option<&str>) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new(crate::win_ffi::system_exe("curl.exe"));
+    cmd.args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-A", "ZECapturator-Updater"]);
+    cmd.args(["--max-time", &max_secs.to_string()]);
+    cmd.args(more);
+    if let Some(token) = token.filter(|t| !t.trim().is_empty()) {
+        cmd.args(["-H", &format!("Authorization: Bearer {}", token.trim())]);
+    }
+    cmd.args(["--", url]);
+    let out = cmd
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("curl: {e}"))?;
@@ -98,9 +107,10 @@ fn curl(max_secs: u32, more: &[&str], url: &str) -> Result<Vec<u8>, String> {
 
 const RETRY: [&str; 4] = ["--retry", "3", "--retry-delay", "2"];
 
-/// The newest release, when it is newer than this version.
-pub fn check_latest_release() -> Result<Option<ReleaseInfo>, String> {
-    let body = curl(8, &["-H", "Accept: application/vnd.github+json"], RELEASES_API_URL)
+/// The newest release, when it is newer than this version. Optionally with a
+/// GitHub token for authenticated requests.
+pub fn check_latest_release(token: Option<&str>) -> Result<Option<ReleaseInfo>, String> {
+    let body = curl_with_token(8, &["-H", "Accept: application/vnd.github+json"], RELEASES_API_URL, token)
         .map_err(|_| "Unable to reach GitHub Releases".to_owned())?;
     let json: Value = serde_json::from_slice(&body).map_err(|e| format!("Invalid release JSON: {e}"))?;
     Ok(parse_release(&json).filter(|r| is_newer_version(&r.tag_name, CURRENT_VERSION)))

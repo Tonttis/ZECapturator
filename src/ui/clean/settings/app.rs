@@ -384,7 +384,29 @@ pub(super) fn general(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
         );
         divider(ui);
         discord_row(ui, state, now);
+        divider(ui);
+        github_token_row(ui, state, now);
     });
+}
+
+fn github_token_row(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {
+    row(
+        ui,
+        "GitHub token",
+        tr_ui("For checking updates without rate limits. Leave empty to use the public API."),
+        |ui| {
+            let mut token = state.snapshot.config.github_token.clone();
+            if ui
+                .add(egui::TextEdit::singleline(&mut token)
+                    .hint_text(tr_ui("ghp_... or github_pat_..."))
+                    .desired_width(240.0))
+                .changed()
+            {
+                state.snapshot.config.github_token = token.trim().to_owned();
+                commit(state, now);
+            }
+        },
+    );
 }
 
 pub(super) fn help(ui: &mut Ui, state: &mut RewarpUiState, now: f64) {

@@ -97,6 +97,9 @@ pub struct AppConfig {
     pub onboarding_completed: bool,
     pub discord_rich_presence: bool,
     pub discord_app_id: String,
+    /// GitHub token for authenticated API requests (5000/hour instead of 60).
+    /// Empty: unauthenticated.
+    pub github_token: String,
     /// Saved clips go to a Fireshare server with an upload token.
     pub fireshare_enabled: bool,
     pub fireshare_url: String,
@@ -246,6 +249,7 @@ impl Default for AppConfig {
             onboarding_completed: false,
             discord_rich_presence: true,
             discord_app_id: DEFAULT_DISCORD_APP_ID.to_owned(),
+            github_token: String::new(),
             fireshare_enabled: false,
             fireshare_url: String::new(),
             fireshare_token: String::new(),

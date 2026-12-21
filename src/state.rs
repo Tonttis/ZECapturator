@@ -453,9 +453,10 @@ impl RewarpUiState {
         self.update_status = UpdateStatus::Checking;
         let (tx, rx) = mpsc::channel();
         self.update_rx = Some(rx);
+        let token = self.snapshot.config.github_token.clone();
         thread::spawn(move || {
             rewarp::updater::remove_old_downloads();
-            let _ = tx.send(check_latest_release());
+            let _ = tx.send(check_latest_release(Some(&token)));
         });
     }
 

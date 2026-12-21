@@ -19,6 +19,16 @@ pub enum Chime {
     Tick,
     MicOn,
     MicOff,
+    /// A trigger clip: a kill.
+    TriggerKill,
+    /// A trigger clip: a death.
+    TriggerDeath,
+    /// A trigger clip: 2K, 3K or 4K.
+    TriggerMulti,
+    /// A trigger clip: Ace.
+    TriggerAce,
+    /// A trigger clip: a sound marker fired.
+    TriggerMarker,
 }
 
 const fn note(start: f32, len: f32, freq: f32, gain: f32) -> Note {
@@ -41,6 +51,27 @@ impl Chime {
             // Two quick soft pips, rising; off: falling.
             Self::MicOn => const { &[note(0.0, 0.07, 659.25, 0.4), note(0.065, 0.09, 987.77, 0.4)] },
             Self::MicOff => const { &[note(0.0, 0.07, 987.77, 0.4), note(0.065, 0.09, 659.25, 0.4)] },
+            // A trigger kill: two quick, bright notes.
+            Self::TriggerKill => const { &[note(0.0, 0.10, 659.25, 0.5), note(0.06, 0.14, 987.77, 0.55)] },
+            // A trigger death: the same shape, falling and softer.
+            Self::TriggerDeath => const { &[note(0.0, 0.14, 440.0, 0.5), note(0.08, 0.20, 293.66, 0.5)] },
+            // 2K, 3K, 4K: three notes climbing.
+            Self::TriggerMulti => {
+                const { &[note(0.0, 0.10, 523.25, 0.5), note(0.07, 0.10, 659.25, 0.52), note(0.14, 0.18, 783.99, 0.55)] }
+            }
+            // Ace: four notes, the last held longer.
+            Self::TriggerAce => {
+                const {
+                    &[
+                        note(0.0, 0.10, 523.25, 0.5),
+                        note(0.08, 0.10, 659.25, 0.52),
+                        note(0.16, 0.10, 783.99, 0.55),
+                        note(0.24, 0.30, 1046.5, 0.6),
+                    ]
+                }
+            }
+            // A marker: one soft mid pip.
+            Self::TriggerMarker => const { &[note(0.0, 0.11, 739.99, 0.45)] },
         }
     }
 
@@ -53,6 +84,9 @@ impl Chime {
             Self::RecordStart | Self::RecordStop => UiSound::Recording,
             Self::Tick => UiSound::Countdown,
             Self::MicOn | Self::MicOff => UiSound::Microphone,
+            Self::TriggerKill | Self::TriggerDeath | Self::TriggerMulti | Self::TriggerAce | Self::TriggerMarker => {
+                UiSound::Trigger
+            }
         }
     }
 }
@@ -85,12 +119,13 @@ pub fn preview_sound(sound: UiSound, volume_pct: u32) {
         UiSound::Recording => Chime::RecordStart,
         UiSound::Countdown => Chime::Tick,
         UiSound::Microphone => Chime::MicOn,
+        UiSound::Trigger => Chime::TriggerKill,
     };
     play_at(chime, volume_pct.min(100));
 }
 
 fn play_at(chime: Chime, volume_pct: u32) {
-    static MADE: [OnceLock<Vec<[f32; 2]>>; 8] = [const { OnceLock::new() }; 8];
+    static MADE: [OnceLock<Vec<[f32; 2]>>; 13] = [const { OnceLock::new() }; 13];
     if volume_pct > 0 {
         let sound = MADE[chime as usize].get_or_init(|| render_notes(chime.notes()));
         // Loudness is heard roughly by the square of the gain.

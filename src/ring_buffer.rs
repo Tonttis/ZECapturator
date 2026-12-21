@@ -69,6 +69,16 @@ impl CompressedRingBuffer {
         }
     }
 
+    /// The game sound packets after `pts_100ns`, oldest first; the bytes are
+    /// shared, so this is cheap to call often.
+    pub fn game_audio_since(&self, pts_100ns: i64) -> Vec<(i64, PacketData)> {
+        self.packets
+            .iter()
+            .filter(|p| p.track == PacketTrack::GameAudio && p.pts_100ns > pts_100ns)
+            .map(|p| (p.pts_100ns, p.data.clone()))
+            .collect()
+    }
+
     pub fn set_budget(&mut self, max_duration_secs: u32, max_bytes_cap: usize) {
         self.max_duration_100ns = (max_duration_secs.max(1) as i64) * 10_000_000;
         if max_bytes_cap == 0 {

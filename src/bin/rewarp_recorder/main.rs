@@ -76,6 +76,7 @@ mod requests;
 mod saving;
 mod screenshot;
 mod tray;
+mod triggers;
 mod upkeep;
 mod window;
 
@@ -92,6 +93,7 @@ use requests::*;
 use saving::*;
 use screenshot::*;
 use tray::*;
+use triggers::*;
 use upkeep::run_upkeep;
 
 use rewarp::ring_buffer::{CompressedRingBuffer, EncodedPacket, PacketTrack, StreamFormat};
@@ -162,6 +164,8 @@ fn main() {
     let others = [
         supervised("upkeep", &core, &stop, |core, stop| run_upkeep(core, stop)),
         supervised("hotkeys", &core, &stop, |_, stop| watch_hotkeys(stop)),
+        supervised("gsi_listener", &core, &stop, run_gsi_listener),
+        supervised("trigger_queue", &core, &stop, run_trigger_queue),
         supervised("discord_rpc", &core, &stop, |core, stop| run_discord_rpc_loop(core, stop)),
         supervised("ipc_pipe", &core, &stop, |core, stop| {
             run_pipe_server(PIPE_NAME, stop, |request| handle_ipc_request(request, core, stop));

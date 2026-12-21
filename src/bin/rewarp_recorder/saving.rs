@@ -26,6 +26,12 @@ impl Drop for SaveInFlightGuard {
 }
 
 pub(super) fn trigger_save_clip(core: &Arc<Mutex<DaemonCore>>) -> Result<String, String> {
+    trigger_save_clip_post(core, None)
+}
+
+/// Saves the replay buffer as a clip. `post_override` replaces the configured
+/// post-buffer; in-game triggers use it to keep the moment in the clip.
+pub(super) fn trigger_save_clip_post(core: &Arc<Mutex<DaemonCore>>, post_override: Option<u32>) -> Result<String, String> {
     if SAVE_IN_FLIGHT
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -41,7 +47,7 @@ pub(super) fn trigger_save_clip(core: &Arc<Mutex<DaemonCore>>) -> Result<String,
         if !guard.has_capture_source() && !guard.has_recent_footage() {
             return Err("No capture source active — launch a game or select Desktop.".to_owned());
         }
-        let post_secs = guard.live_config().clip_post_buffer_secs.min(15);
+        let post_secs = post_override.unwrap_or(guard.live_config().clip_post_buffer_secs).min(15);
         if post_secs > 0 {
             guard.clip_flash_counter += 1;
             guard.push_event(format!("Capturing {post_secs}s post-clip..."));
@@ -80,6 +86,48 @@ pub(super) fn trigger_save_clip(core: &Arc<Mutex<DaemonCore>>) -> Result<String,
     Ok("Saving clip...".to_owned())
 }
 
+/// A trigger clip: waits the post-buffer so the moment stays in, then saves it
+/// under `title` with the event's chime. Runs on the trigger queue thread, so
+/// it may block; it never holds the core lock while it waits or writes.
+pub(super) fn trigger_save_clip_event(
+    core: &Arc<Mutex<DaemonCore>>,
+    post: u32,
+    title: &str,
+    chime: Chime,
+) -> Result<(), String> {
+    if SAVE_IN_FLIGHT
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return Err("Save already in progress".to_owned());
+    }
+    // Held until the save has started; released when this returns.
+    let _save_guard = SaveInFlightGuard;
+    let post_secs = {
+        let mut guard = core.lock().map_err(|_| "Mutex poisoned".to_owned())?;
+        if !guard.config.replay_on {
+            return Err("Replay is Off — turn Replay On to save clips.".to_owned());
+        }
+        if !guard.has_capture_source() && !guard.has_recent_footage() {
+            return Err("No capture source active — launch a game or select Desktop.".to_owned());
+        }
+        let post_secs = post.min(15);
+        if post_secs > 0 {
+            guard.clip_flash_counter += 1;
+            guard.push_event(format!("Capturing {post_secs}s post-clip..."));
+        }
+        post_secs
+    };
+    if post_secs > 0 {
+        thread::sleep(Duration::from_secs(post_secs as u64));
+    }
+    play(chime);
+    let core_bg = core.clone();
+    let title = title.to_owned();
+    save_clip_immediate_named(&core_bg, Some(title))?;
+    Ok(())
+}
+
 /// Where a clip goes and what it is called.
 struct ClipInfo<'a> {
     path: &'a Path,
@@ -104,6 +152,13 @@ impl DaemonCore {
 }
 
 pub(super) fn save_clip_immediate(core: &Arc<Mutex<DaemonCore>>) -> Result<(), String> {
+    save_clip_immediate_named(core, None)
+}
+
+/// Saves the replay buffer as clips right now. `title_override` names them
+/// (trigger clips: "Kill", "2K", "Ace"...); without it the clip is named after
+/// the game and the time, e.g. "Counter-Strike 2 2026-12-21 14:32".
+pub(super) fn save_clip_immediate_named(core: &Arc<Mutex<DaemonCore>>, title_override: Option<String>) -> Result<(), String> {
     let (packet_sink, cfg, game_name) = {
         let mut guard = core.lock().map_err(|_| "Mutex poisoned".to_owned())?;
         if !guard.has_capture_source() && !guard.has_recent_footage() {
@@ -161,10 +216,15 @@ pub(super) fn save_clip_immediate(core: &Arc<Mutex<DaemonCore>>) -> Result<(), S
         let safe_game = rewarp::library::sanitize_filename(&game_name);
         let game_dir = PathBuf::from(&cfg.clips_folder).join(&safe_game);
         let files = parts.len();
-        for part in parts {
+        for (i, part) in parts.into_iter().enumerate() {
             let created_unix = now - (newest_end - part.end_100ns) / 10_000_000;
             let (path, ms, seq) = unique_clip_path(&game_dir, &safe_game, "", cfg.container.ext(), created_unix);
-            let title = format!("{game_name} Clip {created_unix}_{ms:03}_{seq}");
+            let title = match &title_override {
+                // A clip whose picture changed mid-way keeps the name, numbered.
+                Some(base) if i > 0 => format!("{base} ({})", i + 1),
+                Some(base) => base.clone(),
+                None => made_up_title(&game_name, created_unix, ms, seq),
+            };
             let info = ClipInfo {
                 path: &path,
                 title: &title,
@@ -192,6 +252,15 @@ pub(super) fn save_clip_immediate(core: &Arc<Mutex<DaemonCore>>) -> Result<(), S
         g.pending_finalizers.push(handle);
     }
     Ok(())
+}
+
+/// "Counter-Strike 2 2026-12-21 14:32"; falls back to a unique made-up name
+/// when the clock cannot be read.
+fn made_up_title(game: &str, created_unix: i64, ms: u32, seq: u64) -> String {
+    match rewarp::win_ffi::local_datetime_parts(created_unix) {
+        Some((y, mo, d, h, mi, _)) => format!("{game} {y:04}-{mo:02}-{d:02} {h:02}:{mi:02}"),
+        None => format!("{game} Clip {created_unix}_{ms:03}_{seq}"),
+    }
 }
 
 /// "Valorant 2026-12-20 14-32-05.mp4" in `dir`, with " (2)" when there is

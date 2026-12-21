@@ -1,0 +1,94 @@
+# In-game triggers — status
+
+Phase 1 of "the game tells Rewarp when something worth clipping happens", plus
+logical clip naming and multikill merging (version 2.3.0). Detection is passive:
+nothing is read from the game, hooked, injected or sent back — Rewarp only
+listens and saves.
+
+## What is done
+
+### Detection (lib `src/triggers/`)
+- `gsi.rs` — Game State Integration. Parses a CS2 push and diffs your own
+  `match_stats.kills` / `match_stats.deaths` and `state.health`; a counter going
+  up is a Kill, a death count going up (or health hitting 0) is a Death. The
+  first push of a session and of a new map only seeds the counters, so joining
+  mid-match never fires. Also holds the cfg contents, CS2 folder discovery
+  (Steam registry → `libraryfolders.vdf` → `appmanifest_730.acf`), and cfg
+  write/remove.
+- `markers.rs` — sound markers. A slice of a clip's audio becomes a template of
+  band energies (Goertzel, 24 log-spaced bands, Hann window, unit-normalised so
+  pictures compare by direction). Stored as TOML under `%APPDATA%\Rewarp\markers`.
+- `engine.rs` — ties it together: per-game rules, marker matching against the
+  captured audio, and the marker store. Every kill or death that passes its rule
+  comes out as a `Hit` (game, name, `HitKind`); there is no per-event cooldown
+  any more — close hits are merged on the recorder instead.
+- `mod.rs` — `TriggerRule`, `TriggerEvent`, `CS2_GAME`, `GSI_PORT`,
+  `multikill_name` (1 → Kill, 2 → 2K, 3 → 3K, 4 → 4K, 5+ → Ace).
+
+### Recorder (daemon `src/bin/rewarp_recorder/triggers.rs`)
+- A localhost HTTP listener on port 3000 reads GSI pushes (hand-rolled TCP + HTTP,
+  no new dependency), answers every push with 200, and hands hits to a queue.
+- **Multikill merge:** hits queue as batches. A kill that lands within the
+  post-buffer of the previous one joins the same batch; the batch saves once,
+  after the action goes quiet, named by its count (`Kill`, `2K`, `3K`, `4K`,
+  `Ace`). Deaths and markers stay their own clips. The wait between clips
+  (`trigger_cooldown_secs`) still gates new clips, measured from the last save.
+- `run_trigger_queue` (its own supervised thread) saves one batch at a time, so
+  clips never collide; each save plays the event's chime.
+
+### Clip naming
+- Trigger clips are named after what happened: **Kill**, **2K**, **3K**, **4K**,
+  **Ace**, **Death**, or the marker's name.
+- Every other clip (manual, recordings) is named after the game and the time:
+  **Counter-Strike 2 2026-12-21 14:32**.
+- The file on disk keeps the full date-time (`Counter-Strike 2 2026-12-21
+  14-32-05.mp4`), so nothing is ever overwritten; the library title is the
+  logical name above.
+- Each event type has its own sound (`Chime::TriggerKill`, `TriggerDeath`,
+  `TriggerMulti`, `TriggerAce`, `TriggerMarker`), switched together under
+  Settings → Sounds → **In-game trigger**.
+
+### Settings page (`src/ui/clean/settings/triggers.rs`)
+- Settings → *Games* → **Triggers**: CS2 kill/death toggles, an **Install**
+  button that writes the CS2 cfg behind a `ConfirmDialog`, post-buffer + wait
+  dropdowns, and a sound-markers list with a pick-a-clip dialog.
+
+### Wiring
+- `AppConfig`: `trigger_rules`, `trigger_post_buffer_secs`, `trigger_cooldown_secs`
+  (normalised and clamped in `normalize_loaded_config`).
+- IPC: `TriggerAddMarker`, `TriggerRemoveMarker`, `TriggerInstallCfg`,
+  `TriggerRemoveCfg`. The marker list rides along in every snapshot.
+- i18n: every new string has a DE and an EL entry.
+- The updater checks `Tonttis/Rewarp` releases, so updates come from this build's
+  own GitHub.
+
+## What is verified
+- `tools/check.ps1` green: `cargo check --all-targets` with `-Dwarnings`, then
+  `cargo test --workspace --locked`.
+- The listener's HTTP parsing, the merge rules (close kills join, a death does
+  not, the wait holds new clips), kill naming and all detection logic are
+  unit-tested.
+
+## What is left
+- **Live CS2 test** of the new naming: play a round, confirm a kill saves a clip
+  named "Kill", two close kills save one named "2K", and the event chimes play.
+- **Phase 2 sources** — LoL Live Client Data (port 2999), Dota 2 GSI, and
+  screen-template matching.
+- **Marker creation UX** — the pick-a-clip + typed start-seconds dialog works but
+  could be nicer (scrub the clip and pick the moment visually).
+
+## Testing without the game
+The listener answers any HTTP POST on port 3000. With the recorder running and a
+CS2 rule switched on, seed it once, then send a higher kill count to fire:
+
+```powershell
+$seed = '{"map":{"name":"de_mirage"},"player":{"state":{"health":100},"match_stats":{"kills":1,"deaths":0}}}'
+Invoke-RestMethod -Method Post -Uri http://localhost:3000/ -Body $seed -ContentType "application/json"
+$kill = '{"map":{"name":"de_mirage"},"player":{"state":{"health":100},"match_stats":{"kills":2,"deaths":0}}}'
+Invoke-RestMethod -Method Post -Uri http://localhost:3000/ -Body $kill -ContentType "application/json"
+```
+
+The first push only seeds; the second (kills 1 → 2) fires a Kill clip. Send a
+third push with kills 3 within the post-buffer (a few seconds later) and the two
+merge into one clip named "2K". The wait between clips then holds further clips
+for its duration.

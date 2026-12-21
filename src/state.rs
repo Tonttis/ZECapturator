@@ -90,6 +90,7 @@ pub enum SettingsCategory {
     Hotkeys,
     Games,
     Detection,
+    Triggers,
     Storage,
     General,
     Fireshare,
@@ -97,7 +98,7 @@ pub enum SettingsCategory {
 }
 
 impl SettingsCategory {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Capture,
         Self::Clipping,
         Self::Screen,
@@ -105,6 +106,7 @@ impl SettingsCategory {
         Self::Hotkeys,
         Self::Games,
         Self::Detection,
+        Self::Triggers,
         Self::Storage,
         Self::General,
         Self::Fireshare,
@@ -565,6 +567,7 @@ fn empty_snapshot() -> DaemonSnapshot {
         preferred_game: None,
         last_backup_unix: 0,
         backups_rev: 0,
+        marker_infos: Vec::new(),
         trashed_clips: Vec::new(),
         config: AppConfig::load_from_dir(&AppConfig::app_data_dir()),
         hardware: HardwareInfo::default(),

@@ -31,6 +31,7 @@ pub(super) fn run_foreground_poll_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Ato
                     if let Ok(mut g) = core.lock() {
                         g.active_game = None;
                         g.active_hwnd = None;
+                        g.triggers.set_active_game(None);
                         if switched_from_desktop {
                             g.manual_source = Some("Desktop".to_owned());
                             switched_from_desktop = false;
@@ -114,6 +115,8 @@ pub(super) fn run_foreground_poll_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Ato
                     g.last_captured_game = Some(dg.display_name.clone());
                     g.active_game = Some(dg.display_name);
                     g.active_hwnd = Some(dg.hwnd);
+                    let active = g.active_game.clone();
+                    g.triggers.set_active_game(active.as_deref());
                     if newly_detected
                         && g.config.auto_switch_to_game
                         && !g.recording_forced_desktop
@@ -137,6 +140,7 @@ pub(super) fn run_foreground_poll_loop(core: &Arc<Mutex<DaemonCore>>, stop: &Ato
                 if let Ok(mut g) = core.lock() {
                     g.active_game = None;
                     g.active_hwnd = None;
+                    g.triggers.set_active_game(None);
                 }
             }
         }

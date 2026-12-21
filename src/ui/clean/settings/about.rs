@@ -2,14 +2,15 @@
 
 use egui::Ui;
 use rewarp::ui_kit::Button;
-use rewarp::updater::{open_url, CURRENT_VERSION, HOME_PAGE_URL};
+use rewarp::updater::{open_url, CURRENT_VERSION};
 
 use super::kit::{card, divider, row};
 use crate::state::{RewarpUiState, UpdateStatus};
 use crate::ui::clean::whats_new::WhatsNew;
 use crate::ui::tr_ui;
 
-const DISCORD: &str = "https://discord.gg/jTRsPrsqxh";
+/// The GitHub that publishes this build.
+const PROJECT_URL: &str = "https://github.com/Tonttis/Rewarp";
 
 pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
     card(ui, "Updates", |ui| {
@@ -55,17 +56,15 @@ pub(super) fn updates(ui: &mut Ui, state: &mut RewarpUiState) {
 
 pub(super) fn links(ui: &mut Ui) {
     card(ui, "Community", |ui| {
-        link(ui, "Discord", "Get help, share clips and ideas.", "Join", DISCORD);
-        divider(ui);
-        link(ui, "Like Rewarp?", "A star helps others find it.", "Star on GitHub", HOME_PAGE_URL);
+        link(ui, "Like Rewarp?", "A star helps others find it.", "Star on GitHub", PROJECT_URL);
     });
 }
 
 /// With the credit the license asks for, see NOTICE.md.
 pub(super) fn credits(ui: &mut Ui) {
-    let page = |file: &str| format!("{HOME_PAGE_URL}/blob/main/{file}");
+    let page = |file: &str| format!("{PROJECT_URL}/blob/main/{file}");
     card(ui, "Credits", |ui| {
-        link(ui, "Made by reqonn", "Based on Rewind by BioBuch.", "Source code", HOME_PAGE_URL);
+        link(ui, "Made by Tonttis", "Based on Rewind by BioBuch.", "Source code", PROJECT_URL);
         divider(ui);
         link(ui, "License", "Free software under the GPL v3, without warranty.", "Open", &page("NOTICE.md"));
         divider(ui);

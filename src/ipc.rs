@@ -90,6 +90,9 @@ pub struct DaemonSnapshot {
     /// Goes up with every backup, so the list in the settings is read again.
     #[serde(default)]
     pub backups_rev: u32,
+    /// Saved sound markers, for the triggers settings page.
+    #[serde(default)]
+    pub marker_infos: Vec<crate::triggers::markers::MarkerInfo>,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -133,6 +136,14 @@ pub enum IpcRequest {
     /// Restore names, folders and favourites from a backup file. With
     /// `real_folders`, clips are also moved back into real folders.
     RestoreBackup { path: String, real_folders: bool },
+    /// Make a sound marker from a clip's audio, listening at `start_secs`.
+    TriggerAddMarker { clip_path: String, start_secs: f32, name: String, game: String },
+    /// Remove a sound marker.
+    TriggerRemoveMarker { game: String, name: String },
+    /// Write the Counter-Strike 2 Game State cfg into the game's folder.
+    TriggerInstallCfg,
+    /// Remove the Counter-Strike 2 Game State cfg Rewarp wrote.
+    TriggerRemoveCfg,
     ShutdownDaemon,
 }
 
@@ -191,7 +202,10 @@ impl IpcRequest {
             | Self::RestoreBackup { .. }
             | Self::AddEdited { .. }
             | Self::EmptyTrash => 60,
-            Self::ReprobeEncoder | Self::UpdateConfig(_) | Self::BackupNow | Self::FireshareCheckToken => 15,
+            // Decodes a clip's sound to find the marker's shape.
+            Self::TriggerAddMarker { .. } => 30,
+            Self::ReprobeEncoder | Self::UpdateConfig(_) | Self::BackupNow | Self::FireshareCheckToken
+            | Self::TriggerInstallCfg => 15,
             _ => 3,
         })
     }

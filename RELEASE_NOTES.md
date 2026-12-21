@@ -5,9 +5,15 @@
 - Updates install by themselves with one click
 - An About page in the settings
 - Saved clips can go to your own Fireshare library
+- The About page links to the GitHub that publishes this build
+- In-game triggers save a clip on a kill, a death or a sound
+- Trigger clips are named after what happened: Kill, 2K, 3K, 4K, Ace, Death
+- Kills that land close together become one clip
+- Every trigger event has its own sound
+- Updates come from this build's own GitHub
 
 **To install or update:** download `Rewarp-Setup-x64.exe` below and run it. Your clips and settings stay.
 
 If you like Rewarp, please leave a star on GitHub. It helps a lot.
 
-[Code signing policy](https://github.com/reqonn/Rewarp/blob/main/docs/CODE_SIGNING.md)
+A changed version of [reqonn/Rewarp](https://github.com/reqonn/Rewarp), under the GPL v3 with extra terms.

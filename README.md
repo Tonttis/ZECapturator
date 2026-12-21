@@ -2,9 +2,8 @@
 
 <p><img src="docs/images/banner.png" alt="Rewarp: clip your games, cut them, share them" width="100%" /></p>
 
-<a href="https://github.com/reqonn/Rewarp/releases/latest"><img src="https://img.shields.io/github/v/release/reqonn/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
-<a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&labelColor=1c1c1f&logo=discord&logoColor=white" alt="Join the Discord" height="30" /></a>
-<a href="https://github.com/reqonn/Rewarp"><img src="https://img.shields.io/github/stars/reqonn/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Star%20on%20GitHub&color=3a3a40&logo=github&logoColor=white" alt="Star on GitHub" height="30" /></a>
+<a href="https://github.com/Tonttis/Rewarp/releases/latest"><img src="https://img.shields.io/github/v/release/Tonttis/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Download&color=b6f03c" alt="Download the latest version" height="30" /></a>
+<a href="https://github.com/Tonttis/Rewarp"><img src="https://img.shields.io/github/stars/Tonttis/Rewarp?style=for-the-badge&labelColor=1c1c1f&label=Star%20on%20GitHub&color=3a3a40&logo=github&logoColor=white" alt="Star on GitHub" height="30" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-3a3a40?style=for-the-badge&labelColor=1c1c1f" alt="License: GPL v3" height="30" /></a>
 
 **A fast, lightweight game clipper for Windows, written in Rust.**<br />
@@ -21,6 +20,8 @@ No account. No ads. No uploads.
 - **Separate sound tracks:** game, microphone and other apps
 - **Small files:** choose a size and the clip fits
 - **Safe:** Trash, automatic backups and crash recovery
+- **In-game triggers:** Counter-Strike 2 kills and deaths save clips on their own
+- **Your own sharing:** upload clips to your own Fireshare library
 
 ### Video editor
 
@@ -37,14 +38,14 @@ Watch, trim and share.
 
 ## Install
 
-Download **[Rewarp-Setup-x64.exe](https://github.com/reqonn/Rewarp/releases/latest/download/Rewarp-Setup-x64.exe)**
+Download **[Rewarp-Setup-x64.exe](https://github.com/Tonttis/Rewarp/releases/latest/download/Rewarp-Setup-x64.exe)**
 and run it. You need Windows 11 and a graphics card from NVIDIA, AMD or Intel.
 
 > [!NOTE]
 > Rewarp is not signed yet, so Windows may show a warning: choose **More info**,
 > then **Run anyway**. It also asks for permission once, so that your hotkeys
-> work in every game. Every [release](https://github.com/reqonn/Rewarp/releases/latest)
-> has a VirusTotal scan you can check.
+> work in every game. Every [release](https://github.com/Tonttis/Rewarp/releases/latest)
+> is built from the source in this repository.
 
 ## Keys
 
@@ -193,19 +194,17 @@ Yes, [here is how](CONTRIBUTING.md#build-it).
 
 ## Made with AI
 
-Rewarp was made by [reqonn](https://github.com/reqonn) together with AI coding
-tools. The ideas, the design choices and the testing in real games are human;
-much of the code was written by AI.
+This version of Rewarp is kept by [Tonttis](https://github.com/Tonttis) together
+with AI coding tools. The ideas, the design choices and the testing in real games
+are human; much of the code was written by AI.
 
 <div align="center">
 <br />
 
 Like Rewarp? A ⭐ helps others find it.
 
-<a href="https://discord.gg/jTRsPrsqxh"><img src="https://img.shields.io/badge/Discord-1c1c1f?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="30" /></a>
 <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-1c1c1f?style=for-the-badge" alt="Privacy" height="30" /></a>
-<a href="docs/CODE_SIGNING.md"><img src="https://img.shields.io/badge/Code%20signing-1c1c1f?style=for-the-badge" alt="Code signing" height="30" /></a>
 
-<sub>Open source under the <a href="LICENSE">GPL v3</a> with <a href="NOTICE.md">extra terms</a>: keep the credit, use your own name and logo. Based on an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
+<sub>Open source under the <a href="LICENSE">GPL v3</a> with <a href="NOTICE.md">extra terms</a>: keep the credit, use your own name and logo. A changed version of <a href="https://github.com/reqonn/Rewarp">reqonn/Rewarp</a>, itself based on an early version of <a href="https://github.com/BioBuch/Rewind">BioBuch/Rewind</a>.</sub>
 
 </div>

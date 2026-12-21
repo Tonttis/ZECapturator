@@ -96,7 +96,8 @@ pub(super) fn apply_encode_budget(
     if let Ok(mut sink) = g.packet_sink.lock() {
         sink.keep_replay = new_cfg.replay_on;
         let live = effective_config(&new_cfg, g.profile_game.as_deref(), &hw);
-        sink.ring_buffer.set_budget(live.total_replay_window_secs(), replay_budget(&live, g.capture_dims));
+        sink.ring_buffer
+            .set_budget(live.replay_window_secs(live.cs2_triggers_armed()), replay_budget(&live, g.capture_dims));
         sink.sync_stats();
     }
     rewarp::audio::set_sounds(&new_cfg);

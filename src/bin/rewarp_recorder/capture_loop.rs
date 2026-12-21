@@ -223,7 +223,7 @@ impl Capture {
     /// Gives the replay buffer the length that is set (a game can have its
     /// own) and the memory for it.
     fn fit_buffer(&mut self, cfg: &AppConfig) {
-        let wanted = (cfg.total_replay_window_secs(), replay_budget(cfg, self.dims));
+        let wanted = (cfg.replay_window_secs(cfg.cs2_triggers_armed()), replay_budget(cfg, self.dims));
         if self.buffer != Some(wanted) {
             if let Ok(mut sink) = self.sink.lock() {
                 sink.ring_buffer.set_budget(wanted.0, wanted.1);

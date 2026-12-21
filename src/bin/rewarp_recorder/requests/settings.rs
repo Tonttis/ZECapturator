@@ -48,7 +48,8 @@ pub(super) fn update(core: &Core, mut new: AppConfig) -> Answer {
     if let Ok(mut sink) = g.packet_sink.lock() {
         sink.keep_replay = new.replay_on;
         // What is recorded stays: a clip saved next still has it.
-        sink.ring_buffer.set_budget(live.total_replay_window_secs(), replay_budget(&live, g.capture_dims));
+        sink.ring_buffer
+            .set_budget(live.replay_window_secs(live.cs2_triggers_armed()), replay_budget(&live, g.capture_dims));
         sink.sync_stats();
     }
     rewarp::mic_fx::set_mic_on(new.mic_enabled);

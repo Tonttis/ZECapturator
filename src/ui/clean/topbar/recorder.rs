@@ -138,6 +138,9 @@ pub(super) fn recorder_popout(ctx: &egui::Context, state: &mut RewarpUiState, an
         if popout_row(ui, icons::AUDIO, "Audio sources", "", Some(icons::GO)).clicked() {
             go_settings = Some(SettingsCategory::Audio);
         }
+        if popout_row(ui, icons::REPLAY, "Game triggers", "", Some(icons::GO)).clicked() {
+            go_settings = Some(SettingsCategory::Triggers);
+        }
         if popout_row(ui, icons::SETTINGS, "Recorder settings", "", Some(icons::GO)).clicked() {
             go_settings = Some(SettingsCategory::Capture);
         }

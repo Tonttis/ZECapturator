@@ -28,11 +28,21 @@ listens and saves.
 ### Recorder (daemon `src/bin/rewarp_recorder/triggers.rs`)
 - A localhost HTTP listener on port 3000 reads GSI pushes (hand-rolled TCP + HTTP,
   no new dependency), answers every push with 200, and hands hits to a queue.
-- **Multikill merge:** hits queue as batches. A kill that lands within the
-  post-buffer of the previous one joins the same batch; the batch saves once,
-  after the action goes quiet, named by its count (`Kill`, `2K`, `3K`, `4K`,
-  `Ace`). Deaths and markers stay their own clips. The wait between clips
-  (`trigger_cooldown_secs`) still gates new clips, measured from the last save.
+- **Multikill merge:** hits queue as batches. Kills join one batch when they
+  are close (within the post-buffer) or in the same CS2 round (up to 60 s
+  apart); the batch saves once after the action goes quiet, named by its count
+  (`Kill`, `2K`, `3K`, `4K`, `Ace`) with the map in the name
+  (`2K (de_mirage)`). Deaths and markers stay their own clips. The wait between
+  clips (`trigger_cooldown_secs`) still gates new clips, but never holds the
+  kills of the round in progress.
+- **Idle cut:** a trigger clip keeps a window around every kill (5 s before,
+  3 s after, plus the post tail) and cuts the idle between them, joined
+  straight back into one clip. The replay buffer keeps at least three minutes
+  while CS2 triggers are armed, so a whole round fits (Premier, Competitive and
+  Casual rounds end near that; Wingman is shorter).
+- **cfg refresh:** the recorder rewrites an installed CS2 cfg on start, so the
+  heartbeat (2 s, one push can carry several kills — each counts) and the
+  `map` / `round` sections stay current.
 - `run_trigger_queue` (its own supervised thread) saves one batch at a time, so
   clips never collide; each save plays the event's chime.
 - **Loud mic** (2.4.1): the captured mic audio is watched for a peak that jumps

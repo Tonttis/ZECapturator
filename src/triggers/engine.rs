@@ -29,6 +29,10 @@ pub struct Hit {
     pub what: String,
     /// The kind of event, for naming and merging.
     pub kind: HitKind,
+    /// The round of the game, when it said one; kills of one round join.
+    pub round: Option<i32>,
+    /// The map of the game, when it said one; it goes into the clip's name.
+    pub map: Option<String>,
 }
 
 /// How often the marker folder is looked at again, so a marker made in another
@@ -79,7 +83,13 @@ impl Engine {
         }
         if self.mic.feed(pcm, now_secs) {
             let game = self.active_game.clone().unwrap_or_else(|| "Desktop".to_owned());
-            return Some(Hit { game, what: "Loud mic".to_owned(), kind: HitKind::Mic });
+            return Some(Hit {
+                game,
+                what: "Loud mic".to_owned(),
+                kind: HitKind::Mic,
+                round: None,
+                map: None,
+            });
         }
         None
     }
@@ -109,7 +119,13 @@ impl Engine {
                     TriggerEvent::Death if want_death => HitKind::Death,
                     _ => return None,
                 };
-                Some(Hit { game: CS2_GAME.to_owned(), what: event.label().to_owned(), kind })
+                Some(Hit {
+                    game: CS2_GAME.to_owned(),
+                    what: event.label().to_owned(),
+                    kind,
+                    round: self.watcher.round(),
+                    map: self.watcher.map(),
+                })
             })
             .collect()
     }
@@ -131,7 +147,13 @@ impl Engine {
             }
             if matcher.feed(&mono, now_secs) {
                 matcher.fired(now_secs);
-                hits.push(Hit { game: marker.game.clone(), what: marker.name.clone(), kind: HitKind::Marker });
+                hits.push(Hit {
+                    game: marker.game.clone(),
+                    what: marker.name.clone(),
+                    kind: HitKind::Marker,
+                    round: None,
+                    map: None,
+                });
             }
         }
         hits

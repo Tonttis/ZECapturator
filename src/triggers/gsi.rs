@@ -17,7 +17,16 @@ pub struct Payload {
     #[serde(default)]
     pub map: Option<MapNode>,
     #[serde(default)]
+    pub round: Option<RoundNode>,
+    #[serde(default)]
     pub player: Option<PlayerNode>,
+}
+
+/// The round the player is in, so kills of one round can join one clip.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RoundNode {
+    #[serde(default)]
+    pub num: i32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -59,6 +68,7 @@ pub struct MatchStatsNode {
 pub struct Watcher {
     seen: usize,
     last_map: Option<String>,
+    round: Option<i32>,
     last_kills: i32,
     last_deaths: i32,
     last_health: i32,
@@ -69,6 +79,7 @@ impl Watcher {
         let map = payload.map.as_ref().map(|m| m.name.clone());
         let seed = self.seen == 0 || map != self.last_map;
         self.last_map = map;
+        self.round = payload.round.as_ref().map(|r| r.num);
         self.seen += 1;
 
         let Some(player) = &payload.player else { return Vec::new() };
@@ -77,8 +88,10 @@ impl Watcher {
 
         let mut events = Vec::new();
         if !seed {
-            if kills > self.last_kills {
+            // A push can carry several kills at once; each one counts.
+            while self.last_kills < kills {
                 events.push(TriggerEvent::Kill);
+                self.last_kills += 1;
             }
             if deaths > self.last_deaths || (self.last_health > 0 && health == 0) {
                 events.push(TriggerEvent::Death);
@@ -88,6 +101,16 @@ impl Watcher {
         self.last_deaths = deaths;
         self.last_health = health;
         events
+    }
+
+    /// The round of the last push, when the game said one.
+    pub fn round(&self) -> Option<i32> {
+        self.round
+    }
+
+    /// The map of the last push, when the game said one.
+    pub fn map(&self) -> Option<String> {
+        self.last_map.clone()
     }
 }
 
@@ -102,9 +125,9 @@ pub fn cfg_text(port: u16) -> String {
     out.push_str("    \"timeout\"      \"5.0\"\n");
     out.push_str("    \"buffer\"       \"0.1\"\n");
     out.push_str("    \"throttle\"     \"0.1\"\n");
-    out.push_str("    \"heartbeat\"    \"10.0\"\n");
+    out.push_str("    \"heartbeat\"    \"2.0\"\n");
     out.push_str("    \"data\"\n    {\n");
-    for key in ["player_id", "player_state", "player_match_stats"] {
+    for key in ["player_id", "player_state", "player_match_stats", "map", "round"] {
         out.push_str(&format!("        \"{key}\"{}\"1\"\n", " ".repeat(26 - key.len())));
     }
     out.push_str("    }\n}\n");

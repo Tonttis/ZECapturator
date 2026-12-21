@@ -104,7 +104,7 @@ impl DaemonCore {
         }
 
         let ring_cap_bytes = config.ring_buffer_budget_bytes();
-        let ring_buffer = CompressedRingBuffer::new(config.total_replay_window_secs(), ring_cap_bytes);
+        let ring_buffer = CompressedRingBuffer::new(config.replay_window_secs(config.cs2_triggers_armed()), ring_cap_bytes);
         let audio_outputs = enumerate_output_devices();
         let audio_inputs = enumerate_input_devices();
         if let Some(n) = rewarp::audio::full_name(&audio_outputs, &config.game_audio_device) {
@@ -145,6 +145,13 @@ impl DaemonCore {
         let mut triggers = Engine::new(&config.trigger_rules);
         triggers.set_mic_spike(config.trigger_mic_spike);
         triggers.set_active_game(initial_game.as_ref().map(|g| g.display_name.as_str()));
+        // Keep an installed CS2 cfg current: the heartbeat and the sections
+        // asked for grow with the app.
+        if let Some(dir) = rewarp::triggers::gsi::cs2_cfg_dir() {
+            if dir.join(rewarp::triggers::gsi::CFG_FILE).exists() {
+                let _ = rewarp::triggers::gsi::write_cfg(rewarp::triggers::GSI_PORT);
+            }
+        }
         Self {
             config,
             triggers,

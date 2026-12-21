@@ -177,6 +177,25 @@ pub struct AppConfig {
     pub trigger_mic_spike: bool,
 }
 
+impl AppConfig {
+    /// Whether Counter-Strike 2 kills or deaths save a clip.
+    pub fn cs2_triggers_armed(&self) -> bool {
+        self.trigger_rules
+            .iter()
+            .any(|r| r.game.eq_ignore_ascii_case(crate::triggers::CS2_GAME) && (r.kill || r.death))
+    }
+
+    /// The replay window to keep: a CS2 round runs longer than the chosen clip
+    /// length, so trigger clips get at least three minutes while CS2 is armed.
+    pub fn replay_window_secs(&self, cs2_triggers: bool) -> u32 {
+        if cs2_triggers {
+            self.total_replay_window_secs().max(180)
+        } else {
+            self.total_replay_window_secs()
+        }
+    }
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
